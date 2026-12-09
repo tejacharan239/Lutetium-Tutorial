@@ -1,0 +1,15 @@
+{
+  "name": "pill-video",
+  "version": "1.0.0",
+  "description": "30 s vertical 3D short: pill and a glass of water", "private": true,
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "three": "^0.170.0"
+  }
+}
