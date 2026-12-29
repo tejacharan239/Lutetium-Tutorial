@@ -18,7 +18,7 @@ export function createMissions(ctx,R){
     else if(type==='strike'){const c=centre(1500,5000,true),n=Math.min(4,1+Math.floor(lv/2));m.place=c.name;for(let i=0;i<n;i++){const s=spot(c.X,c.Z,450);const t=s&&P().createTarget?.({kind:i%3===2?'radar':'sam',X:s.X,Z:s.Z,yaw:r()*6.28});if(t)m.items.push({target:t,ground:true})}
       if(lv>1){const s=spot(c.X,c.Z,300);if(s){const t=P().createTarget?.({kind:'aaa',X:s.X,Z:s.Z,yaw:r()*6.28});if(t)R.guns.push(t)}}}
     else if(type==='convoy'){const c=centre(1500,5000,true),n=Math.min(6,3+Math.floor(lv/3)),s=spot(c.X,c.Z,400);m.place=c.name;if(s){let ang=0;for(let k=0;k<8;k++){const a=k*Math.PI/8;ctx.world.ground(s.X+Math.sin(a)*90,s.Z+Math.cos(a)*90,g);const f=/road/.test(g.kind);ctx.world.ground(s.X-Math.sin(a)*90,s.Z-Math.cos(a)*90,g);if(f&&/road/.test(g.kind)){ang=a;break}}
-        for(let i=0;i<n;i++){const t=P().createTarget?.({kind:i%3===1?'tank':'convoy',X:s.X+Math.sin(ang)*(i-n/2)*22,Z:s.Z+Math.cos(ang)*(i-n/2)*22,yaw:ang});if(t)m.items.push({target:t,ground:true})}}}
+        for(let i=0;i<n;i++){const t=P().createTarget?.({kind:i%3===1?'tank':'convoy',X:s.X+Math.sin(ang)*(i-n/2)*22,Z:s.Z+Math.cos(ang)*(i-n/2)*22,yaw:ang,speed:9});if(t)m.items.push({target:t,ground:true})}}}
     else if(type==='run'){nearGates(m);if(!m.near.length&&!again){begin('patrol',true);return}m.total=Math.min(6,3+Math.floor(lv/3));m.place='ANY GATE'}
     if(type!=='run'){m.total=m.items.length;if(!m.total){if(again){M.wait=4;return}begin(type==='patrol'?'run':'patrol',true);return}}
     M.cur=m;R.addToast(m.title,0,true);ctx.events.emit('mission',{state:'start',m})}
@@ -27,7 +27,7 @@ export function createMissions(ctx,R){
   M.reset=()=>{for(const i of M.cur?.items||[])if(i.ground)i.target.remove?.();M.cur=null;M.level=M.done=0;M.markers.length=0;order=[];r=rng((Math.random()*1e9)|0);M.wait=3};
   M.update=dt=>{M.markers.length=0;const m=M.cur;
     if(!J().onGround||m){if(!m){if((M.wait-=dt)<=0)begin(M.done===0?'patrol':next())}
-      else{m.t+=dt;let left=0,o=0;for(const i of m.items){if(i.target.alive){left++;const p=i.target.position;M.markers.push({X:ctx.absX(p.x),Z:ctx.absZ(p.z),y:p.y,kind:i.ground?'ground':'air',n:++o})}}if(m.items.length)m.got=m.total-left;
+      else{m.t+=dt;if(m.type==='convoy')drive(m,dt);let left=0,o=0;for(const i of m.items){if(i.target.alive){left++;const p=i.target.position;M.markers.push({X:ctx.absX(p.x),Z:ctx.absZ(p.z),y:p.y,kind:i.ground?'ground':'air',n:++o,target:i.target})}}if(m.items.length)m.got=m.total-left;
         if(m.type==='run'&&!m.gate){nearGates(m);m.gate=m.near[0];m.leg=0}
         if(m.type==='run')guide(m);
         if(m.got<m.total&&m.t>240&&(m.last??0)<m.t-90){for(const i of m.items)if(i.ground)i.target.remove?.();if(m.type==='patrol')R.drones.reset();M.cur=null;M.wait=2;R.addToast('NEW ORDERS',0,true);return} // never stranded on one objective
@@ -40,5 +40,8 @@ export function createMissions(ctx,R){
     if(m.leg===1&&al>700&&(Math.hypot(p.X-x,p.Z-z)<450||(Math.abs(side)<120+al*.2&&on>.8)))m.leg=2; // near the point, or already on the axis: show the gate
     if(m.leg===2&&(al<-60||(al<450&&(Math.abs(side)>140||on<.6))||al>2600)){m.gate=al<-60?null:q;m.leg=0;return}  // missed or turned away: line up again
     if(m.leg===1)M.markers.push({X:p.X,Z:p.Z,y:200,kind:'lineup',heading:q.heading+(p.k<0?Math.PI:0)});else M.markers.push({X:q.X,Z:q.Z,y:q.y,kind:'gate',heading:q.heading+(p.k<0?Math.PI:0),w:q.w,h:q.h})}
+  // The convoy keeps to its street; whoever meets the end of it, a wreck or a halted truck stops.
+  function drive(m,dt){if((m.look=(m.look||0)-dt)>0)return;m.look=.35;for(const i of m.items){const t=i.target;if(!t.alive||!t.speed)continue;const fx=-Math.sin(t.yaw),fz=-Math.cos(t.yaw);ctx.world.ground(t.X+fx*16,t.Z+fz*16,g);let stop=!/road|plaza/.test(g.kind);
+      for(const k of m.items){const o=k.target;if(o===t||(o.alive&&o.speed))continue;const ax=o.X-t.X,az=o.Z-t.Z;if(ax*fx+az*fz>0&&Math.hypot(ax,az)<17)stop=true}if(stop){t.speed=0;t.velocity.set(0,0,0)}}}
   function nearGates(m){const x=jx(),z=jz(),l=[];for(const q of ctx.world.gates||[]){const d=Math.hypot(q.X-x,q.Z-z);if(d>900&&!towers(q.X,q.Z)&&!(m.seen||(m.seen=new Set())).has(q))l.push([d,q])}l.sort((a,b)=>a[0]-b[0]);m.near=l.slice(0,3).map(a=>a[1])}
   return M}

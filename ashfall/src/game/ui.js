@@ -45,9 +45,10 @@ export function createUI(ctx){
   function proj(p){v.copy(p).project(ctx.camera);return v.z<1&&v.z>-1?{x:(v.x*.5+.5)*W,y:(-v.y*.5+.5)*H}:null}
   const m3=new THREE.Vector3();
   /** Objective markers: on the target when it is in view, on an ellipse around the aiming mark when it is not. */
-  function markers(cx,cy,u){const j=ctx.jet.state,cam=ctx.camera;if(j.onGround&&!R.air)return;for(const k of R.missions.markers){const x=ctx.sceneX(k.X),z=ctx.sceneZ(k.Z),d=Math.hypot(x-j.position.x,z-j.position.z);if(k.kind==='base'&&d<1200)continue;
+  function markers(cx,cy,u){const j=ctx.jet.state,cam=ctx.camera;if(j.onGround&&!R.air)return;for(const k of R.missions.markers){const x=ctx.sceneX(k.X),z=ctx.sceneZ(k.Z),d=Math.hypot(x-j.position.x,z-j.position.z);if(k.kind==='base'&&d<1200)continue;const T=k.target;
       m3.set(x,k.y??20,z).applyMatrix4(cam.matrixWorldInverse);const front=m3.z<0;v.set(x,k.y??20,z).project(cam);let px=(v.x*.5+.5)*W,py=(-v.y*.5+.5)*H;const c=k.kind==='base'?GOOD:k.kind==='gate'||k.kind==='lineup'?'#ffd9a0':OR,rx=Math.min(W*.42,300*u),ry=Math.min(H*.26,190*u);
       const inside=front&&((px-cx)/rx)**2+((py-cy)/ry)**2<1;g.strokeStyle=g.fillStyle=c;g.globalAlpha=k.kind==='base'?.65:1;const lab=d<950?Math.round(d/10)*10+' M':(d/1000).toFixed(1)+' KM';
+      if(inside&&T&&d<3200){g.globalAlpha=1;if(T!==R.lock)txt(lab,px,py+26*u,10*u,'center',c,'m');continue} // it already wears a target box
       if(inside){const q=7*u;g.beginPath();if(k.kind==='gate'){const F=H/(2*Math.tan(cam.fov*Math.PI/360))/Math.max(30,d),a=Math.max(q,Math.min(k.w,60)*F/2),b=Math.max(q,Math.min(k.h,45)*F/2);g.rect(px-a,py-b,a*2,b*2)}else{g.moveTo(px,py-q);g.lineTo(px+q,py);g.lineTo(px,py+q);g.lineTo(px-q,py);g.closePath()}g.stroke();txt(k.kind==='base'?'BASE '+lab:k.kind==='lineup'?'LINE UP '+lab:k.kind==='gate'?'GATE '+lab:lab,px,py-13*u,10*u,'center',c,'m')}
       else{const a=front?Math.atan2((py-cy)/ry,(px-cx)/rx):Math.atan2(.35,m3.x>0?1:-1);px=cx+Math.cos(a)*rx;py=cy+Math.sin(a)*ry;if(Math.abs(py-cy)<46*u&&Math.abs(px-cx)>90*u)py=cy+58*u; // clear of the speed and height read-outs
       const q=9*u;g.beginPath();g.moveTo(px+Math.cos(a)*q,py+Math.sin(a)*q);g.lineTo(px+Math.cos(a+2.4)*q,py+Math.sin(a+2.4)*q);g.lineTo(px+Math.cos(a-2.4)*q,py+Math.sin(a-2.4)*q);g.closePath();g.fill();txt(lab,px-Math.sign(Math.cos(a))*16*u,py+4*u,10*u,Math.cos(a)>0?'right':'left',c,'m')}
@@ -73,6 +74,8 @@ export function createUI(ctx){
     // targets
     for(const T of ctx.physics.targets||[]){if(!T.alive||T.friendly)continue;const p=proj(T.position);if(!p)continue;const L=T===R.lock,k=(L?22-7*R.lockT:12)*u;g.strokeStyle=L&&R.lockT>=1?WARN:OR;g.beginPath();for(const a of[-1,1])for(const b of[-1,1]){g.moveTo(p.x+a*k,p.y+b*k*.45);g.lineTo(p.x+a*k,p.y+b*k);g.lineTo(p.x+a*k*.45,p.y+b*k)}g.stroke();if(L){txt(Math.round(T.position.distanceTo(j.position))+' M',p.x+k+6*u,p.y+4*u,11*u,'left',C,'m');if(R.lockT>=1)txt('LOCK',p.x,p.y-k-6*u,12*u,'center',WARN,'m')}}
     markers(cx,cy,u);
+    // hit and kill confirmation around the aiming mark
+    {const h=t-(R.hitT??-9),k=t-(R.killT??-9);if(h<.16||k<.55){const K=k<.55,a=K?1-k/.55:1-h/.16,r0=(K?13:9)*u,r1=(K?26:17)*u,q=R.lock?.alive?proj(R.lock.position):null,x=K||!q?cx:q.x,y=K||!q?cy:q.y;g.globalAlpha=a;g.strokeStyle=K?OR:'#fff';g.lineWidth=(K?3.4:2.2)*u;g.beginPath();for(const s of[-1,1])for(const w of[-1,1]){g.moveTo(x+s*r0,y+w*r0);g.lineTo(x+s*r1,y+w*r1)}g.stroke();g.globalAlpha=1;g.lineWidth=1.5*u}}
     // message line: missile warning beats obstacle hint beats score toast
     const my=Math.max(m+30*u,H*.15);let msg='',col=C,bg='#0a1016a0';const ta=R.toast?t-R.toast.t:9,M=R.missions.cur;
     const steer=COARSE?'DRAG':'PRESS',boost=COARSE?'HOLD BOOST':'HOLD SHIFT';

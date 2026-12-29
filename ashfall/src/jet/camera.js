@@ -4,7 +4,7 @@ import {clamp,damp,smooth,lerp} from '../core/rng.js';
 const V=()=>new THREE.Vector3(),Y=new THREE.Vector3(0,1,0);
 export function createCamera(ctx,S,obj){
   const dir=V().set(0,0,-1),right=V(),up=V(),want=V(),pos=V(),tgt=V(),a=V(),b=V(),deadP=V(),deadV=V(),deadLook=V(),fromP=V(),q=new THREE.Quaternion(),q2=new THREE.Quaternion(),fromQ=new THREE.Quaternion(),gr={};
-  const off={x:0,y:0,vx:0,vy:0};let boom=0,roll=0,fov=60,shake=0,duck=0,pull=1,low=0,t=0,fresh=true,mode='',ht=0,intro=1,fromF=60;
+  const off={x:0,y:0,vx:0,vy:0};let aimUp=0,boom=0,roll=0,fov=60,shake=0,duck=0,pull=1,low=0,t=0,fresh=true,mode='',ht=0,intro=1,fromF=60;
   const C={reset(){fresh=true},shift(dx,dz){for(const p of[pos,deadP,deadLook,fromP]){p.x+=dx;p.z+=dz}},update,
     /** extra trauma 0..1, e.g. from the lead's own events */
     shake(x){shake=Math.min(1.4,shake+x)}};
@@ -39,6 +39,8 @@ export function createCamera(ctx,S,obj){
     if(fresh){off.x=sx;off.y=sy;off.vx=off.vy=0;boom=0;roll=0;duck=0;pull=1}else for(let k=Math.ceil(dt/.012),d=dt/k,i=0;i<k;i++){const w=11;off.vx+=((sx-off.x)*w*w-2*w*off.vx)*d;off.x+=off.vx*d;off.vy+=((sy-off.y)*w*w-2*w*off.vy)*d;off.y+=off.vy*d}
     boom=damp(boom,(clamp((sp-190)*.035,-3,4)*(1-low)+boostF*2.2-S.brake*2)*(1-low*.4),2.4,dt);const back=lerp(base,base*lerp(.70,1.0,smooth(0,85,sp)),low)+boom;
     let hgt=lerp(lerp(7.2,6.2,wide),lerp(1.9,3.0,smooth(0,90,sp)),low);if(low<.6){const room=headroom(hgt,back);duck=fresh?hgt-room:damp(duck,hgt-room,hgt-room>duck?16:2.2,dt)}else duck=damp(duck,0,4,dt);hgt-=duck;
+    // attacking something on the ground: the camera rises so that our own jet does not cover the target
+    {const L=ctx.rules?.lock,g=L&&L.alive&&!S.onGround&&L.position.y<P.y-25&&L.kind!=='drone';aimUp=fresh?0:damp(aimUp,g?1:0,g?2.6:1.8,dt);hgt+=aimUp*lerp(5.4,4.6,wide)*(1-Math.min(1,duck/3))}
     pos.copy(P).addScaledVector(dir,-back).addScaledVector(right,off.x+low*lerp(2.6,1.2,wide)*(1-smooth(10,70,sp))).addScaledVector(up,hgt+off.y);
     const f=110;tgt.copy(P).addScaledVector(dir,f).addScaledVector(right,off.x).addScaledVector(up,lerp(lerp(-2,1.4,wide),lerp(1,3.5,wide),low)+off.y-duck*.4);
     if(look){pos.copy(P).addScaledVector(dir,back*.92).addScaledVector(up,5.2-Math.min(duck,3)-low*2);tgt.copy(P).addScaledVector(dir,-90).addScaledVector(up,-2+low*2)}

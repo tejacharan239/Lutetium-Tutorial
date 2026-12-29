@@ -19,13 +19,16 @@ export function createRules(ctx){
   ctx.events.on('jetHit',e=>hurt(clamp((e.damage||0)*.8,.03,.6),e.kind==='flak'?'ANTI-AIRCRAFT FIRE':e.owner==='hostile'?'SHOT DOWN BY A MISSILE':'CAUGHT IN A BLAST'));
   ctx.events.on('takeoff',()=>{if(!fly())return;if(!R.air){R.air=true;R.addToast('AIRBORNE',0,true)}});
   ctx.events.on('touchdown',e=>{if(fly()&&R.air){R.landed++;R.score+=1000;R.addToast((e?.sink??3)<2?'PERFECT LANDING':'LANDED',1000,true)}});
-  ctx.events.on('targetDestroyed',e=>{if(!fly()||(e.owner&&e.owner!=='player'))return;R.kills++;R.score+=300;R.addToast('TARGET DESTROYED',300)});
+  ctx.events.on('impact',e=>{if(e.target&&fly()){if(R.time-(R.hitT??-9)>.07)ctx.events.emit('hit',{});R.hitT=R.time}});
+  // seen from a kilometre away a kill must still read as a kill: larger fireball, for the eye only
+  ctx.events.on('targetDestroyed',e=>{if(e.pos)ctx.events.emit('explosion',{pos:e.pos.clone().setY(e.pos.y+4),size:24,kind:'vehicle',power:0,owner:'player',visual:true});R.killT=R.time;
+    if(!fly()||(e.owner&&e.owner!=='player'))return;R.kills++;R.score+=300;R.addToast('TARGET DESTROYED',300)});
   ctx.events.on('crash',e=>{if(!R.cause||R.hull>0){const k=e.hit?.collider?.kind||e.hit?.kind;R.cause=k==='building'?'HIT A BUILDING':k==='obstacle'||k==='prop'?'HIT AN OBSTACLE':k==='water'?'HIT THE WATER':'HIT THE GROUND'}
     R.saveBest();R.newBest=R.score>0&&R.score>R.bestBefore;deadT=0;ctx.timeScale=.3});
   R.saveBest=()=>{if(R.score>R.best){R.best=R.score;try{localStorage.ashBest2=R.best}catch{}}};R.bestBefore=R.best;
   ctx.events.on('mode',m=>{if(m.mode==='pause')R.saveBest()});addEventListener('pagehide',R.saveBest);
   R.hostileShot=(pos,vel,quat)=>{ctx.physics.fireMissile?.({pos,vel,quat,target:null,owner:'hostile'});ctx.events.emit('missileLaunch',{owner:'hostile',pos});R.addToast('MISSILE LAUNCH',0)};
-  R.reset=s=>{R.saveBest();R.bestBefore=R.best;for(const t of R.guns)t.remove?.();R.guns.length=0;Object.assign(R,{score:0,combo:0,hull:1,missiles:R.maxMissiles,flares:8,distance:0,kills:0,time:0,toast:null,lock:null,lockT:0,warn:0,radar:0,cause:'',newBest:false,hurtT:-9,prompt:'',air:!s.ground,landed:0});lastBarrel=-9;rearm=0;ctx.timeScale=1;R.drones.reset();for(const d of R.drones.pool)d.losT=-1;R.missions.reset()};
+  R.reset=s=>{R.saveBest();R.bestBefore=R.best;for(const t of R.guns)t.remove?.();R.guns.length=0;Object.assign(R,{score:0,combo:0,hull:1,missiles:R.maxMissiles,flares:8,distance:0,kills:0,time:0,toast:null,lock:null,lockT:0,warn:0,radar:0,cause:'',newBest:false,hurtT:-9,hitT:-9,killT:-9,prompt:'',air:!s.ground,landed:0});lastBarrel=-9;rearm=0;ctx.timeScale=1;R.drones.reset();for(const d of R.drones.pool)d.losT=-1;R.missions.reset()};
   R.shift=(dx,dz)=>R.drones.shift(dx,dz);
   R.update=dt=>{const f=fx(),j=jet();f.damage=Math.max(0,(f.damage||0)-dt*.8,R.hull<.35&&fly()?.22:0);f.boost=j.onGround?0:j.boost;f.flash=Math.max(0,(f.flash||0)-dt*3);
     if(ctx.mode==='dead'){deadT+=dt;if(deadT>1.2)ctx.timeScale=Math.min(1,ctx.timeScale+dt);R.drones.update(dt);return}
@@ -52,6 +55,6 @@ export function createRules(ctx){
     for(const t of R.guns){if(!t.alive||j.onGround)continue;const d=t.position.distanceTo(j.position);if(d>1500)continue;if((t.cool=(t.cool??1)-dt)<0){t.burst=(t.burst||0)+1;t.cool=t.burst%14?.09:1.8;const T=d/900;a.copy(j.position).addScaledVector(j.velocity,T).sub(t.position);a.x+=(Math.random()-.5)*d*.06;a.y+=(Math.random()-.5)*d*.06;a.z+=(Math.random()-.5)*d*.06;P.fireFlak?.({pos:t.position.clone().add(c.set(0,2.5,0)),dir:a.normalize().clone(),vel:new THREE.Vector3()})}}
     R.edge=Math.max(Math.abs(X),Math.abs(Z))>HALF-500}
   // Land, or pass low over the runway, to repair and rearm.
-  function service(dt){const j=jet(),X=ctx.absX(j.position.x),Z=ctx.absZ(j.position.z),over=Math.abs(X-RUNWAY.X)<130&&Z<RUNWAY.Z0&&Z>RUNWAY.Z1&&j.position.y<100,need=R.hull<1||R.missiles<R.maxMissiles||R.flares<8;rearm=Math.max(0,rearm-dt);
+  function service(dt){const j=jet(),X=ctx.absX(j.position.x),Z=ctx.absZ(j.position.z),over=Math.abs(X-RUNWAY.X)<220&&Z<RUNWAY.Z0&&Z>RUNWAY.Z1&&j.position.y<120,need=R.hull<1||R.missiles<R.maxMissiles||R.flares<8;rearm=Math.max(0,rearm-dt);
     if(R.air&&over&&need&&rearm<=0&&(!j.onGround||j.speed<60)){rearm=20;R.hull=1;R.missiles=R.maxMissiles;R.flares=8;R.addToast('REARMED AND REPAIRED',0,true);ctx.events.emit('rearm',{})}}
   return R}

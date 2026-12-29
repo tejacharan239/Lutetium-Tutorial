@@ -81,7 +81,17 @@ resize();ctx.setMode('home');if(params.has('w'))ctx.weather.set(+params.get('w')
 window.__game=ctx;
 // iOS drops the graphics context of pages in the background now and then: keep the score, say so, start afresh.
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();ctx.rules.saveBest();document.getElementById('loadMsg').textContent='RESTORING GRAPHICS';document.getElementById('load').hidden=false;if(ctx.mode==='fly')ctx.setMode('pause');setTimeout(()=>location.reload(),600)});
-if(!params.has('dev')){ctx.advance(1/60);ctx.draw()} // compiles shaders behind the loading screen
+// Behind the loading screen: draw one of everything that can appear in a fight, so that no shader is compiled in the middle of one.
+function warm(){const w0=ctx.weather.time;ctx.reset({X:0,Z:1700,y:110,heading:0,speed:190,ground:false}); // over the city: its materials too
+  const j=ctx.jet.state,P=ctx.physics,at=(x,y,z)=>new THREE.Vector3(j.position.x+x,y,j.position.z+z),f=new THREE.Vector3(0,0,-1);
+  try{const X=ctx.absX(j.position.x),Z=ctx.absZ(j.position.z),d=P.createDrone();d.object.position.copy(at(-12,14,-70));d.position.copy(d.object.position);['sam','radar','aaa','convoy','tank'].forEach((kind,i)=>P.createTarget({kind,X:X-24+i*12,Z:Z-80}));
+    P.fireGun(at(0,4,-20),f,new THREE.Vector3());P.fireFlak?.({pos:at(8,4,-40),dir:f});P.fireMissile({pos:at(6,8,-30),vel:new THREE.Vector3(0,0,-90),quat:new THREE.Quaternion(),target:null,owner:'player'});P.addFlare({pos:at(-6,9,-40),vel:new THREE.Vector3(0,0,-20)});
+    for(const m of['concrete','metal','glass'])P.spawnDebris({pos:at(4,6,-35),vel:new THREE.Vector3(),count:4,size:1,material:m});P.explode({pos:at(20,9,-90),size:12,power:0,kind:'air',owner:'player'});
+    for(const n of[1,2]){ctx.advance(1/30);ctx.draw()}
+    ctx.events.emit('crash',{pos:at(0,5,-60),vel:new THREE.Vector3(0,0,-60),hit:null});for(const n of[1,2]){ctx.advance(1/30);ctx.draw()}d.remove()}catch(e){console.warn('warm-up skipped:',e.message)}
+  ctx.weather.time=w0;ctx.timeScale=1;ctx.reset(SPAWN)}
+ctx.warm=warm;
+if(!params.has('dev')){ctx.advance(1/60);ctx.draw();warm();ctx.advance(1/60);ctx.draw()}
 { // the smoke's simulated images decode in the background: keep the loading screen until they are there (6 s at most)
   const el=document.getElementById('load'),t0=performance.now(),done=()=>{if(params.has('dev')||ctx.smoke.stats?.().ready!==false||performance.now()-t0>6000)el.hidden=true;else setTimeout(done,100)};done()}
 if(!params.has('dev')){ // normal play. In dev mode the screenshot tool drives advance()/draw().
