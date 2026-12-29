@@ -1,1 +1,52 @@
-export function createRules(ctx){return{score:0,best:0,combo:0,hull:1,missiles:4,flares:6,distance:0,kills:0,time:0,warn:0,cause:'',update(){},reset(){},shift(){}}}
+// The game's rules: take-off, weapons, threats, damage, rearming, score. Missions are in missions.js.
+import * as THREE from 'three';
+import {clamp} from '../core/rng.js';
+import {inAirport,RUNWAY,HALF} from '../core/map.js';
+import {createDrones} from './drones.js';
+import {createMissions} from './missions.js';
+const V=()=>new THREE.Vector3(),a=V(),b=V(),c=V(),qx=new THREE.Quaternion(),F=new THREE.Vector3(0,0,-1);
+export function createRules(ctx){
+  const store=k=>+localStorage[k]||0;
+  const R={score:0,best:store('ashBest2'),combo:0,hull:1,maxMissiles:6,missiles:6,flares:8,distance:0,kills:0,time:0,toast:null,lock:null,lockT:0,warn:0,radar:0,newBest:false,cause:'',prompt:'',guns:[],air:false,landed:0};
+  let gunAcc=0,deadT=0,rearm=0,lastBarrel=-9;const jet=()=>ctx.jet.state,fx=()=>ctx.buildings.pipeline.fx||{};
+  R.addToast=(text,pts=0,big=false)=>{R.toast={text,pts,big,t:R.time};ctx.events.emit('toast',R.toast)};
+  R.drones=createDrones(ctx,R);R.missions=createMissions(ctx,R);
+  const fly=()=>ctx.mode==='fly';
+  function hurt(d,why){if(!fly()||!jet().alive)return;R.hull=clamp(R.hull-d);R.hurtT=R.time;R.cause=why;fx().damage=Math.max(fx().damage||0,.4+d);if(R.hull<=0){jet().alive=false;ctx.events.emit('crash',{pos:jet().position.clone(),vel:jet().velocity.clone(),hit:null})}}
+  ctx.events.on('barrel',()=>lastBarrel=R.time);
+  ctx.events.on('scrape',e=>{R.combo=0;hurt(clamp(e.damage??(e.severity||.2)*.25,.03,.5),'AIRFRAME FAILURE')});
+  ctx.events.on('nearMiss',e=>{if(!fly()||jet().onGround)return;R.combo++;const p=50*Math.min(R.combo,10);R.score+=p;R.nearT=R.time;R.addToast(`NEAR MISS  ${e.dist.toFixed(1)} M`,p)});
+  ctx.events.on('jetHit',e=>hurt(clamp((e.damage||0)*.8,.03,.6),e.kind==='flak'?'ANTI-AIRCRAFT FIRE':e.owner==='hostile'?'SHOT DOWN BY A MISSILE':'CAUGHT IN A BLAST'));
+  ctx.events.on('takeoff',()=>{if(!fly())return;if(!R.air){R.air=true;R.addToast('AIRBORNE',0,true)}});
+  ctx.events.on('touchdown',e=>{if(fly()&&R.air){R.landed++;R.score+=1000;R.addToast((e?.sink??3)<2?'PERFECT LANDING':'LANDED',1000,true)}});
+  ctx.events.on('targetDestroyed',e=>{if(!fly())return;R.kills++;R.score+=300;R.addToast('TARGET DESTROYED',300)});
+  ctx.events.on('crash',e=>{if(!R.cause||R.hull>0){const k=e.hit?.collider?.kind||e.hit?.kind;R.cause=k==='building'?'HIT A BUILDING':k==='obstacle'||k==='prop'?'HIT AN OBSTACLE':k==='water'?'HIT THE WATER':'HIT THE GROUND'}
+    R.newBest=R.score>R.best;if(R.newBest){R.best=R.score;localStorage.ashBest2=R.best}deadT=0;ctx.timeScale=.3});
+  R.hostileShot=(pos,vel,quat)=>{ctx.physics.fireMissile?.({pos,vel,quat,target:null,owner:'hostile'});ctx.events.emit('missileLaunch',{owner:'hostile',pos});R.addToast('MISSILE LAUNCH',0)};
+  R.reset=s=>{for(const t of R.guns)t.remove?.();R.guns.length=0;Object.assign(R,{score:0,combo:0,hull:1,missiles:R.maxMissiles,flares:8,distance:0,kills:0,time:0,toast:null,lock:null,lockT:0,warn:0,radar:0,cause:'',newBest:false,hurtT:-9,prompt:'',air:!s.ground,landed:0});lastBarrel=-9;rearm=0;ctx.timeScale=1;R.drones.reset();R.missions.reset()};
+  R.shift=(dx,dz)=>R.drones.shift(dx,dz);
+  R.update=dt=>{const f=fx(),j=jet();f.damage=Math.max(0,(f.damage||0)-dt*.8,R.hull<.35&&fly()?.22:0);f.boost=j.onGround?0:j.boost;f.flash=Math.max(0,(f.flash||0)-dt*3);
+    if(ctx.mode==='dead'){deadT+=dt;if(deadT>1.2)ctx.timeScale=Math.min(1,ctx.timeScale+dt);R.drones.update(dt);return}
+    if(!fly())return;R.time+=dt;R.distance+=j.speed*dt;if(R.combo&&R.time-(R.nearT||0)>7)R.combo=0;
+    // take-off coaching
+    R.prompt=j.onGround?(j.speed<8&&!(j.boost>.1)?'throttle':j.speed>70?'pull':'roll'):'';
+    weapons(dt);threats(dt);R.missions.update(dt);R.drones.update(dt);service(dt)};
+  function weapons(dt){const j=jet(),I=ctx.input,P=ctx.physics;R.lock=j.onGround?null:R.lock;if(j.onGround){R.firing=false;return}
+    b.copy(F).applyQuaternion(j.quaternion);let best=null,bd=1e9;for(const t of P.targets){if(!t.alive||t.friendly)continue;a.copy(t.position).sub(j.position);const d=a.length();if(d>3200)continue;const k=a.dot(b)/d;if(k>.94&&d*(2-k)<bd){bd=d*(2-k);best=t}}
+    if(best!==R.lock){R.lock=best;R.lockT=0}else if(best)R.lockT=Math.min(1,R.lockT+dt/.7);
+    if(I.gun&&P.fireGun){gunAcc+=dt*60;const dir=c.copy(b);let n=0;
+      if(best){const d=best.position.distanceTo(j.position),T=d/1050;a.copy(best.position).addScaledVector(best.velocity,T).addScaledVector(j.velocity,-T);a.y+=4.9*T*T;a.sub(j.position).normalize();if(a.dot(b)>.98)dir.lerp(a,.8).normalize()}
+      while(gunAcc>=1&&n++<4){gunAcc--;P.fireGun((j.gunMuzzle?j.gunMuzzle.clone():new THREE.Vector3(0,.3,-7)).applyQuaternion(j.quaternion).add(j.position),dir,j.velocity)}R.firing=true}else{R.firing=false;gunAcc=0}
+    if(I.missile&&R.missiles>0){R.missiles--;const py=j.pylons?.[R.missiles%j.pylons.length],m=(py?py.clone():new THREE.Vector3(3,-.6,0)).applyQuaternion(j.quaternion).add(j.position);P.fireMissile({pos:m,vel:j.velocity.clone(),quat:j.quaternion.clone(),target:R.lockT>=1?R.lock:null,owner:'player'});ctx.events.emit('missileLaunch',{owner:'player',pos:m})}
+    if(I.flare&&R.flares>0){R.flares--;for(let i=0;i<5;i++)P.addFlare?.({pos:j.position.clone(),vel:j.velocity.clone().multiplyScalar(.75).add(new THREE.Vector3((i-2)*12,-10+Math.abs(i-2)*3,0))});ctx.events.emit('flare',{})}}
+  // Launchers see you when you are high: below 110 m the city hides you.
+  const g={};function threats(dt){const P=ctx.physics,j=jet(),X=ctx.absX(j.position.x),Z=ctx.absZ(j.position.z);R.warn=0;R.warnDir=null;const m=P.incoming?.();if(m&&m.dist<2400){R.warn=1-m.dist/2400;R.warnDir=m.missile.position}
+    ctx.world.ground(X,Z,g);R.low=j.position.y-(g.y||0)<110;let seen=0;
+    if(!j.onGround)for(const t of P.targets){if(!t.alive||t.kind!=='sam')continue;const d=t.position.distanceTo(j.position);if(d>3400||R.low)continue;seen=1;if(R.radar>=1&&(t.cool=(t.cool??1)-dt)<0){t.cool=Math.max(6,12-R.missions.level*.5);a.copy(j.position).sub(t.position).normalize().lerp(c.set(0,1,0),.4).normalize();qx.setFromUnitVectors(F,a);R.hostileShot(t.position.clone().add(c.set(0,4,0)),a.clone().multiplyScalar(60),qx.clone())}}
+    R.radar=clamp(R.radar+(seen?dt/2.5:-dt/1.5));
+    for(const t of R.guns){if(!t.alive||j.onGround)continue;const d=t.position.distanceTo(j.position);if(d>1500)continue;if((t.cool=(t.cool??1)-dt)<0){t.burst=(t.burst||0)+1;t.cool=t.burst%14?.09:1.8;const T=d/900;a.copy(j.position).addScaledVector(j.velocity,T).sub(t.position);a.x+=(Math.random()-.5)*d*.06;a.y+=(Math.random()-.5)*d*.06;a.z+=(Math.random()-.5)*d*.06;P.fireFlak?.({pos:t.position.clone().add(c.set(0,2.5,0)),dir:a.normalize().clone(),vel:new THREE.Vector3()})}}
+    R.edge=Math.max(Math.abs(X),Math.abs(Z))>HALF-500}
+  // Land, or pass low over the runway, to repair and rearm.
+  function service(dt){const j=jet(),X=ctx.absX(j.position.x),Z=ctx.absZ(j.position.z),over=Math.abs(X-RUNWAY.X)<60&&Z<RUNWAY.Z0&&Z>RUNWAY.Z1&&j.position.y<45,need=R.hull<1||R.missiles<R.maxMissiles||R.flares<8;rearm=Math.max(0,rearm-dt);
+    if(R.air&&over&&need&&rearm<=0&&(!j.onGround||j.speed<60)){rearm=20;R.hull=1;R.missiles=R.maxMissiles;R.flares=8;R.addToast('REARMED AND REPAIRED',0,true);ctx.events.emit('rearm',{})}}
+  return R}
