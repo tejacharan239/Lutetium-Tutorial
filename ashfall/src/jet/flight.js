@@ -171,7 +171,8 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
       const Rx=r2x*rl,Ry=r2y*rl,Rz=r2z*rl,Lx=Ry*hz-Rz*hy,Ly=Rz*hx-Rx*hz,Lz=Rx*hy-Ry*hx; // right, lift direction
       const du=ox*Lx+oy*Ly+oz*Lz,dr=ox*Rx+oy*Ry+oz*Rz;phi=atan2(dr,du);
       const mag=aLat*(pnx*Lx+pnz*Lz)+lift*(mx*Lx+my*Ly+mz*Lz); // what the wing should pull right now, in its present attitude
-      nCmd=min(mag/G,6.4,nAvail*.62);
+      nCmd=min(mag/G,4.3+2*smooth(.5,1,abs(pIn)),nAvail*.62); // moderate alpha in level turns: less nose-in, so nothing swings back on release
+     
       // roll demand: proportional near the target, square-root braking far from it
       const e=phi,ae=abs(e);pCmd=sign(e)*min(11*ae,sqrt(2*44*ae),A.maxRoll);
       if(rollDir){ // aileron roll: 2 pi in ~0.9 s with ramped ends, closed loop on the angle flown
@@ -202,7 +203,7 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     const vzS=min(vz,-25),wantVy=-V*sin(aCmd);
     const wzCmd=-pCmd*cos(aCmd);
     let wxCmd=((wantVy-vy)*9.5-(accY+gyB+augY)+O.z*vx)/vzS;
-    let wyCmd=((accX+gxB+augX)+O.z*vy+4.2*vx)/vzS;
+    let wyCmd=((accX+gxB+augX)+O.z*vy+(S.assist?7.5:4.2)*vx)/vzS;
     wxCmd=clamp(wxCmd,-1.6,1.9);wyCmd=clamp(wyCmd,-2.6,2.6);let wzC=wzCmd;
     if(ground){wxCmd=thT>0?clamp((thT-S.pitchAngle)*2.2,-.10,.15):0;wyCmd=O.y;wzC=S.bank*3}
     // departures and spins: far outside the envelope just stop the rotation and let the tail weathercock
@@ -216,7 +217,7 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     // gyroscopic terms in the conventional axes (x fwd, y right, z down)
     const gyL=(AC.Iyy-AC.Izz)*qN*rN+AC.Ixz*pN*qN,gyM=(AC.Izz-AC.Ixx)*pN*rN-AC.Ixz*(pN*pN-rN*rN),gyN=(AC.Ixx-AC.Iyy)*pN*qN-AC.Ixz*qN*rN;
     const eff=1-.55*smooth(.45,.9,abs(alpha)); // surfaces lose bite in separated flow
-    const maxL=Lb*AC.ClMax*rA*eff,maxM=Mb*AC.CmMax*pA*eff,maxN=Lb*AC.CnMax*(S.assist?1.6:1)*eff;
+    const maxL=Lb*AC.ClMax*rA*eff,maxM=Mb*AC.CmMax*pA*eff,maxN=Lb*AC.CnMax*(S.assist?3:1)*eff;
     // ---- undercarriage: three struts with tyres, in world axes
     let gFx=0,gFy=0,gFz=0,gMx=0,gMy=0,gMz=0,load=0;
     if(S.gear>.97&&S.height<4&&gr.kind!=='water')wheels();else S.struts.fill(0);
