@@ -70,7 +70,7 @@ const FXAA=/*glsl*/`varying vec2 v;uniform sampler2D tC;uniform vec2 uPx;uniform
 #define L(o) textureLod(tC,p+(o)*uPx,0.).a
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec3 aa(vec2 p){vec4 M=textureLod(tC,p,0.);float m=M.a,n=L(vec2(0,1)),s=L(vec2(0,-1)),e=L(vec2(1,0)),w=L(vec2(-1,0));float mx=max(m,max(max(n,s),max(e,w))),mn=min(m,min(min(n,s),min(e,w))),R=mx-mn;
- if(R<max(.035,mx*.10))return M.rgb;
+ if(R<max(.02,mx*.07))return M.rgb;
  float nw=L(vec2(-1,1)),ne=L(vec2(1,1)),sw=L(vec2(-1,-1)),se=L(vec2(1,-1));
  float eh=abs(nw+sw-2.*w)+2.*abs(n+s-2.*m)+abs(ne+se-2.*e),ev=abs(nw+ne-2.*n)+2.*abs(e+w-2.*m)+abs(sw+se-2.*s);bool H=eh>=ev;
  float l1=H?s:w,l2=H?n:e,g1=abs(l1-m),g2=abs(l2-m),st=H?uPx.y:uPx.x,gs=.25*max(g1,g2),la;if(g1>=g2){st=-st;la=.5*(l1+m);}else la=.5*(l2+m);

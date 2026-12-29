@@ -42,7 +42,7 @@ function tierGeo(){const g=new THREE.BoxGeometry(1,1,1),i=[...g.index.array].fil
 const shade=(c,k)=>[c[0]*k,c[1]*k,c[2]*k];
 
 export function createKit(ctx,mats,lattice){
-  const tg=tierGeo(),bg=new THREE.BoxGeometry(1,1,1),cg=new THREE.CylinderGeometry(.5,.5,1,10,1),free=[],used=new Map(),q=ctx.q;
+  const tg=tierGeo(),bg=new THREE.BoxGeometry(1,1,1),cg=new THREE.CylinderGeometry(.5,.5,1,ctx.q.detail>0?10:7,1),free=[],used=new Map(),q=ctx.q;
   const lat=lattice.at,texel=(k,c)=>lattice.texture.image.data[k*4+c]/255;
   const holeF=(x,y,sd)=>lat(x/13+sd*61,y/13+sd*37,0)*.68+lat(x/4.7+sd*23,y/4.7+sd*51,1)*.32,holeT=d=>1.02+(.63-1.02)*d;
   const mk=()=>{const o={fac:new Pool(tg,mats.facade.solid,['aA','aB','aC'],96,true),box:new Pool(bg,mats.kitBox,['aK'],q.detail>1?8192:4096,true),cyl:new Pool(cg,mats.kitCyl,['aK'],512,true),ruin:null};return o};
@@ -171,13 +171,13 @@ export function createKit(ctx,mats,lattice){
     else{const pw=t.w*r.range(.28,.45),pd=t.d*r.range(.28,.45),ph=r.range(3.2,6.5),px=t.ox+t.w*.5*r.range(-.3,.3),pz=t.oz+t.d*.5*r.range(-.3,.3);box(px,y+ph/2,pz,pw,ph,pd,L.st===0?GREY:shade(W,.85));
       if(H>150){const h=r.range(16,42);box(px,y+ph+h*.3,pz,1.1,h*.6,1.1,GREY,1);box(px,y+ph+h*.8,pz,.6,h*.4,.6,GREY,1);if(lod<2)box(px,y+ph+h,pz,1.5,1.5,1.5,[r(),0,0],3)}
       else if(lod<2&&L.st>1&&r()<.6)box(t.ox+t.w*.3*r.sign(),y+4.5,t.oz+t.d*.3*r.sign(),3.4,5,3.4,shade(WOOD,1),2)}
-    if(lod<2)for(const e of T){ring(e,e.y1,L.st===0?.9:1.3,L.st>1?.4:0,.7,shade(L.st>=2?L.tr:W,1))}}
+    if(lod<2&&q.detail>0)for(const e of T){ring(e,e.y1,L.st===0?.9:1.3,L.st>1?.4:0,.7,shade(L.st>=2?L.tr:W,1))}}
   function addFar(tile){const kx=Math.floor(tile.X/CELL),kz=Math.floor(tile.Z/CELL),key=kx*1000+kz;let C=cells.get(key);if(!C){C=cellFree.pop()||mkCell();C.X=(kx+.5)*CELL;C.Z=(kz+.5)*CELL;C.key=key;cells.set(key,C);place(C);ctx.scene.add(C.g)}
     scratch.fac??=new Pool(tg,mats.facade.far,['aA','aB','aC'],256,false);scratch.box??=new Pool(bg,mats.kitBox,['aK'],1024,false);P=scratch;P.fac.n=P.box.n=0;let top=0;const dx=tile.X-C.X,dz=tile.Z-C.Z;
     for(const b of tile.buildings){frame(b,dx,dz);const T=b.tiers,H=T.reduce((m,t)=>Math.max(m,t.y1),0),L=look(b,H),r=rng(b.seed^0x5bd1);top=Math.max(top,H+40);
       T.forEach((t,ti)=>{const y1=cutTier(b,t);if(y1>t.y0+.2)addTier(P.fac,b,t,t.y0,y1,H,L.FH,L.G,1e4,b.damage||0,ti)});farExtras(b,L,T,H,r,tile.lod)}
     const e={C,top,fac:grab(P.fac),box:grab(P.box)};P=null;C.tiles.set(tile,e);C.dirty=true;far.set(tile,e)}
-  function mkCell(){const g=new THREE.Group();g.userData.ash='cell';const o={g,tiles:new Map(),dirty:false,fac:new Pool(tg,mats.facade.far,['aA','aB','aC'],256,true),box:new Pool(bg,mats.kitBox,['aK'],512,false)};return o}
+  function mkCell(){const g=new THREE.Group();g.userData.ash='cell';const o={g,tiles:new Map(),dirty:false,fac:new Pool(tg,mats.facade.far,['aA','aB','aC'],512,true),box:new Pool(bg,mats.kitBox,['aK'],1024,false)};return o}
   const place=C=>C.g.position.set(C.X-ctx.origin.x,0,C.Z-ctx.origin.z);
   function rebuild(C){C.dirty=false;let top=20;for(const k of['fac','box']){const p=C[k];let n=0;for(const e of C.tiles.values())n+=e[k].n;while(p.cap<n)p.alloc(p.cap*2);let o=0;for(const e of C.tiles.values()){const d=e[k];p.M.set(d.m,o*16);d.a.forEach((a,i)=>p.A[i].array.set(a,o*4));o+=d.n;top=Math.max(top,e.top)}
       p.n=n;p.flush();p.mesh.userData.slot=C;if(p.mesh.parent!==C.g)C.g.add(p.mesh);p.mesh.boundingSphere.center.set(0,top/2,0);p.mesh.boundingSphere.radius=Math.hypot(CELL*.72,top/2)}}
@@ -193,16 +193,17 @@ export function createKit(ctx,mats,lattice){
       cut=true;if(o.isInstancedMesh){keep=o.count;o.count=0}else{keep=ge.drawRange.count;ge.drawRange.count=-1}};
     o.onAfterShadow=(re,ob,ca,sc,ge)=>{if(!cut)return;cut=false;if(o.isInstancedMesh)o.count=keep;else ge.drawRange.count=keep}})};
   const release=tile=>{const S=used.get(tile);if(!S)return;used.delete(tile);for(const p of S.pools)p.mesh.removeFromParent();S.tile=null;free.push(S)};
-  const queue=[],nearR=[0,240,360,480][q.detail],midR=[420,800,1200,1500][q.detail];
-  return{used,far,cells,warm:warm.mesh,setCascadeIndex(f){cascade=f},scan(){limit(ctx.camera.position)},
+  const queue=[],nearR=[0,190,360,480][q.detail],midR=[300,480,1200,1500][q.detail];
+  return{used,far,cells,warm:warm.mesh,setCascadeIndex(f){cascade=f},scan(){while(used.size+free.length<22)free.push(mk());limit(ctx.camera.position)},
     add(tile){tile.group.userData.ash='tile';scanT=Math.min(scanT,2);if(tile.lod===0)fill(tile);else addFar(tile)},
     remove(tile){release(tile);dropFar(tile);const i=queue.indexOf(tile);if(i>=0)queue.splice(i,1)},
     // one change per frame: until its turn a tile keeps the look it had
-    setLod(tile){if(!queue.includes(tile))queue.push(tile)},
+    setLod(tile){if(tile.lod!==0&&used.has(tile)){release(tile);dropFar(tile);addFar(tile)}else if(!queue.includes(tile))queue.push(tile)},
     shift(){for(const C of cells.values())place(C)},
-    update(cam){if(queue.length){const t=queue.shift();if(t.lod===0){if(!used.has(t)){fill(t);dropFar(t)}}else{release(t);dropFar(t);addFar(t)}}
+    update(cam){for(let n=0;n<4&&queue.length;n++){// at most one full tile, or a few distant ones
+        let i=n?queue.findIndex(t=>t.lod!==0):queue.findIndex(t=>t.lod===0);if(i<0){if(n)break;i=0}const t=queue.splice(i,1)[0];if(t.lod===0){if(!used.has(t)){fill(t);dropFar(t)}break}dropFar(t);addFar(t)}
       for(const C of cells.values())if(C.dirty)rebuild(C);
       for(const S of used.values()){const p=S.tile.group.position,d=Math.hypot(Math.max(0,Math.abs(cam.x-p.x)-200),Math.max(0,cam.y-150),Math.max(0,Math.abs(cam.z-p.z)-200));const B=S.box.mesh,Y=S.cyl.mesh;
-        B.count=d<nearR?S.box.n:d<midR?S.nBox:0;Y.count=d<midR?S.nCyl:0;S.close=d<130;B.visible=B.count>0;Y.visible=Y.count>0;B.castShadow=Y.castShadow=d<(q.detail>1?260:120)}
+        B.count=d<nearR?S.box.n:d<midR?S.nBox:0;Y.count=d<midR?S.nCyl:0;S.close=d<130;B.visible=B.count>0;Y.visible=Y.count>0;B.castShadow=d<[1,60,260,260][q.detail];Y.castShadow=q.detail>0&&B.castShadow}
       if(scanT--<=0){scanT=30;limit(cam)}},
     stats(){let b=0,n=0,y=0,f=0,ff=0,fb=0;for(const S of used.values()){b+=S.box.n;n+=S.nBox;y+=S.cyl.n;f+=S.fac.n}for(const C of cells.values()){ff+=C.fac.n;fb+=C.box.n}return{near:used.size,pooled:free.length,far:far.size,cells:cells.size,cellPool:cellFree.length,tiers:f,boxes:b,essential:n,cylinders:y,farTiers:ff,farBoxes:fb}}}}

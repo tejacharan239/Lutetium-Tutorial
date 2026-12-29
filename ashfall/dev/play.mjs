@@ -7,6 +7,7 @@ const b=await pw.chromium.launch({args:['--use-gl=angle','--use-angle=swiftshade
 const p=await b.newPage({viewport:{width:420,height:240}});const errs=[],net=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()==='error'&&errs.push(m.text()));p.on('request',r=>/^https?:/.test(r.url())&&net.push(r.url()));
 const st=()=>p.evaluate(()=>{const c=window.__game;return{mode:c.mode,y:c.jet.state.position.y,x:c.absX(c.jet.state.position.x),s:c.rules.distance,ground:c.jet.state.onGround,q:c.q.name,score:c.rules.score,hull:c.rules.hull,best:localStorage.ashBest,frame:c.frame,assist:c.jet.state.assist}}),until=(fn,t=40000)=>p.waitForFunction(fn,null,{timeout:t,polling:200});
 await p.goto('file://'+f);await until(()=>window.__ready,150000);let a=await st();ok('title screen',a.mode==='home',a.q);
+await until(()=>window.__game.frame>2,90000);await p.evaluate(()=>{const c=window.__game;c.draw=()=>{};c.atmos.update=()=>{}}); // the picture works; without a GPU drawing would make the rest take many minutes (dev/phone.mjs draws)
 await p.click('#go');a=await st();ok('starts on the runway',a.mode==='fly'&&a.ground);
 await p.keyboard.down('ShiftLeft');await until(()=>window.__game.jet.state.speed>30,60000);ok('Shift rolls down the runway',true);
 // the rest of the take-off stepped quickly, with the same keys held

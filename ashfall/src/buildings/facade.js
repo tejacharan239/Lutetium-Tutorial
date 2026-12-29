@@ -91,11 +91,12 @@ void facade(){
   vec2 p=vP.xy+sd*97.;vec4 t=texture2D(tDetail,p/23.),t2=texture2D(tDetail,p/3.1),n=nz(p/9.);
   // bitumen felt, ballast gravel, patched asphalt, a few pale membranes and copper-green or red-oxide coatings
   float k=S2.x,lt=step(.86,k);vec3 a=k<.34?vec3(.050,.049,.050):k<.60?vec3(.115,.105,.090):k<.80?vec3(.075,.077,.082):k<.86?(S2.y>.5?vec3(.10,.125,.105):vec3(.135,.075,.055)):vec3(.27,.265,.25);
-  a*=.60+.75*t.r;if(k>.34&&k<.60)a*=.75+.5*t2.g;                                  // gravel is the only grainy one
-  vec2 pc=floor(p/vec2(5.4,3.7)+vec2(.5*mod(floor(p.y/3.7),2.),0.));float ph=h1(pc+sd*93.);a*=ph>.82?.62:ph<.10?1.35:1.;// repairs
+  a*=mix(.98,.60+.75*t.r,1.-.6*smoothstep(90.,400.,dist));if(k>.34&&k<.60)a*=.75+.5*t2.g;                                  // gravel is the only grainy one
+  vec2 pc=floor(p/vec2(5.4,3.7)+vec2(.5*mod(floor(p.y/3.7),2.),0.));float ph=h1(pc+sd*93.);a*=mix(1.,ph>.88?.75:ph<.08?1.18:1.,1.-smoothstep(120.,380.,dist));// repairs
   float e=min(min(vP.x,vD.x-vP.x),20.);a*=mix(.55,1.,sat(e/3.));
   float seam=pulse(p.x,1.05,0.,.045,fu)*step(k,.34)+pulse(p.x,1.8,0.,.05,fu)*step(.6,k)+pulse(p.y,9.,0.,.05,fh);a*=1.-.35*sat(seam);
-  float drain=smoothstep(.52,.75,t.r*.6+n.b*.5);a*=1.-.35*drain;a=mix(a,a*vec3(.80,.78,.70),lt*drain);
+  // water stands along the parapet and dries off towards the middle and with distance
+  float nf=1.-smoothstep(90.,320.,dist);ashPud=.8*(1.-smoothstep(1.5,7.,e));float drain=mix(.3,smoothstep(.40,.95,t.r*.6+n.b*.5+.12*ashPud),nf);a*=1.-.35*drain;a=mix(a,a*vec3(.80,.78,.70),lt*drain);
   fRough=mix(.93,.80,drain);fF0=vec3(.03);fF90=.30;
   a*=mix(1.,.25,dam*smoothstep(.45,.7,n.g+t.r*.3));fAlb=a;fN=vec3(0.,0.,1.);gSunVis=1.;gAmbVis=ashSky(wP.y)*mix(.6,1.,sat(e/4.));return;}
 
@@ -282,7 +283,7 @@ void facade(){
  fEmis*=1.-so*.6*(1.-hole);rough=mix(rough,.96,so);fF0=mix(fF0,vec3(.02),so);fGlass*=1.-so*.8;fF90*=1.-.9*so;if(fGlass<.5)fF90*=.75;
  fAlb=max(alb,vec3(.004));fRough=rough;fN=nrm;gSunVis=sat(sv);
  // some towers keep their crown floodlit
- float cr=step(.62,S2.w)*step(95.,vB.y)*step(dam,.5)*smoothstep(34.,2.,vB.y-h)*step(1.,vD.y);fEmis+=cr*night*alb*vec3(1.7,1.15,.62)*(1.-Gc*.8)*(.55+.45*pulse(u0,bw*2.,-.6,.6,max(fu,2.)));
+ float cr=step(.80,S2.w)*step(95.,vB.y)*step(dam,.5)*(1.-smoothstep(2.,26.,vB.y-h))*.55*step(1.,vD.y);fEmis+=cr*night*alb*vec3(1.7,1.15,.62)*(1.-Gc*.8)*(.55+.45*pulse(u0,bw*2.,-.6,.6,max(fu,2.)));
  gAmbVis=ashSky(wP.y)*mix(1.,.72,sat(1.-h/5.))*(hole>.5&&Gc>.5?.35:1.);
 }
 `;

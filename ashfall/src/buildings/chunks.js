@@ -12,7 +12,7 @@ export function patch(q,fires,FIRE_N){if(patched)return;patched=true;const C=THR
   C.lights_pars_begin=/*glsl*/`#define FIRE_N ${FIRE_N}
 #define ASH_Q ${q.detail}
 uniform vec4 uFL[FIRE_N*2];uniform vec4 uA[${NA}];uniform sampler2D uAshT[2];
-float gSunVis=1.,gAmbVis=-1.,gWetF=0.,gWetS=0.;vec4 gCity=vec4(0.);
+float gSunVis=1.,gAmbVis=-1.,gWetF=0.,gWetS=0.,ashPud=1.;vec4 gCity=vec4(0.);
 vec3 ashWorldPos(vec3 vp){return cameraPosition+vec3(dot(viewMatrix[0].xyz,vp),dot(viewMatrix[1].xyz,vp),dot(viewMatrix[2].xyz,vp));}
 // x: typical roof height around here (m), y: built-up share 0..1
 vec2 ashCity(vec2 w){vec4 t=texture2D(uAshT[1],(w+uA[3].xy)/16000.+.5);return vec2(t.r*320.+4.,smoothstep(.02,.30,t.g));}
@@ -24,14 +24,14 @@ void ashWetSurface(vec3 wp,float dist,vec3 gn,inout vec3 n,inout vec3 dif,inout 
  float wet=uA[3].z,rain=uA[3].w,up=smoothstep(.45,.9,gn.y),por=smoothstep(.2,.75,rough),pud=0.;
 #ifndef ASH_FILM
  vec2 p=wp.xz+uA[3].xy;
- if(gn.y>.9){float a=texture2D(uAshT[0],p/37.).r*.62+texture2D(uAshT[0],p/8.7+.37).r*.38,lv=mix(.74,.52,wet);pud=smoothstep(lv,lv+.13,a+.05*(texture2D(uAshT[0],p/2.1).g-.5))*smoothstep(.965,.992,gn.y)*smoothstep(.08,.4,wet);}
+ if(gn.y>.9){float a=texture2D(uAshT[0],p/37.).r*.62+texture2D(uAshT[0],p/8.7+.37).r*.38,lv=mix(.74,.545,wet);pud=ashPud*smoothstep(lv-.03,lv+.17,a+.07*(texture2D(uAshT[0],p/2.1).g-.5))*(1.-smoothstep(110.,300.,dist))*smoothstep(.965,.992,gn.y)*smoothstep(.08,.4,wet);}
 #endif
  dif*=mix(1.,mix(.92,.5,por),wet*(.45+.55*up));
  rough=mix(rough,max(.16,rough*mix(.42,.52,up)),wet*(.3+.7*up));
 #ifndef ASH_FILM
  if(gn.y<.5&&dist<160.){vec2 k=vec2(p.x+p.y,wp.y);float s=texture2D(uAshT[0],vec2(k.x/3.3,k.y/26.+uA[6].x*.09)).a;float run=smoothstep(.5,.72,s)*wet*(1.-dist/160.);rough=mix(rough,.12,run*.7);dif*=1.-.25*run;}
 #endif
- dif*=mix(1.,.45,pud);rough=mix(rough,.05,pud);spec=mix(spec,max(spec*.6,vec3(.022)),pud);
+ dif*=mix(1.,.55,pud);rough=mix(rough,.05,smoothstep(0.,.8,pud));spec=mix(spec,max(spec*.6,vec3(.022)),pud);
  vec3 vu=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;
 #ifndef ASH_FILM
  n=normalize(mix(n,vu,pud*.96));
