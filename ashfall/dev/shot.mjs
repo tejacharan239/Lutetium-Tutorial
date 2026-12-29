@@ -26,6 +26,7 @@ try{const p=await b.newPage({viewport:{width:w,height:h},deviceScaleFactor:+(a.d
   const log=(k,t)=>{t=t.slice(0,1500);if(seen.has(t)||/GPU stall|GL Driver Message/.test(t))return;seen.add(t);console.log(`[${k}]`,t)};
   p.on('console',m=>{if(m.type()==='error')bad++;if(m.type()!=='debug')log(m.type(),m.text())});p.on('pageerror',e=>{bad++;log('pageerror',e.stack||e.message)});
   let t0=Date.now();await p.goto(`file://${html}?dev=1&q=${a.q||'medium'}`);await p.waitForFunction(()=>window.__ready,null,{timeout:120000});console.log('load',Date.now()-t0,'ms');
+  await p.waitForFunction(()=>window.__game.smoke.stats?.().ready!==false,null,{timeout:60000,polling:100}).catch(()=>{bad++;console.log('[error] smoke images never became ready')});console.log('smoke ready',Date.now()-t0,'ms');
   const shots=+(a.shots||1),every=+(a.every||1);
   await p.evaluate(o=>{const c=window.__game;if(o.mode==='home')c.setMode('home');else c.start(o.at);if(o.w!==null)c.weather.set(o.w);if(o.hold)c.weather.hold=c.weather.time;if(o.input)c.input.scripted=o.input;if(o.hide)c.jet.object.visible=false},{mode:a.mode||'fly',at:a.at==='air'?{X:0,Z:2600,y:180,heading:0,speed:190,ground:false}:a.at?(v=>({X:v[0],Z:v[1],y:v[2]??200,heading:-(v[3]||0)*Math.PI/180,speed:v[4]??190,ground:false}))(a.at.split(',').map(Number)):undefined,w:a.w===undefined?null:+a.w,hold:!!a.hold,input:a.input?JSON.parse(a.input):null,hide:!!a.hidejet});
   for(let i=0;i<shots;i++){const r=await p.evaluate(o=>{const c=window.__game;const n=Math.round(o.t*60);const t=performance.now();

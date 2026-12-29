@@ -114,7 +114,7 @@ export function createFX(ctx,model){
     open(dt,st){return open=damp(open,st.ab>.02?.35+.65*st.ab:.10+.55*(1-smooth(.1,.9,st.throttle)),5,dt)},
     /** Call after the root matrix is up to date. */
     update(dt,st){now+=dt;ab=st.ab??0;const w=ctx.weather;LIT.uSunColor.value.copy(ctx.uniforms.uSunColor.value).multiplyScalar(w.sunI);const sk=.12+.88*w.ambient+w.flash*2.2;LIT.uSky.value.setRGB(.30*sk,.34*sk,.42*sk);const hum=Math.max(w.rain,w.cloud*.45);
-      const t=ctx.time;U.uAB.value=ab;U.uFlick.value=.90+.07*Math.sin(t*47)+.05*Math.sin(t*113+1);heat=damp(heat,.020+.030*Math.pow(st.throttle,3),1.5,dt);U.uDry.value=heat;
+      const t=ctx.time;U.uAB.value=ab;U.uFlick.value=.90+.07*Math.sin(t*47)+.05*Math.sin(t*113+1);heat=damp(heat,.020+.05*(1-w.ambient)+.030*Math.pow(st.throttle,3),1.5,dt);U.uDry.value=heat;
       fm.uniforms.uR.value=.40+.12*open;
       flash=Math.max(0,flash-dt*28);fm.uniforms.uFlash.value=flash;flames.visible=ab>.015||flash>.015;
       // lights

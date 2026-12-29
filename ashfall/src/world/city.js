@@ -1,6 +1,6 @@
 // Puts the map together once at start: structures, then buildings around them, all sorted into 400 m tiles. Pure maths.
 import {HALF,TILE,inAirport} from '../core/map.js';
-import {plan,centroid} from './plan.js';
+import {plan,centroid,ground,inside} from './plan.js';
 import {blockBuildings,colliders} from './massing.js';
 import {buildStructures,tileKey} from './structures.js';
 import {overlap,axes} from './rig.js';
@@ -18,6 +18,13 @@ export function city(){if(CITY)return CITY;const pl=plan(),S=buildStructures(),t
   for(const t of S.tiles.keys())for(const b of S.tiles.get(t).buildings){T(tileKey(b.x,b.z)).buildings.push(b);count++}
   for(const s of pl.strips){let a=1e9,c=-1e9,d=1e9,e=-1e9;for(const q of s.p){a=Math.min(a,q[0]);c=Math.max(c,q[0]);d=Math.min(d,q[1]);e=Math.max(e,q[1])}for(let i=Math.floor(a/TILE);i<=Math.floor(c/TILE);i++)for(let j=Math.floor(d/TILE);j<=Math.floor(e/TILE);j++)if(Math.abs(i+.5)*TILE<HALF&&Math.abs(j+.5)*TILE<HALF){if(s.p.length&&!touches(s,i,j))continue;T(i+','+j).strips.push(s)}}
   junctions(pl.strips);
-  return CITY={tiles,plan:pl,S,gates:S.gates,landmarks:S.landmarks,noTraffic:S.noTraffic,count,dropped}}
+  const bins=new Map();for(const b of pl.blocks){let a=1e9,c=-1e9,d=1e9,e=-1e9;for(const q of b.p){a=Math.min(a,q[0]);c=Math.max(c,q[0]);d=Math.min(d,q[1]);e=Math.max(e,q[1])}const r=[a,c,d,e,b];for(let i=Math.floor(a/200);i<=Math.floor(c/200);i++)for(let j=Math.floor(d/200);j<=Math.floor(e/200);j++){const k=i*4096+j;let l=bins.get(k);if(!l)bins.set(k,l=[]);l.push(r)}}
+  const foot=new Map();for(const t of tiles.values())for(const b of t.buildings){if(b.tiers[0].y0>2||b.lean>.3||b.lean<-.3)continue;for(let i=Math.floor((b.x-b.r)/64);i<=Math.floor((b.x+b.r)/64);i++)for(let j=Math.floor((b.z-b.r)/64);j<=Math.floor((b.z+b.r)/64);j++){const k=i*4096+j;let l=foot.get(k);if(!l)foot.set(k,l=[]);l.push(b)}}
+  // {y, kind: road plaza park grass sand hill building water runway}: what a vehicle at this point stands on
+  const surface=(X,Z,o={})=>{ground(X,Z,o);if(o.kind!=='road'&&o.kind!=='park')return o;const l=bins.get(Math.floor(X/200)*4096+Math.floor(Z/200));if(!l)return o;
+    for(const r of l){if(X<r[0]||X>r[1]||Z<r[2]||Z>r[3]||!inside(r[4].p,X,Z))continue;const b=r[4],L=foot.get(Math.floor(X/64)*4096+Math.floor(Z/64));if(L)for(const e of L){const dx=X-e.x,dz=Z-e.z;if(dx*dx+dz*dz>e.r*e.r)continue;const c=Math.cos(e.yaw),s=Math.sin(e.yaw),q=e.tiers[0];if(Math.abs(dx*c-dz*s-q.ox)<q.w/2+1&&Math.abs(dx*s+dz*c-q.oz)<q.d/2+1){o.kind='building';return o}}
+      o.kind=b.kind==='park'?'park':(b.kind==='built'||b.kind==='quay')&&(b.t==='res'||b.t==='sub')&&inside(b.p,X,Z,5)?'grass':'plaza';return o}
+    return o};
+  return CITY={tiles,ground:surface,plan:pl,S,gates:S.gates,landmarks:S.landmarks,noTraffic:S.noTraffic,count,dropped}}
 // does the strip come near tile (i,j)? distance of the tile centre to the strip's centre line
 function touches(s,i,j){const R=s.road,x=(i+.5)*TILE-R.x,z=(j+.5)*TILE-R.z,v=Math.abs(x*R.nx+z*R.nz);return v<R.hs+TILE*.5*(Math.abs(R.nx)+Math.abs(R.nz))+2}

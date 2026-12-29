@@ -149,5 +149,5 @@ export const onRoad=(R,s,u)=>[R.x+R.dx*s+R.nx*u,R.z+R.dz*s+R.nz*u];
 export const roadCoord=(R,x,z)=>[(x-R.x)*R.dx+(z-R.z)*R.dz,(x-R.x)*R.nx+(z-R.z)*R.nz];
 
 export function ground(X,Z,o={}){if(inAirport(X,Z)){o.y=0;o.kind='runway';return o}const l=land(X,Z),c=outDist(X,Z)>0;
-  if(c||l<BEACH.w&&beachy(X,Z)){const h=height(X,Z);if(X<DAM.X&&h<RES_Y&&c&&Math.abs(Z-DAM.Z)<1500){o.y=RES_Y;o.kind='water';return o}if(h<WATER_Y){o.y=WATER_Y;o.kind='water'}else{o.y=h;o.kind=c&&h>.5?'hill':'grass'}return o}
-  if(l<0){o.y=WATER_Y;o.kind='water';return o}o.y=0;const s=SITES[0];o.kind=Math.abs(X-s[1])<s[3]/2&&Math.abs(Z-s[2])<s[4]/2?'grass':'road';return o}
+  if(c||l<BEACH.w&&beachy(X,Z)){const h=height(X,Z);if(X<DAM.X&&h<RES_Y&&c&&Math.abs(Z-DAM.Z)<1500){o.y=RES_Y;o.kind='water';return o}if(h<WATER_Y){o.y=WATER_Y;o.kind='water'}else{o.y=h;o.kind=c?(h>.5?'hill':'grass'):'sand'}return o}
+  if(l<0){o.y=WATER_Y;o.kind='water';return o}o.y=0;const s=SITES[0];o.kind=Math.abs(X-s[1])<s[3]/2&&Math.abs(Z-s[2])<s[4]/2?'park':'road';return o}

@@ -29,6 +29,11 @@ for(const q of obs)if(inAirport(q.x,q.z))bad('structure in airport',q.ref?.kind)
 // 5. determinism of a tile
 {const k=[...C.tiles.keys()][300].split(',').map(Number),a=JSON.stringify([...dressTile(C,...k).bag.t]),b=JSON.stringify([...dressTile(C,...k).bag.t]);if(a!==b)bad('determinism',k)}
 for(const X of[0,-3000])for(const Z of[5000,0]){const g=ground(X,Z);if(g.y!==0)bad('ground',X+','+Z)}
+// 6. surface kinds: avenues are road, footprints are building
+{const n={};for(const R of AVENUES)for(const s of C.plan.strips)if(s.road===R)for(let u=s.s0+20;u<s.s1-20;u+=97){const x=R.x+R.dx*u,z=R.z+R.dz*u;if(land(x,z)<2||z<BEACH.z&&land(x,z)<BEACH.w+2)continue;const k=C.ground(x,z).kind;n[k]=(n[k]||0)+1;if(k!=='road')bad('surface on avenue',`${R.id} ${f1(x)},${f1(z)} ${k}`)}
+ for(const s of C.plan.strips)if(!s.road.main&&land(s.c[0],s.c[1])>BEACH.w+5&&C.ground(s.c[0],s.c[1]).kind!=='road')bad('surface on street',`${s.c.map(f1)} ${C.ground(s.c[0],s.c[1]).kind}`);
+ for(const b of all)if(!b.obstacle&&b.tiers[0].y0<2&&C.ground(b.x+b.tiers[0].ox*Math.cos(b.yaw)+b.tiers[0].oz*Math.sin(b.yaw),b.z-b.tiers[0].ox*Math.sin(b.yaw)+b.tiers[0].oz*Math.cos(b.yaw)).kind!=='building')bad('surface under building',f1(b.x)+','+f1(b.z));
+ const a=performance.now();for(let i=0;i<1e5;i++)C.ground((i*37)%9000-4500,(i*53)%9000-4500);console.log('ground()',((performance.now()-a)/100).toFixed(2),'us')}
 for(const k in errs)console.log(`FAIL ${k}: ${errs[k].length}\n   `+errs[k].slice(0,9).join('\n   '));
 console.log(`plan ${f1(tPlan)} ms: ${C.plan.blocks.length} blocks, ${C.plan.strips.length} road strips, ${C.count} buildings (${C.dropped} dropped for structures and corridors), ${obs.length} structure colliders`);
 console.log(`per tile: ${mxB} buildings max, ${mxC} colliders max, ${mxF} fires max; whole map ${fires} fires, ${smoke} smoking, ${cars} vehicles`);

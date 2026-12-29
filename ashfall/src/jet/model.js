@@ -224,6 +224,7 @@ export function patch(mat,U,kind){mat.onBeforeCompile=s=>{Object.assign(s.unifor
   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>\nuniform float uAB,uDry,uFlick;uniform mat3 uJetInvN;varying vec3 vJ;${kind==='detail'?'varying vec3 vRmh;':''}${PLUME}`)
     .replace('#include <roughnessmap_fragment>',kind==='detail'?'float roughnessFactor=vRmh.x;':'#include <roughnessmap_fragment>')
     .replace('#include <metalnessmap_fragment>',kind==='detail'?'float metalnessFactor=vRmh.y;':'#include <metalnessmap_fragment>')
+    .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n'+(kind==='skin'?'material.specularColor*=.5;material.specularF90=.16;':'')) // matt low-visibility paint: no white glare in a low sun
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>\n vec3 jn=uJetInvN*inverseTransformDirection(normal,viewMatrix);totalEmissiveRadiance+=diffuseColor.rgb*(1.-.6*metalnessFactor)*ashPlume(vJ,jn)*uFlick${kind==='detail'?'*(vRmh.z>.1?.3:1.)':''};`
       +(kind==='detail'?`float hh=max(vRmh.z,0.);totalEmissiveRadiance+=hh*hh*(vec3(1.,.16,.025)*uDry+vec3(1.,.50,.20)*uAB*uFlick*1.7);totalEmissiveRadiance+=diffuseColor.rgb*max(-vRmh.z,0.)*1.2;`:''))};
   mat.customProgramCacheKey=()=>'jet-'+kind;return mat}
