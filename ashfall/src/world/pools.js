@@ -1,20 +1,31 @@
-// Small things are not drawn beyond this many chunks.
-const REACH={jersey:6,scorch:8,signal:8,shelter:6,rubbleB:6,crater:7,treeB:9,treeA:10,lamp:9,sedan:9,suv:9,van:9,panel:10};
-// One InstancedMesh per prop part for the whole visible world. Chunks keep plain arrays; the GPU buffers are refilled when the player
-// enters another chunk (a few pools per frame), which also switches the near/far geometry.
+// One InstancedMesh per prop part for everything around the player. Tiles keep plain arrays in map coordinates; every few frames the GPU buffers
+// are refilled with what is in the view cone and close enough, choosing the level of detail per instance.
 import * as THREE from 'three';
+// [near geometry until, far geometry until] in metres at `high`; hi = close-up geometry until. Third: cull by view cone.
+const RANGE={box:[0,9000],cyl:[0,9000],cone:[0,9000],fine:[0,1500],cable:[0,1300],ship:[0,9000],tankcyl:[0,7000],tail:[0,3000],barge:[0,2600],fieldgrass:[0,5000],traincar:[330,3600],
+  sedan:[230,1500],suv:[230,1500],van:[230,1500],bus:[260,1700],truck:[260,1700],tank:[260,1100],lamp:[260,1150],signal:[200,620],jersey:[0,620],shelter:[180,600],container:[260,1500],boat:[260,1900],
+  rubbleA:[230,1300],rubbleB:[170,560],crater:[0,700],treeA:[230,1600],treeB:[170,1000],scorch:[0,800],glow:[0,1100],panel:[0,1500]};
 export class Pools{
-  constructor(scene,kits,mats,opt){this.opt=opt;this.list=[];this.root=new THREE.Group();this.root.name='world-props';scene.add(this.root);this.queue=[];
-    for(const type in kits)for(const k of kits[type]){const geo=k.geo;const p={type,lod:k.lod,geo,mat:mats[k.mat],cap:0,mesh:null,shadow:!!k.shadow,recv:!['scorch','glow','cable'].includes(k.mat),anchor:0,decal:k.mat==='scorch'||k.mat==='glow'};this.list.push(p);this.grow(p,128)}}
-  grow(p,n){const cap=Math.ceil(n*1.35/64)*64;if(p.mesh){p.geo.dispose();p.mesh.dispose();p.mesh.instanceMatrix=new THREE.InstancedBufferAttribute(new Float32Array(cap*16),16)}
-    else{p.mesh=new THREE.InstancedMesh(p.geo,p.mat,cap);p.mesh.frustumCulled=false;p.mesh.castShadow=p.shadow;p.mesh.receiveShadow=p.recv;p.mesh.count=0;p.mesh.matrixAutoUpdate=true;if(p.decal)p.mesh.renderOrder=p.type==='glow'?2:1;this.root.add(p.mesh)}
-    p.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);const a=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4);a.setUsage(THREE.DynamicDrawUsage);p.geo.setAttribute('aInst',a);p.cap=cap}
-  // chunks: Map id -> chunk with .props (Bag map, chunk-local matrices); cur: player's chunk id
-  fill(p,chunks,cur,L){const near=this.opt.near,reach=cur+(REACH[p.type]||99),use=c=>c.id<=reach&&(p.lod==='all'||(c.id>=cur-1&&c.id<=cur+near)===(p.lod==='near'));let n=0;for(const c of chunks.values()){const e=c.props.get(p.type);if(e&&use(c))n+=e.m.length/16}
-    if(n>p.cap)this.grow(p,n);const M=p.mesh.instanceMatrix,A=p.geo.attributes.aInst,m=M.array,a=A.array;let o=0;
-    for(const c of chunks.values()){const e=c.props.get(p.type);if(!e||!use(c))continue;const k=e.m.length;m.set(e.m,o*16);a.set(e.c,o*4);const dz=-(c.id-cur)*L;for(let i=o*16+14,z=i+k;i<z;i+=16)m[i]+=dz;o+=k/16}
-    p.mesh.count=n;p.mesh.visible=n>0;p.anchor=cur;if(n){M.clearUpdateRanges();M.addUpdateRange(0,n*16);M.needsUpdate=true;A.clearUpdateRanges();A.addUpdateRange(0,n*4);A.needsUpdate=true}}
-  mark(){this.queue=this.list.slice()}
-  flush(max,chunks,cur,L){for(let i=0;i<max&&this.queue.length;i++)this.fill(this.queue.pop(),chunks,cur,L)}
-  place(sToZ,L){for(const p of this.list)p.mesh.position.z=sToZ(p.anchor*L)}
+  constructor(ctx,kits,mats){this.ctx=ctx;const d=ctx.q.detail;this.k=[.62,.82,1,1.2][d];this.kn=[.55,.8,1,1.3][d];this.hi=[0,45,75,110][d];this.list=[];this.byType=new Map();this.root=new THREE.Group();this.root.name='world-props';ctx.scene.add(this.root);this.sets=[];this.F=new THREE.Vector3(9,9,9);this.C=new THREE.Vector3(1e9,0,0);this.age=99;this.dirty=true;
+    for(const type in kits)for(const k of kits[type]){if(k.lod==='hi'&&!this.hi)continue;const p={type,lod:k.lod,geo:k.geo,mat:mats[k.mat],cap:0,n:0,mesh:null,shadow:!!k.shadow&&!(d===0&&['fine','lamp','signal','shelter','treeB'].includes(type)),recv:!['scorch','glow','cable'].includes(k.mat),decal:k.mat==='scorch'?1:k.mat==='glow'?2:0};if(!p.mat)throw Error('no material '+k.mat);this.list.push(p);(this.byType.get(type)||this.byType.set(type,[]).get(type)).push(p);this.grow(p,{box:3000,fine:1200,cable:400,cyl:200,treeA:300,treeB:200,sedan:200,suv:120,glow:200,scorch:200,rubbleB:200,lamp:150}[type]||40)}}
+  grow(p,n){const cap=Math.ceil(n*2/64)*64,M=p.mesh?.instanceMatrix.array,A=p.geo.attributes.aInst?.array;if(p.mesh){p.geo.dispose();p.mesh.dispose();p.mesh.instanceMatrix=new THREE.InstancedBufferAttribute(new Float32Array(cap*16),16)}
+    else{p.mesh=new THREE.InstancedMesh(p.geo,p.mat,cap);p.mesh.frustumCulled=false;p.mesh.castShadow=p.shadow;p.mesh.receiveShadow=p.recv;p.mesh.count=0;p.mesh.visible=false;if(p.decal)p.mesh.renderOrder=p.decal;this.root.add(p.mesh)}
+    p.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);const a=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4);a.setUsage(THREE.DynamicDrawUsage);if(M){p.mesh.instanceMatrix.array.set(M);a.array.set(A)}p.geo.setAttribute('aInst',a);p.cap=cap}
+  // a set = one tile's instances {X,Z (centre), props: Map type->{m,c}}
+  add(s){this.sets.push(s);this.dirty=true}
+  remove(s){const i=this.sets.indexOf(s);if(i>=0){this.sets.splice(i,1);this.dirty=true}}
+  update(force){const cam=this.ctx.camera,e=cam.matrixWorld.elements,o=this.ctx.origin,X=e[12]+o.x,Y=e[13],Z=e[14]+o.z,fx=-e[8],fy=-e[9],fz=-e[10];this.age++;
+    const moved=Math.hypot(X-this.C.x,Y-this.C.y,Z-this.C.z),turn=1-(fx*this.F.x+fy*this.F.y+fz*this.F.z);
+    if(!force&&!(this.dirty&&this.age>2)&&!(this.age>2&&(moved>18||turn>.0012))&&!(turn>.02||moved>60))return;this.age=0;this.dirty=false;this.C.set(X,Y,Z);this.F.set(fx,fy,fz);
+    const th=Math.tan(cam.fov*Math.PI/360),half=Math.atan(th*Math.hypot(1,cam.aspect))+.2,ch=Math.cos(half),sh=Math.sin(half);for(const p of this.list)p.n=0;const near=n=>n*this.kn,k=this.k;
+    for(const s of this.sets){const dx=s.X-X,dz=s.Z-Z,dy=-Y,d=Math.hypot(dx,dz,dy),R=330; // tile sphere against the view cone
+      const along=dx*fx+dy*fy+dz*fz,perp=Math.sqrt(Math.max(0,d*d-along*along)),vis=d<R+60||along*sh+R>perp*ch&&along>-R;
+      for(const[type,e]of s.props){const rg=RANGE[type]||[0,1000],lim=type==='box'||type==='cyl'||type==='cone'||type==='ship'?rg[1]:rg[1]*k;if(d>lim+R)continue;const solid=lim>6500; // big structure keeps casting shadows from behind
+        if(!vis&&!(solid&&d<900))continue;const L=this.byType.get(type);if(!L)continue;const m=e.m,c=e.c,n=m.length/16,nr=near(rg[0]);
+        for(let i=0;i<n;i++){const q=i*16,ax=m[q+12]-X,ay=m[q+13]-Y,az=m[q+14]-Z,D=Math.sqrt(ax*ax+ay*ay+az*az);if(D>lim)continue;
+          if(!solid){const f=ax*fx+ay*fy+az*fz;if(D>46&&(f<0||Math.sqrt(Math.max(0,D*D-f*f))*ch-f*sh>14))continue}
+          else if(D>1400){const sz=Math.max(Math.abs(m[q])+Math.abs(m[q+1])+Math.abs(m[q+2]),Math.abs(m[q+4])+Math.abs(m[q+5])+Math.abs(m[q+6]),Math.abs(m[q+8])+Math.abs(m[q+9])+Math.abs(m[q+10]));if(type!=='ship'&&sz<D*.0021)continue;const f=ax*fx+ay*fy+az*fz;if(Math.sqrt(Math.max(0,D*D-f*f))*ch-f*sh>sz)continue}
+          const lod=D<this.hi?'hi':D<nr?'near':'far';for(const p of L){if(p.lod!=='all'&&p.lod!==lod&&!(lod==='hi'&&p.lod==='near'&&!L.some(z=>z.lod==='hi')))continue;if(p.n>=p.cap)this.grow(p,p.n+1);const a=p.mesh.instanceMatrix.array,b=p.n*16;for(let j=0;j<16;j++)a[b+j]=m[q+j];const I=p.geo.attributes.aInst.array,w=p.n*4,v=i*4;I[w]=c[v];I[w+1]=c[v+1];I[w+2]=c[v+2];I[w+3]=c[v+3];p.n++}}}}
+    for(const p of this.list){const M=p.mesh.instanceMatrix,A=p.geo.attributes.aInst;p.mesh.count=p.n;p.mesh.visible=p.n>0;if(p.n){M.clearUpdateRanges();M.addUpdateRange(0,p.n*16);M.needsUpdate=true;A.clearUpdateRanges();A.addUpdateRange(0,p.n*4);A.needsUpdate=true}}}
 }
+export const packBag=bag=>{const o=new Map();for(const[t,e]of bag.t)o.set(t,{m:new Float32Array(e.m),c:new Float32Array(e.c)});return o};

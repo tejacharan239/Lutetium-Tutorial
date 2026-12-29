@@ -1,142 +1,96 @@
-// Sun with three cached, texel-snapped cascades; canyon-aware ambient; fire/explosion light.
-// All of it is patched into three's shared lighting chunks, so every lit material in the game
-// (roads, jet, debris...) gets the same light without any set-up by the other modules.
+// Scene lighting: moving sun with cached cascades, blended environment maps, fire/flood light pool, weather response.
 import * as THREE from 'three';
-export const FIRE_N=12;
-const fires=new Float32Array(FIRE_N*8),amb=new Float32Array(8); // amb: glow rgb, canyon floor; canyon height, sunTopFade, 0,0
-const C=THREE.ShaderChunk;let patched=false;
-function patch(q){if(patched)return;patched=true;
-  for(const k of['standard','physical','lambert','phong','toon']){const u=THREE.ShaderLib[k]?.uniforms;if(u){u.uFL={value:fires};u.uAmb={value:amb}}}
-  C.lights_pars_begin=`#define FIRE_N ${FIRE_N}
-#define ASH_PCF ${q.detail>0?2:1}
-uniform vec4 uFL[FIRE_N*2];uniform vec4 uAmb[2];
-float gSunVis=1.,gAmbVis=-1.;vec3 gGlowMul=vec3(1.);
-vec3 ashWorldPos(vec3 vp){return cameraPosition+vec3(dot(viewMatrix[0].xyz,vp),dot(viewMatrix[1].xyz,vp),dot(viewMatrix[2].xyz,vp));}
-`+C.lights_pars_begin;
-  // --- cascades
-  C.shadowmap_pars_fragment=C.shadowmap_pars_fragment.replace(/\}\s*#endif\s*$/,m=>m) +`
-#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
-float ashTap(sampler2D m,vec2 sz,vec3 c){ // 3x3 texel box filter with bilinear edges: smooth, no noise
- vec2 p=c.xy*sz-.5,i=floor(p),f=p-i;i=(i+.5)/sz;vec2 e=1./sz;float s=0.;
- #define T(X,Y) step(c.z,unpackRGBAToDepth(texture2D(m,i+vec2(X,Y)*e)))
- #if ASH_PCF > 1
- vec4 a=vec4(T(-1.,-1.),T(0.,-1.),T(1.,-1.),T(2.,-1.)),b=vec4(T(-1.,0.),T(0.,0.),T(1.,0.),T(2.,0.)),d=vec4(T(-1.,1.),T(0.,1.),T(1.,1.),T(2.,1.)),g=vec4(T(-1.,2.),T(0.,2.),T(1.,2.),T(2.,2.));
- vec4 w=vec4(1.-f.x,1.,1.,f.x);return dot(a*(1.-f.y)+b+d+g*f.y,w)/9.;
- #else
- return mix(mix(T(0.,0.),T(1.,0.),f.x),mix(T(0.,1.),T(1.,1.),f.x),f.y);
- #endif
- #undef T
-}
-float ashIn(vec3 c){vec2 e=min(c.xy,1.-c.xy);return c.z<1.&&c.z>0.?smoothstep(.004,.07,min(e.x,e.y)):0.;}
-float ashSun(float wy){float far=smoothstep(uAmb[1].y*.5,uAmb[1].y*1.4,wy),s=far;
- #if NUM_DIR_LIGHT_SHADOWS > 2
- vec3 c2=vDirectionalShadowCoord[2].xyz;float w2=ashIn(c2);if(w2>0.)s=mix(far,ashTap(directionalShadowMap[2],directionalLightShadows[2].shadowMapSize,c2+vec3(0,0,directionalLightShadows[2].shadowBias)),w2);
- #endif
- #if NUM_DIR_LIGHT_SHADOWS > 1
- vec3 c1=vDirectionalShadowCoord[1].xyz;float w1=ashIn(c1);if(w1>0.)s=mix(s,ashTap(directionalShadowMap[1],directionalLightShadows[1].shadowMapSize,c1+vec3(0,0,directionalLightShadows[1].shadowBias)),w1);
- #endif
- vec3 c0=vDirectionalShadowCoord[0].xyz;float w0=ashIn(c0);if(w0>0.)s=mix(s,ashTap(directionalShadowMap[0],directionalLightShadows[0].shadowMapSize,c0+vec3(0,0,directionalLightShadows[0].shadowBias)),w0);
- return s;}
-#endif
-`;
-  // directional loop: light 0 is the sun with all cascades, the other cascade lights are carriers for their maps only
-  const a=C.lights_fragment_begin,i0=a.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'),i1=a.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
-  C.lights_fragment_begin=a.slice(0,i0)+`
-vec3 ashWP=ashWorldPos(geometryPosition);
-#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
-{ DirectionalLight dl=directionalLights[0];getDirectionalLightInfo(dl,directLight);directLight.color*=gSunVis;
- #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
- if(receiveShadow&&gSunVis>.002&&dot(geometryNormal,directLight.direction)>-.02)directLight.color*=ashSun(ashWP.y);
- #endif
- RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
-#endif
-`+a.slice(i1);
-  C.lights_fragment_end=`
-#if defined( RE_IndirectDiffuse )
-{ vec3 ashN=inverseTransformDirection(geometryNormal,viewMatrix);
- float cv=gAmbVis>=0.?gAmbVis:mix(uAmb[0].w,1.,smoothstep(-20.,uAmb[1].x,ashWP.y));
- irradiance*=cv;
- #if defined( STANDARD )
- iblIrradiance*=cv;
- #endif
- irradiance+=uAmb[0].xyz*gGlowMul*(.55-.45*ashN.y)*exp(-max(ashWP.y,0.)*.014);
- vec3 fl=vec3(0.);
- for(int i=0;i<FIRE_N;i++){vec4 A=uFL[i*2],B=uFL[i*2+1];vec3 L=A.xyz-geometryPosition;float d2=dot(L,L),k=d2*B.w;
-  if(k<1.){float d=sqrt(d2)+1e-3,w=A.w/(A.w+d),nl=clamp((dot(geometryNormal,L)/d+w)/(1.+w),0.,1.);k=1.-k;fl+=B.xyz*(nl*k*k/(d2+A.w*A.w*.6+1.));}}
- reflectedLight.directDiffuse+=fl*BRDF_Lambert(diffuseColor.rgb);
-}
-#endif
-#if defined( RE_IndirectSpecular )
- radiance*=gAmbVis>=0.?1.:mix(uAmb[0].w,1.,smoothstep(-20.,uAmb[1].x*.6,ashWP.y));
-#endif
-`+C.lights_fragment_end}
+import {patch,amb,tex} from './chunks.js';
+import {TILE,HALF} from '../core/map.js';
 
-const FALL=/*glsl*/`varying vec2 v;uniform vec3 S,C;void main(){float a=(v.x-.5)*6.2831853,e=(v.y-.5)*3.1415927;vec3 d=vec3(cos(e)*cos(a),sin(e),cos(e)*sin(a));
- float u=d.y,s=max(dot(d,S),0.);vec3 z=vec3(.10,.15,.25),h=mix(vec3(.30,.27,.29),vec3(.95,.46,.2),pow(max(dot(normalize(d.xz+1e-4),normalize(S.xz)),0.)*.5+.5,3.));
- vec3 c=mix(h,z,pow(clamp(u,0.,1.),.42));c+=C*(pow(s,8.)*.35+pow(s,60.)*1.2);c=mix(c,vec3(.055,.045,.04),smoothstep(.02,-.12,u));gl_FragColor=vec4(c,1.);}`;
+// Own sky for the environment map when atmos has none: follows the weather.
+const FALL=/*glsl*/`varying vec2 v;uniform sampler2D tE;uniform float uHas;uniform vec3 S,C;uniform vec4 W;// W: sunI, ambient, cloud, elev
+void main(){vec2 u=v;if(uHas>.5){gl_FragColor=vec4(min(texture2D(tE,u).rgb,vec3(24.)),1.);return;}
+ float a=(v.x-.5)*6.2831853,e=(v.y-.5)*3.1415927;vec3 d=vec3(cos(e)*cos(a),sin(e),cos(e)*sin(a));float u1=d.y,s=max(dot(d,S),0.),az=max(dot(normalize(d.xz+1e-4),normalize(S.xz)),0.)*.5+.5;
+ vec3 storm=mix(vec3(.115,.135,.165),vec3(.060,.072,.095),clamp(u1*1.4,0.,1.)),h=mix(vec3(.34,.37,.44),vec3(1.05,.55,.26),pow(az,3.)),z=vec3(.13,.21,.36);
+ vec3 c=mix(h,z,pow(clamp(u1,0.,1.),.42));c+=C*(pow(s,8.)*.35+pow(s,90.)*2.)*W.x;c=mix(storm*(W.y*2.),c*(.25+W.y*.75),clamp(W.x*1.1+(1.-W.z)*.3,0.,1.));
+ c=mix(c,vec3(.10,.095,.09)*(W.y*.7+W.x*.4),smoothstep(.02,-.12,u1));gl_FragColor=vec4(c,1.);}`;
+const VS='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
 
-export function createLighting(ctx){patch(ctx.q);
-  const{renderer,scene,camera,q}=ctx,sunDir=ctx.uniforms.uSunDir.value,V=THREE.Vector3;
+export function createLighting(ctx){const{renderer,scene,camera,q}=ctx,U=ctx.uniforms,sunDir=U.uSunDir.value,V=THREE.Vector3,FIRE_N=[6,10,12,14][q.detail],fires=new Float32Array(FIRE_N*8);
+  patch(q,fires,FIRE_N);
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
-  // name, radius, ahead of camera, refresh every n frames
-  const CFG=[[95,62,1],[360,250,3],[1500,1250,8]].slice(0,q.detail>0?3:2),lights=[];
-  if(CFG.length===2)CFG[1]=[700,520,3];
-  const basisX=new V(),basisY=new V(),basisZ=new V(),fwd=new V(),c=new V(),want=new V();
-  for(const[i,[r]]of CFG.entries()){const l=new THREE.DirectionalLight(0xffffff,1),s=l.shadow,sz=i===2?Math.min(2048,q.shadow):q.shadow;l.castShadow=true;l.name='sun'+i;s.mapSize.setScalar(sz);s.autoUpdate=false;s.needsUpdate=true;
-    s.camera.left=s.camera.bottom=-r;s.camera.right=s.camera.top=r;s.camera.near=1;s.camera.far=2600+r*2;s.bias=-(.25+r*.0022)/s.camera.far;s.normalBias=2*r/sz*2.2+.03;s.radius=1;l.userData={r,sz,cx:1e9,cy:0,cz:0};
-    scene.add(l,l.target);lights.push(l)}
-  const sun=lights[0];let frame=0,force=true,env=null,envSrc=null,envVer=-1,first=true;
-  const L={sun,cascades:lights,sunIntensity:5.4,envIntensity:1.6,near:0};
-  // glow: warm light bounced up from a burning street
-  amb.set([.075,.034,.012,.42, 120,75,0,0]);L.ambient=amb;
+  // radius, metres ahead of the camera, refresh every n frames, casters kept within K metres of a receiver (0: all)
+  const CFG=q.detail>0?[[95,62,1,320],[360,250,3,1100],[1500,1250,8,0]]:[[85,50,1,260],[900,640,5,0]],lights=[];
+  const X=new V(),Y=new V(),Z=new V(),fwd=new V(),c=new V(),want=new V();
+  CFG.forEach(([r],i)=>{const l=new THREE.DirectionalLight(0xffffff,1),s=l.shadow,sz=i===2?Math.min(2048,q.shadow):q.shadow;l.castShadow=true;l.name='sun'+i;s.mapSize.setScalar(sz);s.autoUpdate=false;s.needsUpdate=true;
+    s.camera.left=s.camera.bottom=-r;s.camera.right=s.camera.top=r;s.camera.near=1;s.normalBias=2*r/sz*2.2+.03;s.radius=1;l.userData={sz,x:1e9,y:0,z:0};scene.add(l,l.target);lights.push(l)});
+  const sun=lights[0];let frame=0,force=1,warm=2;
+  const L={sun,cascades:lights,FIRE_N,sunIntensity:7.6,envIntensity:1,ambient:amb,envUpdates:0};
 
-  const pm=new THREE.PMREMGenerator(renderer);
-  function fallback(){const rt=new THREE.WebGLRenderTarget(256,128,{type:THREE.HalfFloatType,depthBuffer:false}),m=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{S:{value:sunDir},C:{value:ctx.uniforms.uSunColor.value}},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:FALL}));
-    m.frustumCulled=false;renderer.setRenderTarget(rt);renderer.render(m,new THREE.Camera());renderer.setRenderTarget(null);m.geometry.dispose();m.material.dispose();return rt}
-  let own=null;
-  function refreshEnv(){let t=null;try{t=ctx.atmos?.envTexture?.()||null}catch(e){console.warn('envTexture',e)}
-    if(env&&t===envSrc&&(!t||t.version===envVer))return;
-    if(!t&&!own)own=fallback();const old=env,src=t||own.texture;envSrc=t;envVer=t?t.version:0;
-    if(!t)src.mapping=THREE.EquirectangularReflectionMapping;
-    env=src.isCubeTexture||src.mapping===THREE.CubeReflectionMapping?pm.fromCubemap(src):pm.fromEquirectangular(src);scene.environment=env.texture;scene.environmentIntensity=L.envIntensity;old?.dispose()}
+  // ---- city map: roof height and coverage per 200 m cell, learned from the tiles. Sky occlusion and distant sun shadow read it.
+  const CM=80,cd=new Uint8Array(CM*CM*4),cityTex=new THREE.DataTexture(cd,CM,CM);cityTex.minFilter=cityTex.magFilter=THREE.LinearFilter;cityTex.needsUpdate=true;const seen=new Set();
+  L.setTiles=t=>{tex[0]=t.detail;tex[1]=cityTex};
+  L.learn=t=>{if(seen.has(t.id)||!t.buildings.length)return;seen.add(t.id);const a=[0,0,0,0],h=[0,0,0,0];
+    for(const b of t.buildings){const k=(b.x>0?1:0)+(b.z>0?2:0);let H=0;for(const r of b.tiers)H=Math.max(H,r.y1);const s=b.tiers[0].w*b.tiers[0].d;a[k]+=s;h[k]+=s*H}
+    const ix=Math.round((t.X-TILE/2+HALF)/(TILE/2)),iz=Math.round((t.Z-TILE/2+HALF)/(TILE/2));
+    for(let k=0;k<4;k++){const x=ix+(k&1),z=iz+(k>>1);if(x<0||z<0||x>=CM||z>=CM)continue;const o=(z*CM+x)*4;cd[o]=a[k]?Math.min(255,h[k]/a[k]/320*255):0;cd[o+1]=Math.min(255,a[k]/4e4*255);cd[o+3]=255}
+    cityTex.needsUpdate=true};
 
-  function placeSun(){const uc=ctx.uniforms.uSunColor.value;basisZ.copy(sunDir).normalize();basisX.set(0,1,0).cross(basisZ).normalize();basisY.crossVectors(basisZ,basisX);
-    camera.getWorldDirection(fwd);fwd.y*=.4;fwd.normalize();
-    for(let i=0;i<lights.length;i++){const l=lights[i],u=l.userData,[r,ahead,every]=CFG[i];l.color.copy(uc);l.intensity=i?0:L.sunIntensity;
-      want.copy(camera.position).addScaledVector(fwd,ahead);if(i)want.y=Math.min(want.y,120);
-      // move only when due, or when the camera has run off the middle of the map
-      const drift=Math.hypot(want.x-u.cx,want.y-u.cy,want.z-u.cz);
-      if(!force&&(frame+i)%every&&drift<r*.25)continue;if(!force&&i&&drift<r*.02)continue;
-      const t=2*r/u.sz;c.copy(want);c.z-=ctx.shiftZ;const x=c.dot(basisX),y=c.dot(basisY);
-      c.copy(want).addScaledVector(basisX,Math.round(x/t)*t-x).addScaledVector(basisY,Math.round(y/t)*t-y);
-      u.cx=want.x;u.cy=want.y;u.cz=want.z;l.target.position.copy(c);l.position.copy(c).addScaledVector(basisZ,2500);l.target.updateMatrixWorld();l.updateMatrixWorld();l.shadow.needsUpdate=true}
-    force=false;frame++}
+  // ---- environment: source -> fixed-size equirect -> filtered map; the visible map is a running blend between two of them
+  const pm=new THREE.PMREMGenerator(renderer),EW=q.detail>0?512:256,cam=new THREE.Camera(),tri=new THREE.Mesh(new THREE.PlaneGeometry(2,2));tri.frustumCulled=false;
+  const rt=(w,h)=>new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,depthBuffer:false,generateMipmaps:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+  const eq=rt(EW,EW/2);eq.texture.mapping=THREE.EquirectangularReflectionMapping;eq.texture.wrapS=THREE.RepeatWrapping;
+  const mE=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,vertexShader:VS,fragmentShader:FALL,uniforms:{tE:{value:null},uHas:{value:0},S:U.uSunDir,C:U.uSunColor,W:{value:new THREE.Vector4()}}});
+  const mB=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,vertexShader:VS,fragmentShader:'varying vec2 v;uniform sampler2D a,b;uniform float k;void main(){gl_FragColor=mix(texture2D(a,v),texture2D(b,v),k);}',uniforms:{a:{value:null},b:{value:null},k:{value:0}}});
+  const quad=(m,d)=>{tri.material=m;const o=renderer.getRenderTarget();renderer.setRenderTarget(d);renderer.render(tri,cam);renderer.setRenderTarget(o)};
+  let A=null,B=null,M=null,mixT=1,seenVer=-1,envClock=0,lastKey=0;
+  const filter=into=>{const t=ctx.atmos?.envTexture?.()||null,w=ctx.weather;seenVer=ctx.atmos?.envVersion??(t?t.version:0);mE.uniforms.tE.value=t;mE.uniforms.uHas.value=t&&!t.isCubeTexture?1:0;mE.uniforms.W.value.set(w.sunI,w.ambient,w.cloud,w.sunElev);quad(mE,eq);L.envUpdates++;lastKey=key();return pm.fromEquirectangular(eq.texture,into)};
+  const key=()=>{const w=ctx.weather;return w.sunI*3+w.ambient*2+w.sunElev*.12+w.cloud};
+  function environment(dt,cut){
+    if(!A||cut){A=filter(A);if(!B){B=filter(null);M=rt(A.width,A.height);M.texture.mapping=THREE.CubeUVReflectionMapping;M.texture.minFilter=M.texture.magFilter=THREE.LinearFilter}mB.uniforms.a.value=mB.uniforms.b.value=A.texture;mB.uniforms.k.value=0;quad(mB,M);scene.environment=M.texture;mixT=1;envClock=0;return}
+    envClock+=dt;
+    if(mixT>=1){const t=ctx.atmos?.envTexture?.(),ver=ctx.atmos?.envVersion??(t?t.version:0);if(envClock>1.5&&(t?ver!==seenVer:Math.abs(key()-lastKey)>.02)){B=filter(B);mixT=0;envClock=0}}
+    else{mixT=Math.min(1,mixT+dt/2.5);if(frame%2===0||mixT===1){mB.uniforms.a.value=A.texture;mB.uniforms.b.value=B.texture;mB.uniforms.k.value=mixT;quad(mB,M)}if(mixT===1){const s=A;A=B;B=s}}}
 
-  // ---- pooled fire / explosion lights: nearest FIRE_N of any number of sources, fading in and out by rank so nothing pops
-  const src=[],best=new Array(FIRE_N+1).fill(null),bs=new Float32Array(FIRE_N+1),p=new V();
-  let nFree=null;
-  function add(o){src.push(o);return o}
-  L.addFire=(group,f)=>add({group,x:f.x,y:f.y+(f.size||6)*.35,z:f.z,size:f.size||6,r:1,g:.42,b:.13,I:150*Math.pow((f.size||6)/8,1.5),radius:60+(f.size||6)*9,seed:Math.random()*99,life:0,t:0,fire:true});
-  L.removeGroup=g=>{for(let i=src.length-1;i>=0;i--)if(src[i].group===g){src[i]=src[src.length-1];src.pop()}};
-  const col=new THREE.Color();
-  L.addLight=({pos,color=0xff9040,intensity=100,radius=100,life=0})=>{col.set(color);if(src.length>400)return{set(){},remove(){}};
-    const o=add({group:null,pos:pos.clone(),size:Math.min(12,radius*.08),r:col.r,g:col.g,b:col.b,I:intensity,radius,seed:0,life,t:0,fire:false});
-    return{pos:o.pos,set(v){o.I=v},remove(){const i=src.indexOf(o);if(i>=0){src[i]=src[src.length-1];src.pop()}}}};
-  L.shift=d=>{for(const o of src)if(o.pos)o.pos.z+=d;for(const l of lights)l.userData.cz+=d;force=true};
-  L.invalidate=()=>{force=true};
-  L.clearDynamic=()=>{for(let i=src.length-1;i>=0;i--)if(!src[i].group){src[i]=src[src.length-1];src.pop()}};
-  L.tick=dt=>{for(let i=src.length-1;i>=0;i--){const o=src[i];if(o.life>0){o.t+=dt;if(o.t>=o.life){src[i]=src[src.length-1];src.pop()}}}};
+  function placeSun(){const w=ctx.weather;L.on=w.sunI>.004;sun.color.copy(U.uSunColor.value);sun.intensity=L.sunIntensity*w.sunI;for(let i=1;i<lights.length;i++)lights[i].intensity=0;
+    Z.copy(sunDir);Z.y=Math.max(Z.y,.022);Z.normalize();
+    if(!L.on&&warm<1){frame++;return}if(warm>0)warm--;
+    X.set(0,1,0).cross(Z).normalize();Y.crossVectors(Z,X);camera.getWorldDirection(fwd);fwd.y*=.5;fwd.normalize();
+    const ox=ctx.origin.x,oz=ctx.origin.z,reach=Math.min(5200,340/Z.y);
+    for(let i=0;i<lights.length;i++){const l=lights[i],u=l.userData,[r,ahead,every,K]=CFG[i],s=l.shadow;
+      want.copy(camera.position).addScaledVector(fwd,ahead);if(i)want.y=Math.min(want.y,140);
+      const drift=Math.hypot(want.x-u.x,want.y-u.y,want.z-u.z);if(!force&&(frame+i)%every&&drift<r*.25)continue;
+      // snap to whole texels of an absolute grid
+      const t=2*r/u.sz;c.copy(want);c.x+=ox;c.z+=oz;const x=c.dot(X),y=c.dot(Y);c.copy(want).addScaledVector(X,Math.round(x/t)*t-x).addScaledVector(Y,Math.round(y/t)*t-y);
+      const D=(K||reach)+r*1.2;u.x=want.x;u.y=want.y;u.z=want.z;u.t=c.clone?u.t?.copy(c)??c.clone():c;u.D=D;u.dir=(u.dir||new V()).copy(Z);s.camera.far=D+r*(i?1.6:2.6);s.camera.updateProjectionMatrix();s.bias=-(.20+r*.0022)/s.camera.far;s.needsUpdate=true}
+    if(force)force--;frame++;aim()}
+  // three reads light.position while it draws a map and for shading: park each cascade light where its map was fitted
+  function aim(){for(const l of lights){const u=l.userData;if(!u.t)continue;l.target.position.copy(u.t);l.position.copy(u.t).addScaledVector(u.dir,u.D);l.target.updateMatrixWorld();l.updateMatrixWorld()}
+    const last=lights[lights.length-1].shadow.camera.far;amb[20]=CFG[0][3]*.92/last;amb[21]=(CFG[1][3]||0)*.95/last;amb[23]=lights[1].shadow.camera.far}
+
+  // ---- pooled lights: nearest FIRE_N of any number of sources, fading in and out by rank so nothing pops
+  const src=[],best=new Array(FIRE_N+1).fill(null),bs=new Float32Array(FIRE_N+1),p=new V(),col=new THREE.Color();
+  const drop=i=>{src[i]=src[src.length-1];src.pop()};
+  L.addFire=(group,f)=>{const s=f.size||6;src.push({group,x:f.x,y:f.y+s*.35,z:f.z,size:s,r:1,g:.42,b:.13,I:170*Math.pow(s/8,1.5),radius:60+s*9,seed:Math.random()*99,life:0,t:0,fire:true})};
+  L.removeGroup=(g,firesOnly)=>{for(let i=src.length-1;i>=0;i--)if(src[i].group===g&&!(firesOnly&&src[i].mine))drop(i)};
+  /** pos: scene position (moved by shift), or give parent + local pos. steady lights: life 0. size: apparent source size in metres. */
+  L.addLight=({pos,color=0xff9040,intensity=100,radius=100,life=0,size,parent=null,flicker=0,steady=life===0})=>{col.set(color);if(src.length>900)return{pos:pos.clone(),set(){},remove(){}};
+    const o={group:parent,pos:parent?null:pos.clone(),x:pos.x,y:pos.y,z:pos.z,size:size??Math.min(12,radius*.08),r:col.r,g:col.g,b:col.b,I:intensity,radius,seed:Math.random()*99,life,t:0,fire:flicker>0,steady,mine:true};src.push(o);
+    return{pos:o.pos||pos,set(v){o.I=v},remove(){const i=src.indexOf(o);if(i>=0)drop(i)}}};
+  L.shift=(dx,dz)=>{for(const o of src)if(o.pos){o.pos.x+=dx;o.pos.z+=dz}for(const l of lights){const u=l.userData;u.x+=dx;u.z+=dz;if(u.t){u.t.x+=dx;u.t.z+=dz}}force=1};
+  L.invalidate=()=>{force=Math.max(force,1)};L.cut=()=>{cutEnv=true;force=1};let cutEnv=false;
+  L.clearDynamic=()=>{for(let i=src.length-1;i>=0;i--)if(src[i].mine&&!src[i].steady)drop(i)};
+  L.count=()=>src.length;
+  L.tick=dt=>{for(let i=src.length-1;i>=0;i--){const o=src[i];if(o.life>0){o.t+=dt;if(o.t>=o.life)drop(i)}}};
   function gather(){bs.fill(0);best.fill(null);const cp=camera.position,t=ctx.time;camera.getWorldDirection(fwd);
-    for(let i=0;i<src.length;i++){const o=src[i];if(o.group){o.wx=o.group.position.x+o.x;o.wy=o.group.position.y+o.y;o.wz=o.group.position.z+o.z}else{o.wx=o.pos.x;o.wy=o.pos.y;o.wz=o.pos.z}
-      const dx=o.wx-cp.x,dy=o.wy-cp.y,dz=o.wz-cp.z,d=Math.sqrt(dx*dx+dy*dy+dz*dz),ah=dx*fwd.x+dy*fwd.y+dz*fwd.z;if(ah<-o.radius)continue;
-      const s=o.I/(200+d*d*(ah<0?6:1));if(s<=bs[FIRE_N])continue;
-      let k=FIRE_N;while(k>0&&bs[k-1]<s){bs[k]=bs[k-1];best[k]=best[k-1];k--}bs[k]=s;best[k]=o}
+    for(let i=0;i<src.length;i++){const o=src[i];if(o.group){const g=o.group.position;o.wx=g.x+o.x;o.wy=g.y+o.y;o.wz=g.z+o.z}else{o.wx=o.pos.x;o.wy=o.pos.y;o.wz=o.pos.z}
+      const dx=o.wx-cp.x,dy=o.wy-cp.y,dz=o.wz-cp.z,d2=dx*dx+dy*dy+dz*dz;if(d2>4e6)continue;const ah=dx*fwd.x+dy*fwd.y+dz*fwd.z;if(ah<-o.radius)continue;
+      const s=o.I/(400+d2*(ah<0?6:1));if(s<=bs[FIRE_N])continue;let k=FIRE_N;while(k>0&&bs[k-1]<s){bs[k]=bs[k-1];best[k]=best[k-1];k--}bs[k]=s;best[k]=o}
     const cut=bs[FIRE_N];
     for(let i=0;i<FIRE_N;i++){const o=best[i],a=i*8;if(!o){fires.fill(0,a,a+8);continue}
-      p.set(o.wx,o.wy,o.wz).applyMatrix4(camera.matrixWorldInverse);
-      let I=o.I*Math.min(1,Math.max(0,1-cut/bs[i])*2);
-      if(o.fire){const w=t*1+o.seed;I*=.78+.14*Math.sin(w*11.3+Math.sin(w*5.1)*2)+.1*Math.sin(w*23.7+o.seed)+.08*Math.sin(w*3.3)}else if(o.life>0){const k=1-o.t/o.life;I*=k*k}
+      p.set(o.wx,o.wy,o.wz).applyMatrix4(camera.matrixWorldInverse);let I=o.I*Math.min(1,Math.max(0,1-cut/bs[i])*2);
+      if(o.fire){const w=t+o.seed;I*=.78+.14*Math.sin(w*11.3+Math.sin(w*5.1)*2)+.1*Math.sin(w*23.7+o.seed)+.08*Math.sin(w*3.3)}else if(o.life>0){const k=1-o.t/o.life;I*=k*k}
       fires[a]=p.x;fires[a+1]=p.y;fires[a+2]=p.z;fires[a+3]=o.size;fires[a+4]=o.r*I;fires[a+5]=o.g*I;fires[a+6]=o.b*I;fires[a+7]=1/(o.radius*o.radius)}}
-  let envT=0;
-  L.beforeRender=()=>{if(first||frame-envT>45){first=false;envT=frame;refreshEnv()}scene.environmentIntensity=L.envIntensity;placeSun();camera.matrixWorldInverse.copy(camera.matrixWorld).invert();gather()};
+  let flashAz=0;ctx.events.on('lightning',s=>{flashAz=s.az});
+  function weather(){const w=ctx.weather,n=L.night=Math.min(1,Math.max(0,1.25-w.ambient*1.35)),sc=U.uSunColor.value,b=w.sunI*L.sunIntensity*.125,s=ctx.atmos?.skyColors,h=Math.hypot(sunDir.x,sunDir.z)||1;
+    amb.set([.13*n+.010,.074*n+.007,.036*n+.004,.43]);amb.set([sc.r*b,sc.g*b*.92,sc.b*b*.8,w.sunI],4);amb.set([sunDir.x/h,sunDir.z/h,Math.max(0,sunDir.y),n],8);amb.set([ctx.origin.x,ctx.origin.z,w.wet,w.rain],12);
+    amb.set([Math.sin(flashAz)*.72,.62,-Math.cos(flashAz)*.72,w.flash],16);amb[24]=ctx.time%1000;if(s?.horizon)amb.set([s.horizon.r,s.horizon.g,s.horizon.b],28);else amb.set([.3*w.ambient+.3*w.sunI,.3*w.ambient+.18*w.sunI,.36*w.ambient+.1*w.sunI],28)}
+  let envLast=0;
+  L.beforeRender=()=>{weather();scene.environmentIntensity=L.envIntensity;placeSun();const t=ctx.time;environment(Math.max(0,Math.min(.1,t-envLast)),cutEnv);cutEnv=false;envLast=t;camera.matrixWorldInverse.copy(camera.matrixWorld).invert();gather()};
   return L}

@@ -1,63 +1,50 @@
-// World module: streams chunks of the pure layout (layout.js) into meshes, instance pools, colliders and fires.
+// World module: streams 400 m tiles of the fixed city (city.js) around the jet.
 import * as THREE from 'three';
-import {rng,hash,clamp} from '../core/rng.js';
-import {Layout,course,project,curvature,crossS,jAt,districtAt,DISTRICTS,L} from './layout.js';
+import {HALF,TILE,inAirport} from '../core/map.js';
+import {smooth} from '../core/rng.js';
+import {city} from './city.js';
+import {ground,district,land,RES_Y,WATER_Y,DAM} from './plan.js';
+import {colliders} from './massing.js';
+import {dressTile,tileFires} from './dress.js';
 import {buildKits} from './kit.js';
 import {buildMaterials} from './mats.js';
-import {Surf,surfMesh,groundBlock} from './ground.js';
-import {Pools} from './pools.js';
+import {buildRegion,farLand,REG} from './ground.js';
+import {Pools,packBag} from './pools.js';
+import {createSkyline,lampPoints,cityTexture,drawMap,tileIndex} from './skyline.js';
 
-const WRAP=6400;
 export function createWorld(ctx){
-  const{scene}=ctx,q=ctx.q,chunks=new Map();let layout=new Layout(0),cur=null,sInit=0;
-  const mats=buildMaterials(ctx),pools=new Pools(scene,buildKits(),mats,{near:q.detail>1?2:1});
-  // city floor to the horizon, under everything
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(26000,26000).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x2a2723,roughness:1}));floor.position.y=-7;scene.add(floor);
-  const far=farField(scene,mats.sky);
-  const W={chunks,obstacles:[],originS:0,chunkLength:L,ceiling:420,halfWidth:55,materials:mats,stats:{chunkMs:0,maxChunkMs:0,n:0},
-    course,curvature,project:(x,z,o)=>project(x,z-W.originS,o),
-    halfWidthAt:s=>{const b=layout.block(blockAt(s));return b.hw},
-    district(s){const d=districtAt(s);return{type:d.type,name:DISTRICTS[d.type].name,s0:Math.max(0,d.s0),s1:d.s1}},
-    sToZ:s=>-(s-W.originS),zToS:z=>W.originS-z,
-    shift(d){W.originS+=d;for(const c of chunks.values())c.group.position.z=W.sToZ(c.s0);place()},
-    reset(s){for(const c of[...chunks.values()])drop(c);W.originS=s;layout=new Layout(s);cur=null;sInit=s;stream(s,true)},
-    update(){stream(W.zToS(ctx.jet?.state.position.z??0),false);const p=ctx.jet?.state.position;if(p)floor.position.set(p.x,-7,p.z)},
-    dispose(){for(const c of[...chunks.values()])drop(c)}};
-  const blockAt=s=>{let j=jAt(s);while(crossS(j)>s)j--;while(crossS(j+1)<=s)j++;return j};
-  function place(){pools.place(W.sToZ,L);far.mesh.position.z=W.sToZ(far.anchor*L)}
-  function stream(s,all){const i=Math.floor(s/L),a=Math.floor((s-400)/L),b=Math.floor((s+q.viewDist)/L);let dirty=i!==cur;
-    for(const[k,c]of chunks)if(k<a||k>b){drop(c);dirty=true}
-    for(let k=a,n=0;k<=b;k++)if(!chunks.has(k)){if(!all&&n>=1)break;add(k);n++;dirty=true}
-    if(!dirty&&!all){const j=jAt((b+1)*L)+3;for(let k=jAt(b*L);k<=j;k++)if(!layout.blocks.get(k)?.prep){prep(layout.block(k));break}} // plan ahead, one block a frame
-    if(dirty){cur=i;pools.mark();far.fill(i,q.viewDist);if(all)pools.flush(1e9,chunks,cur,L);place()}
-    if(pools.queue.length){pools.flush(8,chunks,cur,L);place()}}
-  // Everything heavy about a block (ground mesh data, instance arrays) in the local space of the chunk that will own it.
-  // Done ahead of time, one block a frame, so adding a chunk only concatenates arrays.
-  function prep(b){if(b.prep)return b.prep;const s0=Math.floor(b.c0/L)*L,wrap=-(((s0%WRAP)+WRAP)%WRAP),land=new Surf(),water=new Surf(),props=new Map();groundBlock(b,-s0,land,water);
-    for(const[t,e]of b.out.bag.t){const m=new Float32Array(e.m.length);for(let k=0;k<m.length;k++)m[k]=k%16===14?e.m[k]+s0:e.m[k];props.set(t,{m,c:new Float32Array(e.c)})}b.out.bag=null;
-    return b.prep={land:land.pack(wrap),water:water.pack(wrap),props}}
-  function drop(c){ctx.events.emit('chunk:remove',c);scene.remove(c.group);for(const m of c.own)m.geometry.dispose();chunks.delete(c.id);W.obstacles=W.obstacles.filter(o=>o.chunk!==c)}
-  function add(i){const t0=performance.now(),s0=i*L,s1=s0+L,g=new THREE.Group(),c={id:i,s0,s1,group:g,buildings:[],colliders:[],obstacles:[],fires:[],props:new Map(),own:[]};g.name='chunk'+i;g.position.z=W.sToZ(s0);
-    const inside=z=>-z>=s0&&-z<s1,own=[],map=new Map();
-    for(let j=jAt(s0)-3,j1=jAt(s1)+3;j<=j1;j++){const b=layout.block(j);
-      for(const e of b.buildings)if(inside(e.z)){const o={...e,z:e.z+s0};map.set(e,o);c.buildings.push(o)}
-      for(const k of b.out.colliders){if(k.own){const o=map.get(k.own);if(o){const{own,...r}=k;r.z+=s0;if(r.ref===k.own)r.ref=o;c.colliders.push(r)}}else if(inside(k.z))c.colliders.push({...k,z:k.z+s0})}
-      for(const f of b.out.fires)if(inside(f.z))c.fires.push({...f,z:f.z+s0});
-      for(const o of b.obstacles||[])if(o.s>=s0&&o.s<s1){o.chunk=c;c.obstacles.push(o);W.obstacles.push(o)}
-      if(b.c0>=s0&&b.c0<s1)own.push(prep(b))}
-    for(const p of own)for(const[t,e]of p.props){const l=c.props.get(t);if(l){const m=new Float32Array(l.m.length+e.m.length),k=new Float32Array(l.c.length+e.c.length);m.set(l.m);m.set(e.m,l.m.length);k.set(l.c);k.set(e.c,l.c.length);c.props.set(t,{m,c:k})}else c.props.set(t,e)}
-    for(const m of[surfMesh(own.map(p=>p.land),mats.ground),surfMesh(own.map(p=>p.water),mats.water)])if(m){c.own.push(m);g.add(m)}
-    W.obstacles.sort((a,b)=>a.s-b.s);chunks.set(i,c);scene.add(g);
-    const ms=performance.now()-t0,S=W.stats;S.n++;S.chunkMs+=(ms-S.chunkMs)/S.n;S.maxChunkMs=Math.max(S.maxChunkMs,ms);ctx.events.emit('chunk:add',c)}
+  const{scene,q,origin}=ctx,C=city(),mats=buildMaterials(ctx),U=mats.uniforms,pools=new Pools(ctx,buildKits(),mats),tiles=new Map(),regions=new Map(),R0=900,R1=2200,dressR=[900,1150,1450,1700][q.detail];
+  U.tC.value=cityTexture(C);const sky=createSkyline(ctx,C,mats.sky),lamps=lampPoints(ctx,C,mats.points);
+  const far=farLand(mats.ground);if(far)scene.add(far);
+  const sea=new THREE.Mesh(new THREE.PlaneGeometry(20000,20000,20,20).rotateX(-Math.PI/2),mats.water);sea.renderOrder=1;sea.receiveShadow=true;sea.frustumCulled=false;sea.name='sea';scene.add(sea);
+  const lake=new THREE.Mesh(new THREE.PlaneGeometry(2600,1500,4,4).rotateX(-Math.PI/2),mats.water);lake.receiveShadow=true;scene.add(lake);
+  // structures are part of the pools for the whole map; their colliders and fires stream with the tiles
+  for(const[k,t]of C.tiles)if(t.st&&t.st.bag.t.size){const[ix,iz]=k.split(',').map(Number);pools.add({X:(ix+.5)*TILE,Z:(iz+.5)*TILE,props:packBag(t.st.bag)});t.st.bag=null}
+  const W={tiles,tileSize:TILE,ceiling:1500,gates:C.gates,landmarks:C.landmarks,materials:mats,city:C,ground,district,stats:{n:0,ms:0,max:0,dress:0,dressMax:0,region:0,pool:0,poolMax:0},
+    mapCanvas:()=>map??=drawMap(C),
+    shift(dx,dz){for(const t of tiles.values()){t.group.position.x+=dx;t.group.position.z+=dz}place()},
+    reset(s){for(const t of[...tiles.values()])drop(t);place();stream(s.X,s.Z,true);pools.update(true);sky.update(true)},
+    update(){const p=ctx.jet?.state.position;stream(ctx.absX(p?.x||0),ctx.absZ(p?.z||0),false);const a=ctx.weather.ambient,n=1-smooth(.5,.74,a);U.uNight.value=n;lamps.visible=n>.02;const t=performance.now();pools.update();sky.update();const e=performance.now()-t;W.stats.pool+=(e-W.stats.pool)*.02;W.stats.poolMax=Math.max(W.stats.poolMax,e)}};let map=null;
+  function place(){const x=-origin.x,z=-origin.z;pools.root.position.set(x,0,z);sky.mesh.position.set(x,0,z);lamps.position.set(x,0,z);far?.position.set(x,0,z);lake.position.set(DAM.X-1290+x,RES_Y,DAM.Z-120+z);for(const r of regions.values())if(r)r.position.set(r.userData.ox+x,0,r.userData.oz+z)}
+  const lodOf=d=>d<R0?0:d<R1?1:2;let queue=[];
+  function stream(X,Z,all){const D=q.viewDist;sea.position.set(Math.round((X-origin.x)/400)*400,WATER_Y,Math.round((Z-origin.z)/400)*400);
+    let budget=all?1e9:1; // one tile operation a frame
+    for(const t of tiles.values()){const d=Math.hypot(t.X-X,t.Z-Z);if(d>D+TILE*.75){drop(t);break}}
+    const n=Math.ceil(D/TILE)+1,cx=Math.floor(X/TILE),cz=Math.floor(Z/TILE);
+    if(all||!(ctx.frame%6)||!queue.length){queue=[];for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){const ix=cx+i,iz=cz+j,x=(ix+.5)*TILE,z=(iz+.5)*TILE;if(Math.abs(x)>HALF||Math.abs(z)>HALF)continue;const d=Math.hypot(x-X,z-Z);if(d>D)continue;const t=tiles.get(ix+','+iz);let pr=0;if(!t)pr=d-300;else{const l=lodOf(d);if(l<t.lod||l>t.lod&&lodOf(d-90)>t.lod)pr=d+(l>t.lod?2000:0);else if(d<dressR&&t.part<2)pr=d+100;else continue}queue.push([pr,ix,iz,x,z])}queue.sort((a,b)=>b[0]-a[0])}
+    while(budget>0&&queue.length){const[,ix,iz,x,z]=queue.pop(),id=ix+','+iz,d=Math.hypot(x-X,z-Z),t=tiles.get(id);
+      if(!t)add(ix,iz,id,x,z,lodOf(d),d,all);else{const l=lodOf(d);if(d<dressR&&t.part<2){dress(t);if(!all){budget--;continue}dress(t)}if(l!==t.lod){const from=t.lod;t.lod=l;if(l<2)solid(t);ctx.events.emit('tile:lod',{tile:t,from})}}budget--}
+    for(const t of tiles.values())if(t.part&&t.lod>0&&Math.hypot(t.X-X,t.Z-Z)>dressR+500)undress(t)
+    // ground regions, nearest first, one a frame
+    let best=null,bd=1e9;const rr=all?D+1500:11000;for(let i=-5;i<5;i++)for(let j=-5;j<5;j++){const k=i+','+j;if(regions.has(k))continue;const d=Math.hypot(Math.max(0,Math.abs((i+.5)*REG-X)-REG/2),Math.max(0,Math.abs((j+.5)*REG-Z)-REG/2));if(d<rr){if(all)region(i,j,k);else if(d<bd){bd=d;best=[i,j,k]}}}if(best&&(bd<200||ctx.frame%5===0))region(...best)}
+  function region(i,j,k){const t=performance.now(),m=buildRegion(i,j,mats.ground);regions.set(k,m);if(m){m.name='ground'+k;m.position.set(m.userData.ox-origin.x,0,m.userData.oz-origin.z);scene.add(m)}W.stats.region=Math.max(W.stats.region,performance.now()-t)}
+  function drop(t){ctx.events.emit('tile:remove',t);scene.remove(t.group);tiles.delete(t.id);undress(t);sky.near[tileIndex(t.X,t.Z)]=0;sky.dirty=true}
+  function undress(t){for(const e of t.sets)pools.remove(e);t.sets.length=0;t.part=0;t.extra=[]}
+  function dress(t){if(t.part>1)return;const a=performance.now(),d=dressTile(C,t.ix,t.iz,t.part++),e={X:t.X,Z:t.Z,props:packBag(d.bag)};t.sets.push(e);pools.add(e);for(const c of d.colliders)t.extra.push(c);const ms=performance.now()-a;W.stats.dress+=(ms-W.stats.dress)*.05;W.stats.dressMax=Math.max(W.stats.dressMax,ms)}
+  // colliders: buildings and structures from lod 1, street furniture as soon as the tile is dressed
+  function solid(t){const src=C.tiles.get(t.id);if(!t.base&&src){t.base=true;src.buildings.forEach((b,i)=>{const l=colliders(b,[],t.buildings[i]);for(const c of l){c.x-=t.X;c.z-=t.Z;t.colliders.push(c)}});for(const c of src.st?.colliders||[])t.colliders.push({...c,x:c.x-t.X,z:c.z-t.Z})}
+    if(t.lod===0&&!t.street){while(t.part<2)dress(t);t.street=true;for(const c of t.extra)t.colliders.push({...c,x:c.x-t.X,z:c.z-t.Z})}}
+  function add(ix,iz,id,X,Z,lod,d,all){const a=performance.now(),g=new THREE.Group(),src=C.tiles.get(id),t={id,ix,iz,X,Z,lod,group:g,buildings:[],colliders:[],fires:[],gates:[],sets:[],part:0,extra:[],street:false,base:false};g.name='tile'+id;g.position.set(X-origin.x,0,Z-origin.z);
+    if(src)for(const b of src.buildings)t.buildings.push({...b,x:b.x-X,z:b.z-Z});for(const f of tileFires(C,ix,iz))t.fires.push({...f,x:f.x-X,z:f.z-Z});for(const o of src?.st?.gates||[])t.gates.push(o);
+    if(all&&d<dressR)while(t.part<2)dress(t);if(lod<2)solid(t);sky.near[tileIndex(X,Z)]=1;sky.dirty=true;tiles.set(id,t);scene.add(g);const ms=performance.now()-a,S=W.stats;S.n++;S.ms+=(ms-S.ms)/S.n;if(S.n>40)S.max=Math.max(S.max,ms);ctx.events.emit('tile:add',t)}
   return W}
-
-// Skyline to the horizon on all sides: a wrapped grid of boxes, re-placed when the player changes chunk. One draw call.
-function farField(scene,mat){const CX=230,NX=46,NZ=64,PER=NZ*CX,cells=[],r=rng(hash(77,1));
-  for(let a=0;a<NX;a++)for(let b=0;b<NZ;b++){const x=(a-NX/2+.5+r.range(-.35,.35))*CX,z=(b+r.range(-.35,.35))*CX,cl=Math.max(0,Math.sin(x*.0011+1)*Math.sin(z*Math.PI*2/PER*3+x*.0006)),d=Math.min(1,Math.abs(x)/5000);
-    let h=16+34*r()+cl*cl*(120+260*Math.pow(r(),2.2))*(1-.45*d);if(r.chance(.02))h+=120;cells.push({x,z,w:r.range(55,150),d:r.range(55,150),h,y:r.range(-.3,.3),q:r.range(.6,1.15),e:r()})}
-  const geo=new THREE.BoxGeometry(),mesh=new THREE.InstancedMesh(geo,mat,cells.length),A=new THREE.InstancedBufferAttribute(new Float32Array(cells.length*4),4);geo.setAttribute('aInst',A);mesh.frustumCulled=false;scene.add(mesh);const m=mesh.instanceMatrix.array;
-  const F={mesh,anchor:0,fill(i,view){F.anchor=i;const s0=i*L;let n=0;for(const c of cells){let dz=((c.z-s0)%PER+PER)%PER;if(dz>9700)dz-=PER; // distance ahead of the player's chunk
-        const near=Math.abs(c.x)<1420;let k=1;if(near){if(dz>-700&&dz<view+260)continue;k=dz>0?clamp((dz-view-200)/500,.25,1):1}
-        const C=Math.cos(c.y),S=Math.sin(c.y),h=c.h*k,o=n*16;m[o]=C*c.w;m[o+1]=0;m[o+2]=-S*c.w;m[o+3]=0;m[o+4]=0;m[o+5]=h;m[o+6]=0;m[o+7]=0;m[o+8]=S*c.d;m[o+9]=0;m[o+10]=C*c.d;m[o+11]=0;m[o+12]=c.x;m[o+13]=h/2-7;m[o+14]=-dz;m[o+15]=1;
-        A.array[n*4]=.17*c.q;A.array[n*4+1]=.155*c.q;A.array[n*4+2]=.145*c.q;A.array[n*4+3]=c.e;n++}
-      mesh.count=n;mesh.instanceMatrix.needsUpdate=true;A.needsUpdate=true}};return F}

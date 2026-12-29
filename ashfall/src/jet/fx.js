@@ -8,6 +8,8 @@ const HEAD=/*glsl*/`
  vec2 slab(vec3 o,vec3 d,vec3 a,vec3 b){vec3 i=1./d,t0=(a-o)*i,t1=(b-o)*i,m=min(t0,t1),M=max(t0,t1);return vec2(max(max(m.x,m.y),m.z),min(min(M.x,M.y),M.z));}`;
 
 export function createFX(ctx,model){
+  // light on water droplets: sky, sun (only when it is out) and lightning
+  const LIT={uSunDir:ctx.uniforms.uSunDir,uSunColor:{value:new THREE.Color()},uSky:{value:new THREE.Color(.3,.34,.42)}};
   const {scene}=ctx,root=model.body,detail=ctx.q.detail??2,U=model.uniforms;
   // ---------------------------------------------------------------- flames: 0,1 engines, 2 gun
   const boxG=new THREE.BoxGeometry(1.9,1.9,1);boxG.translate(0,0,.5);
@@ -44,7 +46,7 @@ export function createFX(ctx,model){
   const vg=new THREE.BufferGeometry();{const p=[],ix=[];vb.forEach((g,k)=>{p.push(...g.attributes.position.array);ix.push(...[...g.index.array].map(i=>i+k*24))});vg.setAttribute('position',new THREE.Float32BufferAttribute(p,3));vg.setIndex(ix)}
   const f=v=>v.toFixed(4);
   const vm=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
-    defines:{STEPS:[18,20,22,28][detail]??20,JIT:['.45','.6','1.','1.'][detail]??'1.'},uniforms:{uTime:ctx.uniforms.uTime,uSunDir:ctx.uniforms.uSunDir,uSunColor:ctx.uniforms.uSunColor,uV:{value:0},uLex:{value:0},uSky:{value:new THREE.Color(.30,.34,.42)}},
+    defines:{STEPS:[18,20,22,28][detail]??20,JIT:['.45','.6','1.','1.'][detail]??'1.'},uniforms:{uTime:ctx.uniforms.uTime,...LIT,uV:{value:0},uLex:{value:0}},
     vertexShader:`varying vec3 vP,vO;flat varying float vS;varying vec3 vW;void main(){vS=sign(position.x);vP=position;vO=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}`,
     fragmentShader:/*glsl*/`uniform float uTime,uV,uLex;uniform vec3 uSunDir,uSunColor,uSky;varying vec3 vP,vO,vW;flat varying float vS;${NOISE}${HEAD}
       float LE(float x){return ${f(WING.LE(0))}+x*${f(WING.LE(1)-WING.LE(0))};}float TE(float x){return ${f(WING.TE(0))}+x*${f(WING.TE(1)-WING.TE(0))};}
@@ -70,36 +72,70 @@ export function createFX(ctx,model){
   for(let s=0;s<2;s++)for(let i=0;i<N;i++)for(let k=0;k<2;k++){const v=(s*N+i)*2+k;VA[v*3]=k*2-1;if(i<N-1&&!k)idx.push(v,v+1,v+2,v+1,v+3,v+2)}
   const aP=new THREE.BufferAttribute(VP,3),aD=new THREE.BufferAttribute(VD,3),aA=new THREE.BufferAttribute(VA,3);for(const a of[aP,aD,aA])a.setUsage(THREE.DynamicDrawUsage);
   rg.setAttribute('position',aP);rg.setAttribute('aDir',aD);rg.setAttribute('aA',aA);rg.setIndex(idx);
-  const rm=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:{uTime:ctx.uniforms.uTime,uSunDir:ctx.uniforms.uSunDir,uSunColor:ctx.uniforms.uSunColor,uSky:vm.uniforms.uSky,uPx:{value:.0016}},
+  const rm=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:{uTime:ctx.uniforms.uTime,...LIT,uPx:{value:.0016}},
     vertexShader:/*glsl*/`attribute vec3 aDir,aA;uniform float uPx;varying float vS,vI,vAge;varying vec3 vW;void main(){vS=aA.x;vAge=aA.y;vec3 v=position-cameraPosition;float D=length(v);vec3 sd=cross(aDir,v/D);float sl=length(sd);sd/=max(sl,1e-3);
       float w=.035+.13*sqrt(max(vAge,0.)),wm=max(w,D*uPx);vI=aA.z*(w/wm)*smoothstep(3.,16.,D)*smoothstep(.0,.12,sl);vW=v;gl_Position=projectionMatrix*viewMatrix*vec4(position+sd*wm*aA.x*1.6,1.);}`,
     fragmentShader:/*glsl*/`uniform vec3 uSunDir,uSunColor,uSky;varying float vS,vI,vAge;varying vec3 vW;${NOISE}void main(){float r=abs(vS)*1.6;float tube=exp(-r*r*2.2)-.004;float hollow=1.-.35*exp(-r*r*14.)*smoothstep(.1,.5,vAge);
       float br=mix(1.,smoothstep(.25,.7,vn2(vec2(vAge*42.,vS*1.3+3.))),smoothstep(.45,1.,vAge));float a=clamp(vI*tube*hollow*br,0.,.85);if(a<.003)discard;float mu=max(dot(normalize(vW),uSunDir),0.);vec3 E=uSky+uSunColor*(.55+1.5*pow(mu,5.))*.55;gl_FragColor=vec4(E*a,a);}`});
   const ribbons=new THREE.Mesh(rg,rm);ribbons.frustumCulled=false;ribbons.renderOrder=6;scene.add(ribbons);
-  const v=new THREE.Vector3(),inv=new THREE.Matrix4();let now=0,lastEmit=-1,flash=0,strobe=0,ab=0,open=0,heat=0;
+  // ---------------------------------------------------------------- water thrown up by the wheels and steam under the exhaust, on a wet runway
+  const sg=new THREE.BoxGeometry(13,4.6,30);sg.translate(0,2.3,9.5);
+  const sm=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
+    defines:{STEPS:[14,16,20,26][detail]??20},uniforms:{uTime:ctx.uniforms.uTime,...LIT,uAB:U.uAB,uS:{value:0},uB:{value:0},uRun:{value:0}},
+    vertexShader:vm.vertexShader,
+    fragmentShader:/*glsl*/`uniform float uTime,uS,uB,uAB,uRun;uniform vec3 uSunDir,uSunColor,uSky;varying vec3 vP,vO,vW;flat varying float vS;${NOISE}${HEAD}
+      float n2(vec3 p){return .66*vn3(p)+.34*vn3(p*2.17+9.);}
+      float track(vec3 p,float x,float z0,float w,float h){float d=p.z-z0;if(d<0.)return 0.;float W=w+d*.060,H=h*(1.-exp(-d*.45))*(1.+d*.03)+.1;return smoothstep(1.,.15,abs(p.x-x)/W)*smoothstep(1.,.05,p.y/H)*smoothstep(0.,.5,d)*exp(-d*.11);}
+      float dens(vec3 p){float ax=abs(p.x);float k=track(p,sign(p.x)*1.75,1.1,.32,1.9)+track(p,sign(p.x)*(.35+max(0.,p.z+4.6)*.16),-4.6,.24,.95)*.75;
+        // exhaust steam: hugs the ground, spreads and lifts
+        float d=p.z-9.,b=0.;if(d>0.){float W=.9+d*.30,H=.5+d*.17;b=smoothstep(1.,.1,abs(ax-.7)/W)*smoothstep(1.,.1,p.y/H)*smoothstep(0.,2.5,d)*exp(-d*.035);}
+        float end=smoothstep(24.,9.,p.z);k*=end;b*=smoothstep(24.4,14.,p.z);if(k*uS+b*uB<.01)return 0.;float n=n2(vec3(p.x*1.7,p.y*1.9-uTime*2.,p.z*.75-uRun));
+        return k*uS*smoothstep(.34,.80,n+.12)*1.25+b*uB*smoothstep(.36,.74,n+.08)*.75;}
+      void main(){vec3 d=normalize(vP-vO);vec2 t=slab(vO,d,vec3(-6.5,.02,-5.5),vec3(6.5,4.6,24.5));t.x=max(t.x,.6);if(t.y<=t.x)discard;
+        float dt=(t.y-t.x)/float(STEPS),j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))+uTime*3.7));float T=1.;vec3 L=vec3(0.);
+        float mu=max(dot(normalize(vW),uSunDir),0.);vec3 E=uSky*.9+uSunColor*(.4+1.6*pow(mu,5.))*.55;
+        for(int i=0;i<STEPS;i++){vec3 p=vO+d*(t.x+dt*(float(i)+j));float k=dens(p)*smoothstep(1.5,7.,t.x+dt*(float(i)+j));if(k>.002){float A=1.-exp(-k*dt);vec3 q=p-vec3(clamp(p.x,-.92,.92),2.07,clamp(p.z,8.6,14.));
+            vec3 e=E*(.65+.35*smoothstep(0.,2.,p.y))+vec3(1.,.46,.18)*uAB*3.4/(1.2+dot(q,q));L+=T*A*e;T*=1.-A;if(T<.04)break;}}
+        if(T>.997)discard;gl_FragColor=vec4(L,1.-T);}`});
+  const spray=new THREE.Mesh(sg,sm);spray.frustumCulled=false;spray.renderOrder=6;spray.visible=false;scene.add(spray);
+  // ---------------------------------------------------------------- real lights: flame on the runway, landing light, gun
+  const lamp=(color,radius,size)=>{const l=ctx.buildings?.addLight?.({pos:new THREE.Vector3(0,-500,0),color:new THREE.Color(color),intensity:0,radius,size,steady:true});return l&&l.pos?l:null};
+  const lAB=lamp(0xff8038,95,5),lLand=lamp(0xffe2b8,46,1.2),lGun=lamp(0xffb060,40,1);
+  const v=new THREE.Vector3(),inv=new THREE.Matrix4();let now=0,lastEmit=-1,flash=0,strobe=0,ab=0,open=0,heat=0,run=0,burst=0;
+  const put=(l,x,y,z,I)=>{if(!l)return;if(I<=0){l.set(0);return}v.set(x,y,z).applyMatrix4(root.matrixWorld);l.pos.set(v.x,Math.max(v.y,.6),v.z);l.set(I)};
 
-  const F={flames,vapour,ribbons,
+  const F={flames,vapour,ribbons,spray,lights:{lAB,lLand,lGun},
     flash(){flash=1;fm.uniforms.uSeed.value=(fm.uniforms.uSeed.value+7.31)%97},
-    reset(){for(const h of hist){h.t.fill(-99);h.a.fill(0);h.n=0}lastEmit=-1;flash=0;vm.uniforms.uV.value=vm.uniforms.uLex.value=0},
-    shift(d){for(const h of hist)for(let i=2;i<h.p.length;i+=3)h.p[i]+=d},
-    /** st = flight state, open 0..1 nozzle area for the model. Call after the root matrix is up to date. */
-    update(dt,st){now+=dt;ab=st.ab??0;
-      const t=ctx.time;U.uAB.value=ab;U.uFlick.value=.90+.07*Math.sin(t*47)+.05*Math.sin(t*113+1);heat=damp(heat,.006+.028*Math.pow(st.throttle,3),1.5,dt);U.uDry.value=heat;
-      open=damp(open,ab>.02?.35+.65*ab:.10+.35*(1-smooth(.1,.9,st.throttle)),5,dt);fm.uniforms.uR.value=.40+.12*open;
+    /** burst of water and tyre smoke at touchdown */
+    touch(sink){burst=Math.min(1,.45+sink*.1)},
+    reset(){for(const h of hist){h.t.fill(-99);h.a.fill(0);h.n=0}lastEmit=-1;flash=burst=0;vm.uniforms.uV.value=vm.uniforms.uLex.value=0;sm.uniforms.uS.value=sm.uniforms.uB.value=0;spray.visible=false},
+    shift(dx,dz){for(const h of hist)for(let i=0;i<h.p.length;i+=3){h.p[i]+=dx;h.p[i+2]+=dz}},
+    /** Nozzle area 0..1 for this frame: wide at idle, tight at full dry thrust, open again in reheat. */
+    open(dt,st){return open=damp(open,st.ab>.02?.35+.65*st.ab:.10+.55*(1-smooth(.1,.9,st.throttle)),5,dt)},
+    /** Call after the root matrix is up to date. */
+    update(dt,st){now+=dt;ab=st.ab??0;const w=ctx.weather;LIT.uSunColor.value.copy(ctx.uniforms.uSunColor.value).multiplyScalar(w.sunI);const sk=.12+.88*w.ambient+w.flash*2.2;LIT.uSky.value.setRGB(.30*sk,.34*sk,.42*sk);const hum=Math.max(w.rain,w.cloud*.45);
+      const t=ctx.time;U.uAB.value=ab;U.uFlick.value=.90+.07*Math.sin(t*47)+.05*Math.sin(t*113+1);heat=damp(heat,.020+.030*Math.pow(st.throttle,3),1.5,dt);U.uDry.value=heat;
+      fm.uniforms.uR.value=.40+.12*open;
       flash=Math.max(0,flash-dt*28);fm.uniforms.uFlash.value=flash;flames.visible=ab>.015||flash>.015;
       // lights
-      strobe=(strobe+dt)%1.35;const L=model.lights;L[2]=(strobe<.045||(strobe>.16&&strobe<.205))?46:.25;L[3]=Math.pow(Math.max(0,Math.sin(t*4.4)),14)*16+.22;L[0]=L[1]=5;L[4]=.09;
+      strobe=(strobe+dt)%1.35;const L=model.lights;L[2]=(strobe<.045||(strobe>.16&&strobe<.205))?46:.25;L[3]=Math.pow(Math.max(0,Math.sin(t*4.4)),14)*16+.22;L[0]=L[1]=5;L[4]=.05+.10*(1-w.ambient);
       // condensation needs a real pressure drop: load factor and dynamic pressure
-      const g=Math.abs(st.g),qk=clamp((st.speed-130)/90),vap=smooth(5.2,8.6,g)*qk,lex=Math.max(smooth(3.6,7.5,g),smooth(.20,.34,Math.abs(st.aoa)))*qk;
+      const g=Math.abs(st.g),qk=clamp((st.speed-95)/80),vap=smooth(5.4-2.0*hum,8.8-2.6*hum,g)*qk*(.8+.35*hum),lex=Math.max(smooth(3.8-1.4*hum,7.5-1.5*hum,g),smooth(.20,.34,Math.abs(st.aoa)))*qk;
       const vu=vm.uniforms;vu.uV.value=damp(vu.uV.value,vap,vap>vu.uV.value?16:7,dt);vu.uLex.value=damp(vu.uLex.value,lex,lex>vu.uLex.value?14:5,dt);vapour.visible=vu.uV.value>.01||vu.uLex.value>.01;
       // vortex ribbons
-      const I=smooth(2.6,7,g)*qk*.42+.022*qk,emit=now-lastEmit>1/75;if(emit)lastEmit=now;
+      const I=smooth(2.8-hum,7-1.5*hum,g)*qk*(.38+.16*hum)+(.012+.05*hum)*qk*smooth(8,40,st.height),emit=now-lastEmit>1/75;if(emit)lastEmit=now;
       let live=0;for(let s=0;s<2;s++){const h=hist[s];v.copy(tips[s]).applyMatrix4(root.matrixWorld);
         if(emit){h.h=(h.h+1)%N;if(h.n<N)h.n++}const c=h.h*3;h.p[c]=v.x;h.p[c+1]=v.y;h.p[c+2]=v.z;h.t[h.h]=now;h.a[h.h]=I;
         for(let i=0;i<N;i++){const k=(h.h-Math.min(i,Math.max(0,h.n-1))+N)%N,kn=(h.h-Math.min(i+1,Math.max(0,h.n-1))+N)%N,kp=(h.h-Math.max(0,Math.min(i-1,h.n-1))+N)%N;const age=now-h.t[k],a=i<h.n&&age<LIFE?h.a[k]*Math.pow(1-age/LIFE,1.4)*Math.min(1,.25+age*9):0;if(a>.004)live++;
           let dx=h.p[kp*3]-h.p[kn*3],dy=h.p[kp*3+1]-h.p[kn*3+1],dz=h.p[kp*3+2]-h.p[kn*3+2];const l=Math.hypot(dx,dy,dz)||1;dx/=l;dy/=l;dz/=l;
           for(let q=0;q<2;q++){const o=((s*N+i)*2+q)*3;VP[o]=h.p[k*3];VP[o+1]=h.p[k*3+1]-age*1.1;VP[o+2]=h.p[k*3+2];VD[o]=dx;VD[o+1]=dy;VD[o+2]=dz;VA[o+1]=age;VA[o+2]=a}}}
       ribbons.visible=live>2&&st.alive;aP.needsUpdate=aD.needsUpdate=aA.needsUpdate=true;
-      return open}};
+      // spray and steam
+      burst=Math.max(0,burst-dt*1.6);const wet=w.wet,near=1-smooth(.3,3.5,st.height),roll=st.onGround?smooth(9,55,st.speed):0,su=sm.uniforms;
+      su.uS.value=damp(su.uS.value,Math.min(1.2,roll*wet+burst*(.35+wet*.6)),8,dt);const lowJ=1-smooth(2,16,st.height);su.uB.value=damp(su.uB.value,lowJ*(.12+.88*wet)*(ab*.95+(st.onGround?st.throttle*.10:0)),4,dt);
+      run=(run+dt*(6+st.speed*.75+ab*22))%512;su.uRun.value=run*.75;spray.visible=st.alive&&(su.uS.value*Math.max(near,.3)>.015||su.uB.value>.02);
+      if(spray.visible){v.setFromMatrixPosition(root.matrixWorld);spray.position.set(v.x,v.y-st.height-2.15,v.z);spray.rotation.y=st.heading}
+      // lights
+      const on=st.alive?1:0;put(lAB,0,-1.5,16,on*(ab*(330+260*ab)*U.uFlick.value*(.12+.88*lowJ)+(st.onGround?14:0)));put(lLand,0,-1.0,-17,on*st.gear*52);put(lGun,model.gun.x,model.gun.y+.3,model.gun.z-2.5,on*flash*160)}};
   return F;
 }

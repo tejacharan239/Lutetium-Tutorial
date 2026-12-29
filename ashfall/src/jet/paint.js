@@ -11,7 +11,8 @@ export const uvSide=q=>[(q[2]-Z0)*PX/U,(ROW.side+2+(YTOP-q[1])*PX)/U];
 /** tile 0 = outer face right, 1 = outer face left, 2 = inner faces, 3 = plain skin. c along the chord 0..3.45, h height 0..3.1 (metres). */
 export const uvTail=(tile,c,h)=>[(4+tile*TW+(tile===0?3.42-c:c)*TS)/U,(ROW.tail+3+(3.08-h)*TS)/U];
 
-export function bakeSkin(renderer,size,planform){
+/** nk: scale of the roughness and normal maps relative to the colour map. */
+export function bakeSkin(renderer,size,planform,nk=1){
   const T=size,k=T/U,{wing,stab,tail,body}=planform;
   const mk=()=>{const c=document.createElement('canvas');c.width=c.height=T;return c.getContext('2d')};
   const m=mk(),d=mk();m.fillStyle='rgb(0,0,128)';m.fillRect(0,0,T,T);
@@ -44,8 +45,8 @@ export function bakeSkin(renderer,size,planform){
       line([[-2.4,.5],[6.5,.46]],1.2,.8);line([[-.6,.05],[-.6,.3],[.25,.3],[.25,.05]],1.3,.9);
       for(let i=0;i<9;i++)line([[-1.9+i*.07,.62],[-1.9+i*.07,.95]],2.4,.9);for(let i=0;i<7;i++)line([[3.6+i*.09,.7],[3.6+i*.09,1.15]],2.6,.9);
     }else{ // gear and weapon bay doors with saw-tooth ends
-      for(const[a,b,x,n]of[[-6.1,-4.5,.3,2],[-2.0,1.7,.72,3]]){tone([[a,0],[b,0],[b,x],[a,x]],140);line([...saw(0,x,0,n,.1).map(q=>[a+q[1],q[0]]),...saw(0,x,0,n,.1).reverse().map(q=>[b+q[1],q[0]])],2,1);line([[a,.015],[b,.015]],1.8,1);rivets([[a,x],[b,x]],.03,.05,.7)}
-      tone([[2.3,.95],[4.6,.95],[4.6,1.8],[2.3,1.8]],116);line([[2.3,.95],[2.42,1.16],[2.3,1.37],[2.42,1.58],[2.3,1.8],[4.6,1.8],[4.72,1.58],[4.6,1.37],[4.72,1.16],[4.6,.95]],2,1,true);
+      for(const[a,b,x,n]of[[-6.35,-4.42,.3,2],[-2.0,1.7,.72,3]]){tone([[a,0],[b,0],[b,x],[a,x]],140);line([...saw(0,x,0,n,.1).map(q=>[a+q[1],q[0]]),...saw(0,x,0,n,.1).reverse().map(q=>[b+q[1],q[0]])],2,1);line([[a,.015],[b,.015]],1.8,1);rivets([[a,x],[b,x]],.03,.05,.7)}
+      tone([[.62,1.1],[2.95,1.1],[2.95,1.85],[.62,1.85]],116);line([[.62,1.1],[2.95,1.1],[2.95,1.9],[.62,1.9]],2,1,true);rivets([[.62,1.1],[2.95,1.1]],-.03,.05,.8);
       for(let i=0;i<6;i++)line([[.2+i*.08,1.35],[.2+i*.08,1.75]],2.2,.8)}
     // wing
     const wf=(c,s)=>{const x=wing.x0+(wing.x1-wing.x0)*s,a=wing.LE(x),b=wing.TE(x);return[a+(b-a)*c,x]};
@@ -98,7 +99,7 @@ export function bakeSkin(renderer,size,planform){
   const tex=c=>{const t=new THREE.CanvasTexture(c.canvas);t.flipY=false;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;t.premultiplyAlpha=false;return t};
   const tm=tex(m),td=tex(d);td.colorSpace=THREE.SRGBColorSpace;
   const aniso=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-  const out=srgb=>new THREE.WebGLRenderTarget(T,T,{depthBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,anisotropy:aniso,colorSpace:srgb?THREE.SRGBColorSpace:THREE.NoColorSpace,wrapS:THREE.ClampToEdgeWrapping,wrapT:THREE.ClampToEdgeWrapping});
+  const out=(srgb,S)=>new THREE.WebGLRenderTarget(S,S,{depthBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,magFilter:THREE.LinearFilter,anisotropy:aniso,colorSpace:srgb?THREE.SRGBColorSpace:THREE.NoColorSpace,wrapS:THREE.ClampToEdgeWrapping,wrapT:THREE.ClampToEdgeWrapping});
   const mat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{tM:{value:tm},tD:{value:td},uPass:{value:0},uT:{value:T}},vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:/*glsl*/`uniform sampler2D tM,tD;uniform int uPass;uniform float uT;${NOISE}
     // atlas pixel -> aircraft coordinates and view (0 top, 1 bottom, 2 side, 3 tail)
@@ -140,7 +141,7 @@ export function bakeSkin(renderer,size,planform){
       c+=.012*smoothstep(.62,.8,fbm2(a*.23))*(1.-k.r);
       if(uPass==0)gl_FragColor=vec4(max(c,vec3(.004)),1.);else gl_FragColor=vec4(1.-.45*k.r-.15*k.g,clamp(rough,.2,.95),clamp(met,0.,1.),1.);}`});
   const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat),cam=new THREE.Camera();quad.frustumCulled=false;const prev=renderer.getRenderTarget(),res=[];
-  for(const p of[0,1,2]){const rt=out(p===0);mat.uniforms.uPass.value=p;renderer.setRenderTarget(rt);renderer.render(quad,cam);res.push(rt.texture)}
+  for(const p of[0,1,2]){const S=p===0?T:Math.round(T*nk),rt=out(p===0,S);mat.uniforms.uPass.value=p;mat.uniforms.uT.value=S;renderer.setRenderTarget(rt);renderer.render(quad,cam);res.push(rt.texture)}
   renderer.setRenderTarget(prev);tm.dispose();td.dispose();mat.dispose();quad.geometry.dispose();
   return{map:res[0],orm:res[1],normal:res[2]};
 }

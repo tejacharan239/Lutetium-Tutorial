@@ -13,7 +13,7 @@ export function resample(p,n){const L=[0];for(let i=1;i<p.length;i++)L.push(L[i-
 const M4=new THREE.Matrix4(),v=new THREE.Vector3();
 /** Accumulates vertices. `attr` = 'uv' (painted parts) or 'detail' (per-vertex colour, roughness, metalness, heat). */
 export class Builder{
-  constructor(kind){this.kind=kind;this.p=[];this.n=[];this.uv=[];this.c=[];this.r=[];this.idx=[];this.d=null}
+  constructor(kind,k=1){this.kind=kind;this.k=k;this.bone=0;this.b=[];this.p=[];this.n=[];this.uv=[];this.c=[];this.r=[];this.idx=[];this.d=null}
   get count(){return this.p.length/3}
   /** fn(i,j)->[x,y,z]; i in 0..nu, j in 0..nv. o: {wrapU, wrapV, seamV:[j] (columns j and j+1 coincide: texture seam, smooth normal), mirror, matrix, out:centre|fn(i,j)->centre, inward, uv(p,n,i,j)->[u,v], mat:{c,r,m,h}|fn(i,j,p)->mat, morph(i,j)->[x,y,z]} */
   grid(nu,nv,fn,o={}){
@@ -33,7 +33,7 @@ export class Builder{
       for(let k=0;k<N;k++){const l=Math.hypot(Q[k*3],Q[k*3+1],Q[k*3+2])||1;Q[k*3]/=l;Q[k*3+1]/=l;Q[k*3+2]/=l}};
     nor(P,Q);let QD;if(D){QD=new Float32Array(N*3);nor(D,QD)}
     const base=this.count;
-    for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){const k=id(i,j)*3,q=[P[k],P[k+1],P[k+2]],m=[Q[k],Q[k+1],Q[k+2]];this.p.push(...q);this.n.push(...m);
+    for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){const k=id(i,j)*3,q=[P[k],P[k+1],P[k+2]],m=[Q[k],Q[k+1],Q[k+2]];this.p.push(...q);this.n.push(...m);this.b.push(this.bone);
       if(this.kind==='uv')this.uv.push(...o.uv(q,m,i,j));else{const a=typeof o.mat==='function'?o.mat(i,j,q):o.mat;this.c.push(...a.c);this.r.push(a.r,a.m,a.h||0)}
       if(this.d||D){this.d??={p:[],n:[]};const e=this.d;while(e.p.length<this.p.length-3)e.p.push(0),e.n.push(0);if(D)e.p.push(D[k]-q[0],D[k+1]-q[1],D[k+2]-q[2]),e.n.push(QD[k]-m[0],QD[k+1]-m[1],QD[k+2]-m[2]);else e.p.push(0,0,0),e.n.push(0,0,0)}}
     const same=(a,b)=>Math.abs(P[a*3]-P[b*3])+Math.abs(P[a*3+1]-P[b*3+1])+Math.abs(P[a*3+2]-P[b*3+2])<1e-6;
@@ -41,16 +41,17 @@ export class Builder{
     for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){const a=id(i,j),b=id(i+1,j),c=id(i+1,j+1),d=id(i,j+1);if(flip){tri(a,c,b);tri(a,d,c)}else{tri(a,b,c);tri(a,c,d)}}
     return this}
   /** Surface of revolution about z: prof = [[z,r],...]. */
-  lathe(prof,seg,o={}){const cx=o.x||0,cy=o.y||0,n=prof.length-1;return this.grid(n,seg,(i,j)=>{const a=j/seg*Math.PI*2;return[cx+Math.sin(a)*prof[i][1],cy+Math.cos(a)*prof[i][1],prof[i][0]]},{wrapV:true,out:i=>{const k=Math.floor(i);return[cx,cy,(prof[k][0]+prof[k+1][0])/2]},...o})}
-  ellipsoid(c,r,nu,nv,o={}){return this.grid(nu,nv,(i,j)=>{const a=i/nu*Math.PI,b=j/nv*Math.PI*2;return[c[0]+r[0]*Math.sin(a)*Math.cos(b),c[1]+r[1]*Math.cos(a),c[2]+r[2]*Math.sin(a)*Math.sin(b)]},{wrapV:true,out:c,...o})}
+  lathe(prof,seg,o={}){seg=Math.max(6,Math.round(seg*this.k));const cx=o.x||0,cy=o.y||0,n=prof.length-1;return this.grid(n,seg,(i,j)=>{const a=j/seg*Math.PI*2;return[cx+Math.sin(a)*prof[i][1],cy+Math.cos(a)*prof[i][1],prof[i][0]]},{wrapV:true,out:i=>{const k=Math.floor(i);return[cx,cy,(prof[k][0]+prof[k+1][0])/2]},...o})}
+  ellipsoid(c,r,nu,nv,o={}){nu=Math.max(4,Math.round(nu*this.k));nv=Math.max(6,Math.round(nv*this.k));return this.grid(nu,nv,(i,j)=>{const a=i/nu*Math.PI,b=j/nv*Math.PI*2;return[c[0]+r[0]*Math.sin(a)*Math.cos(b),c[1]+r[1]*Math.cos(a),c[2]+r[2]*Math.sin(a)*Math.sin(b)]},{wrapV:true,out:c,...o})}
   /** Box with tiny bevel-free creases. c centre, h half size. */
   box(c,h,o={}){const F=[[0,1,2],[1,2,0],[2,0,1]];for(const[a,b,k]of F)for(const s of[-1,1])this.grid(1,1,(i,j)=>{const q=[0,0,0];q[k]=c[k]+s*h[k];q[a]=c[a]+(i*2-1)*h[a];q[b]=c[b]+(j*2-1)*h[b];if(o.shape)o.shape(q);return q},{out:c,...o});return this}
   /** Round tube through points. */
-  tube(pts,r,seg,o={}){const T=pts.map((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];return new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize()});const up=new THREE.Vector3(...(o.up||[0,1,0])),A=new THREE.Vector3(),B=new THREE.Vector3();
+  tube(pts,r,seg,o={}){seg=Math.max(4,Math.round(seg*this.k));const T=pts.map((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)];return new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize()});const up=new THREE.Vector3(...(o.up||[0,1,0])),A=new THREE.Vector3(),B=new THREE.Vector3();
     return this.grid(pts.length-1,seg,(i,j)=>{A.crossVectors(T[i],up).normalize();B.crossVectors(A,T[i]);const a=j/seg*Math.PI*2,R=typeof r==='function'?r(i):r,c=Math.cos(a)*R,s=Math.sin(a)*R*(o.flat||1);return[pts[i][0]+A.x*c+B.x*s,pts[i][1]+A.y*c+B.y*s,pts[i][2]+A.z*c+B.z*s]},{wrapV:true,out:i=>{const k=Math.floor(i),f=i-k;return[0,1,2].map(n=>lerp(pts[k][n],pts[k+1][n],f))},...o})}
-  build(origin){const g=new THREE.BufferGeometry(),P=new Float32Array(this.p);if(origin)for(let i=0;i<P.length;i+=3){P[i]-=origin[0];P[i+1]-=origin[1];P[i+2]-=origin[2]}
+  build(origin,skin){const g=new THREE.BufferGeometry(),P=new Float32Array(this.p);if(origin)for(let i=0;i<P.length;i+=3){P[i]-=origin[0];P[i+1]-=origin[1];P[i+2]-=origin[2]}
     g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(this.n,3));
     if(this.kind==='uv')g.setAttribute('uv',new THREE.Float32BufferAttribute(this.uv,2));else{g.setAttribute('color',new THREE.Float32BufferAttribute(this.c,3));g.setAttribute('aRmh',new THREE.Float32BufferAttribute(this.r,3))}
     if(this.d){const e=this.d;while(e.p.length<this.p.length)e.p.push(0),e.n.push(0);g.morphTargetsRelative=true;g.morphAttributes.position=[new THREE.Float32BufferAttribute(e.p,3)];g.morphAttributes.normal=[new THREE.Float32BufferAttribute(e.n,3)]}
+    if(skin){const n=this.count,I=new Uint8Array(n*4),W=new Uint8Array(n*4);for(let i=0;i<n;i++){I[i*4]=this.b[i];W[i*4]=255}g.setAttribute('skinIndex',new THREE.BufferAttribute(I,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(W,4,true))}
     g.setIndex(this.count>65535?new THREE.Uint32BufferAttribute(this.idx,1):new THREE.Uint16BufferAttribute(this.idx,1));g.computeBoundingSphere();return g}
 }

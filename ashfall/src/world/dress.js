@@ -1,118 +1,88 @@
-// Street dressing: traffic, wrecks, trees, lamps, rubble, signs, boats, skyline filler, fires. Pure (no three.js).
-import {CONC,STEEL,RUST,GLOW,GLASS,DARK,BLINK,BLACK} from './rig.js';
+// Street dressing of one tile: traffic, wrecks, trees, lamps, rubble, yards, forest, fires. Pure (no three.js), deterministic per road piece / block.
+import {rng,hash,clamp,lerp} from '../core/rng.js';
+import {TILE,inAirport} from '../core/map.js';
+import {CONC,STEEL,RUST,GLOW,GLASS,DARK,BLINK,Bag,Rig} from './rig.js';
 import {CARCOL} from './obstacles.js';
-// Ground surface types (ground shader)
-export const S_ASPHALT=0,S_ONEWAY=1,S_STREET=2,S_PAVING=3,S_GREEN=4,S_LOT=5,S_COBBLE=6,S_QUAY=7,S_WATER=8;
-export const WATER_Y=-2.4,FAR_U=820;
+import {SEED,WATER_Y,BEACH,land,height,inside,onRoad,roadCoord,power,vnoise,districtType,riverAt,heading,area,RIVER} from './plan.js';
+import {LAMP} from './roads.js';
+const LEN={sedan:4.7,suv:4.9,van:5.6,bus:12.2,truck:15.5,tank:8},STEELC=[.13,.14,.14];
+const JAM={core:.95,west:.8,mid:.7,old:.42,ruin:.4,port:.34,ind:.42,res:.36,sub:.2};
+const BUSC=[[.5,.5,.48],[.35,.05,.03],[.5,.34,.04],[.07,.12,.2]],TRC=[[.6,.6,.58],[.45,.45,.43],[.1,.14,.22],[.34,.07,.04]];
 
-// Cross-section of a block, one side: [u0,u1,y,type,laneCentre,halfWidth]. ground.js extrudes it, dress() places things on it.
-export function section(b,k){const h=b.hw,pave=b.cobble?S_COBBLE:S_PAVING,kind=b.sides[k].kind,a=[];
-  if(b.water)a.push([0,27,WATER_Y,S_WATER],[27,33,.18,S_QUAY],[33,47,0,S_STREET,40,7],[47,h,.15,pave]);
-  else a.push([0,3,.17,b.type==='port'||b.type==='freeway'?S_PAVING:S_GREEN],[3,21,0,S_ONEWAY,12,9],[21,28,.17,b.type==='port'||b.rail===k?S_PAVING:S_GREEN],[28,39,0,S_STREET,33.5,5.5],[39,h,.15,pave]);
-  if(kind==='basin'){a.push([h,FAR_U,WATER_Y,S_WATER]);return a}
-  a.push([h,h+44,.15,kind==='park'?S_GREEN:kind==='gap'?pave:S_LOT]);
-  for(const d of[44,100,156])a.push([h+d,h+d+(d===44?14:12),0,S_STREET,h+d+(d===44?7:6),d===44?7:6],[h+d+(d===44?14:12),d===156?FAR_U:h+d+56,.15,S_LOT]);
-  return a}
+// Fires of a tile (all lods): burning buildings, structure fires, one street fire now and then.
+export function tileFires(C,ix,iz){const t=C.tiles.get(ix+','+iz),F=[];if(!t)return F;const r=rng(hash(SEED,60,ix,iz));if(t.st)F.push(...t.st.fires);let smoky=F.filter(f=>f.smoke).length;
+  const X=(ix+.5)*TILE,Z=(iz+.5)*TILE,dt=districtType(X,Z),cap=F.length+(dt==='ruin'?4:dt==='core'||dt==='mid'||dt==='west'?2:1),p=dt==='ruin'?.42:dt==='sub'?.12:.3;let own=0;
+  for(const b of t.buildings)if(F.length<cap&&b.damage>.55&&!b.obstacle&&b.top>9&&r.chance(p)){const T=b.tiers[0],big=!smoky&&own===0&&r.chance(dt==='sub'||dt==='res'?.22:.42),c=Math.cos(b.yaw),s=Math.sin(b.yaw);own++;
+      if(b.top<22||r.chance(.4)){const q=b.tiers[b.tiers.length-1];F.push({x:b.x+q.ox*c+q.oz*s,y:b.ruin?Math.min(b.ruin.y+3,q.y1):q.y1,z:b.z-q.ox*s+q.oz*c,size:r.range(6,12),smoke:big})}
+      else{const k=r.sign(),y=T.y1*r.range(.3,.85),x=k*(T.w/2+.3)+T.ox-(b.lean||0)*y,z=T.oz+r.range(-.3,.3)*T.d;F.push({x:b.x+x*c+z*s,y,z:b.z-x*s+z*c,size:r.range(5,10),smoke:big})}if(big)smoky++}
+  const w=wreck(C,t,ix,iz);if(w)F.push({x:w[0],y:.6,z:w[1],size:w[4],smoke:!smoky&&w[5]});return F}
+// where the tile's pile-up is: [x,z,road,s,size,smoke,lat]
+function wreck(C,t,ix,iz){const r=rng(hash(SEED,61,ix,iz));if(!r.chance(.34))return null;const S=t.strips.filter(s=>s.road.cls==='A'||s.road.cls==='B'||s.road.cls==='C');if(!S.length)return null;const s=r.pick(S),x0=ix*TILE,z0=iz*TILE;
+  for(let i=0;i<14;i++){const u=r.range(s.s0,s.s1);const c=roadCoord(s.road,x0+200,z0+200)[0],q=clamp(u,c-190,c+190),l=(s.road.cls==='C'?5:12)*r.sign(),p=onRoad(s.road,q,l);if(p[0]>x0+8&&p[0]<x0+392&&p[1]>z0+8&&p[1]<z0+392&&inside(s.p,p[0],p[1],3)&&land(p[0],p[1])>12&&!inAirport(p[0],p[1],20)&&!C.noTraffic.some(n=>n.R?n.R===s.road&&q>n.s0-12&&q<n.s1+12:Math.hypot(n[0]-p[0],n[1]-p[1])<n[2]+16))return[p[0],p[1],s.road,q,r.range(4,8),r.chance(.4),l]}return null}
 
-const LEN={sedan:4.7,suv:4.9,van:5.6,bus:12.2,truck:15.5,tank:8};
-const STEELC=[.13,.14,.14],WARM=[1,.62,.3],COOL=[.82,.9,1];
+export function dressTile(C,ix,iz,part=2){ // part 0 roads, 1 blocks and the rest, 2 both
+  const x0=ix*TILE,z0=iz*TILE,x1=x0+TILE,z1=z0+TILE,bag=new Bag(),colliders=[],t=C.tiles.get(ix+','+iz)||{buildings:[],blocks:[],strips:[]};
+  const ins=(x,z)=>x>=x0&&x<x1&&z>=z0&&z<z1;
+  const g=new Rig({bag:{add(k,x,y,z,...a){if(ins(x,z))bag.add(k,x,y,z,...a)}},colliders:{push(c){if(ins(c.x,c.z))colliders.push(c)}},fires:[]});g.kind='prop';
+  const nt=C.noTraffic.filter(n=>n.R||Math.abs(n[0]-x0-200)<300&&Math.abs(n[1]-z0-200)<300),free=(R,s,u,x,z,m=0)=>!nt.some(n=>n.R?n.R===R&&s>n.s0-m&&s<n.s1+m&&Math.abs(u)<n.u:Math.hypot(n[0]-x,n[1]-z)<n[2]+m)&&!inAirport(x,z,1)&&land(x,z)>(z<BEACH.z?BEACH.w+4:4);
+  const scorch=(x,z,s,a)=>g.put('scorch',x,0,z,x*7,s,1,s,null,a);
+  // local frame: x = lateral on road R, -z = along
+  const on=(R,s)=>g.frame(R.x+R.dx*s,R.z+R.dz*s,heading(R.dx,R.dz));
+  const car=(r,ty,R,s,u,yaw,ruin,o={})=>{const p=onRoad(R,s,u),burnt=o.burnt??r.chance(ruin?.5:.11),lit=!burnt&&r.chance(ruin?.06:.34),c=ty==='bus'?r.pick(BUSC):ty==='truck'?r.pick(TRC):r.pick(CARCOL),st=burnt?1+r()*.9:lit?2:0;if(!ins(p[0],p[1])||!free(R,s,u,p[0],p[1],o.m||0))return;
+    on(R,s);g.put(ty,u,o.y||0,0,yaw,1,1,1,c,st,0,o.roll||0);if(burnt)scorch(u,0,LEN[ty]*1.7,.85);else if(lit)g.put('glow',u-Math.sin(yaw)*(LEN[ty]/2+5),.06,-Math.cos(yaw)*(LEN[ty]/2+5),yaw,6,1,15,[1,.62,.3],.16);
+    if(ty==='bus'||ty==='truck'||ty==='tank'){const H=ty==='bus'?3.2:ty==='truck'?4:2.6;g.solid(u,H/2,0,ty==='tank'?3.6:2.6,H,LEN[ty],yaw)}};
+  const tree=(r,x,z,sc,dead,y=0)=>{if(dead)g.put('treeB',x,y,z,r()*6.28,sc,sc*r.range(.8,1.1),sc,null,r.chance(.6)?1:0);else{const q=r.range(.7,1.1),h=r.range(.8,1.25);g.put('treeA',x,y,z,r()*6.28,sc*r.range(.9,1.15),sc*r.range(.85,1.1),sc,[q*h,q,q*.8],0)}};
+  const pick=(r,port)=>{const x=r();return port?(x<.3?'sedan':x<.45?'suv':x<.6?'van':'truck'):x<.55?'sedan':x<.83?'suv':x<.94?'van':x<.975?'bus':'truck'};
 
-export function dress(b,g,r,{P,point,course}){
-  const{sa,sb,hw,type}=b,len=sb-sa,at={x:0,heading:0},pt=[0,0],D=type,ruin=type==='ruin',port=type==='port';
-  const on=s=>{course(s,at);return g.frame(at.x,-s,at.heading)}; // frame on the centre line at s
-  const col=[],site=b.site,clearAll=site?.clearAll,busy=u=>site&&(site.clear||[]).some(c=>Math.abs(c-u)<6);
-  const nearSite=(s,u)=>site&&Math.abs(s-site.s)<(clearAll?34:site.kind==='toppled'?26:14)&&(clearAll||site.kind==='toppled'&&u*site.k>-6||site.kind==='gate'||busy(u)||site.kind==='gantry'&&Math.abs(Math.abs(u)-33)<5);
-  const power=r.chance(ruin?.12:port?.4:.55);
-  const scorch=(u,z,s,a=.85)=>g.put('scorch',u,.0,z,r()*6.28,s,1,s,null,a);
+  // ---------------------------------------------------------------- roads
+  if(part!==1)for(const S of t.strips){const R=S.road,cls=R.cls,ruin=S.t==='ruin',A=cls==='A',av=A||cls==='B'||cls==='P'||cls==='F';if(cls==='L'||cls==='R')continue;const cu=roadCoord(R,x0+200,z0+200),c=cu[0];if(!S.pieces)continue;
+    S.pieces.forEach(([a,b],pi)=>{if(b<c-300||a>c+300)return;const mid=onRoad(R,clamp(c,a,b),0),dt=av?districtType(...onRoad(R,(a+b)/2,0)):S.t,r=rng(hash(SEED,70,S.id,pi)),j=JAM[dt],flow=.35+.9*vnoise(mid[0]/700+(R.i||0),mid[1]/700+5),rn=dt==='ruin';
+      const pw=power(...onRoad(R,(a+b)/2,0));
+      if(av){const s0=cls==='A'?3:cls==='F'?9:2,n=cls==='F'?4:5,lw=(cls==='F'?14:17)/n,dens=Math.min(.93,j*flow);
+        for(const k of[-1,1]){const dir=k>0?0:Math.PI,out=r.chance(.5)?1.2:.5;for(let l=0;l<n;l++){let s=a+8+r()*10;const u=k*(s0+.5+lw*(l+.5));while(s<b-9){const ty=pick(r,dt==='port'),L=LEN[ty],go=r.chance(dens*out),q=r(),o=r.range(-1,1);if(go){car(r,ty,R,s+L/2,u+o*.3,dir+(q<(rn?.35:.08)?o*.7:o*.035),rn);s+=L+r.range(1.5,6)}else s+=L+r.range(4,17)}}
+          if(A){let s=a+7;while(s<b-8){const ty=r.chance(.9)?r.pick(['sedan','suv','sedan','van']):'truck',L=LEN[ty];if(r.chance(.5))car(r,ty,R,s+L/2,k*37.6,(r.chance(.5)?0:Math.PI)+r.range(-.03,.03),rn);s+=L+r.range(1,4)}}}
+        // lamps, trees on the green strips
+        const[sp,lu]=LAMP[cls];for(let i=Math.ceil(a/sp-.5);(i+.5)*sp<b;i++){const s=(i+.5)*sp;for(const k of[-1,1]){const p=onRoad(R,s,k*lu),ok=ins(p[0],p[1])&&free(R,s,k*lu,p[0],p[1]),fall=r.chance(rn?.4:.04),lit=pw&&r.chance(.93);if(!ok)continue;on(R,s);if(fall)g.put('lamp',k*lu,.4,0,s,1,1,1,STEELC,0,0,1.5);else{g.put('lamp',k*lu,0,0,k>0?0:Math.PI,1,1,1,STEELC,lit?3:0);g.solid(k*lu,5.6,0,.3,11.2,.3)}}}
+        if(cls!=='F')for(let s=a+9;s<b-6;s+=r.range(9,14)){for(const k of[-1,1]){const u=k*(A?24.6:cls==='B'?23.4:25),q=r.range(.75,1),dead=r.chance(rn?.85:.36),sk=r.chance(.72),p=onRoad(R,s,u);if(!sk||!ins(p[0],p[1])||!free(R,s,u,p[0],p[1],2)||Math.abs(((s/sp)%1+1)%1-.5)<.09)continue;on(R,s);tree(r,u,0,q,dead);g.solid(u,2.6,0,.6,5.2,.6)}}
+        if(cls==='P'||dt==='ind'||dt==='port')for(let s=a+2;s<b-2;s+=3.95){const p=onRoad(R,s,0);if(ins(p[0],p[1])&&free(R,s,0,p[0],p[1],2)){on(R,s);g.put('jersey',0,.12,0,r.range(-.02,.02))}}
+        // signals at both ends, rubble, craters
+        for(const[e,q]of[[a-2.5,1],[b+2.5,-1]])for(const k of[-1,1]){const u=k*(A?22.4:21),p=onRoad(R,e,u);if(r.chance(.12)||cls==='F')continue;if(!ins(p[0],p[1])||!free(R,e,u,p[0],p[1]))continue;on(R,e);g.put('signal',u,.1,0,k>0?0:Math.PI,1,1,1,STEELC,pw?2:0);g.solid(u,3.2,0,.3,6.4,.3)}
+        for(let i=0,n=rn?9:3;i<n;i++){const s=r.range(a,b),u=r.range(-R.hs,R.hs),q=r.range(.8,rn?3.2:2);const p=onRoad(R,s,u);if(ins(p[0],p[1])&&free(R,s,u,p[0],p[1])){on(R,s);g.put('rubbleB',u,0,0,r()*6,q,q*r.range(.35,.7),q)}}
+        for(let i=0,n=rn?r.int(1,3):r.chance(.16)?1:0;i<n;i++){const s=r.range(a+8,b-8),u=r.range(-19,19),q=r.range(3.5,8),p=onRoad(R,s,u);if(ins(p[0],p[1])&&free(R,s,u,p[0],p[1],8)){on(R,s);g.put('crater',u,.01,0,r()*6,q,q*.32,q);scorch(u,0,q*4.6,.95)}}
+        if(!rn&&r.chance(.07)&&cls==='A'){const s=a+18;for(let i=0;i<9;i++)if(i!==4){const p=onRoad(R,s,-19+i*4.6);if(free(R,s,0,p[0],p[1],6)){on(R,s);g.put('jersey',-19+i*4.6,0,0,Math.PI/2+r.range(-.08,.08))}}for(const u of[-12,12])car(r,'tank',R,s+10,u,r.range(-.25,.25)+Math.PI,false,{burnt:r.chance(.25)})}
+        if((cls==='P'||cls==='B')&&b-a>120&&r.chance(.35)){const s=(a+b)/2,p=onRoad(R,s,0);if(free(R,s,0,p[0],p[1],30)){on(R,s);for(const u of[1,21.5]){g.box(u,4.1,0,.45,8.2,.45,STEEL,STEELC);g.solid(u,4.1,0,.5,8.2,.5)}for(const y of[7.2,8.2])g.beam(1,y,0,21.5,y,0,.18,.18,STEEL,STEELC);g.solid(11.2,8,0,21,2.6,.8);for(const u of[6,15])g.put('panel',u,8.1,.35,0,7.4,2.6,1,[r.int(0,2),0,0],pw?1:.05)}}}
+      else{ // ordinary streets: parked cars, some traffic, lamps, trees
+        const W=R.hs;for(const k of[-1,1]){let s=a+6+r()*8;while(s<b-6){const ty=r.pick(['sedan','suv','sedan','van']),L=LEN[ty];if(r.chance(dt==='sub'?.22:.42))car(r,ty,R,s+L/2,k*(W-1.35),(r.chance(.7)?(k>0?0:Math.PI):(k>0?Math.PI:0))+r.range(-.03,.03),rn);s+=L+r.range(1,9)}
+          if(cls==='C'||r.chance(.5)){let q=a+8+r()*30;while(q<b-9){const ty=pick(r,dt==='port'),L=LEN[ty];if(r.chance(cls==='C'?.5*flow:.2*flow))car(r,ty,R,q+L/2,k*(cls==='C'?4.5:2.2),(k>0?0:Math.PI)+r.range(-.05,.05),rn);q+=L+r.range(4,34)}}}
+        const[sp,lu]=LAMP[cls];for(let i=Math.ceil(a/sp-.5);(i+.5)*sp<b;i++){const s=(i+.5)*sp,k=i&1?1:-1,p=onRoad(R,s,k*(lu+.9)),lit=pw&&r.chance(.9);if(!ins(p[0],p[1])||!free(R,s,lu,p[0],p[1])||r.chance(rn?.5:.05))continue;on(R,s);g.put('lamp',k*(lu+.9),.1,0,k>0?0:Math.PI,.9,.74,.9,STEELC,lit?3:0);g.solid(k*(lu+.9),4.1,0,.3,8.2,.3)}
+        if(dt!=='port'&&dt!=='ind'&&dt!=='old')for(let s=a+5;s<b-5;s+=r.range(13,24))for(const k of[-1,1]){const u=k*(W+1.3),q=r.range(.6,.95),dead=r.chance(rn?.85:.3),go=r.chance(.62),p=onRoad(R,s,u);if(go&&ins(p[0],p[1])&&free(R,s,u,p[0],p[1])){on(R,s);tree(r,u,0,q,dead)}}}})}
+  const w=part!==1&&wreck(C,t,ix,iz);if(w){const[x,z,R,s,,,l]=w,r=rng(hash(SEED,62,ix,iz));for(let i=0,n=r.int(3,6);i<n;i++)car(r,r.pick(['sedan','suv','van','sedan','bus']),R,s+r.range(-9,9),l+r.range(-5,5),r()*6.28,true,{burnt:r.chance(.75),roll:r.chance(.15)?Math.PI:0});on(R,s);for(let i=0;i<3;i++)g.put('rubbleB',l+r.range(-7,7),0,r.range(-9,9),r()*6,r.range(1,2),r.range(.6,1.2),r.range(1,2));scorch(l,0,17,.9)}
 
-  // ---------------------------------------------- traffic
-  const jam=.5+.5*Math.sin(b.j*.9+1)*Math.sin(b.j*.37),dens={core:.95,old:.6,river:.6,freeway:1,port:.42,ruin:.6}[D];
-  const car=(t,u,s,yaw,o={})=>{on(s);const burnt=o.burnt??r.chance(ruin?.55:.13),lit=!burnt&&r.chance(ruin?.06:.32),c=t==='bus'?r.pick([[.5,.5,.48],[.35,.05,.03],[.5,.34,.04],[.07,.12,.2]]):t==='truck'?r.pick([[.6,.6,.58],[.45,.45,.43],[.1,.14,.22],[.34,.07,.04]]):r.pick(CARCOL);
-    g.put(t,u,o.y||0,0,yaw,1,1,1,c,burnt?1+r()*.9:lit?2:0,o.pitch||0,o.roll||0);
-    if(burnt){scorch(u,0,LEN[t]*1.7,.9)}else if(lit){const f=Math.abs(yaw)<1.57?-1:1;g.put('glow',u+Math.sin(yaw)*0-Math.sin(yaw)*(LEN[t]/2+5),.06,-Math.cos(yaw)*(LEN[t]/2+5),yaw,6,1,15,WARM,.16)}
-    if(t==='bus'||t==='truck'||t==='tank'){const H=t==='bus'?3.2:t==='truck'?4:2.6;g.solid(u,H/2,0,t==='tank'?3.6:2.6,H,LEN[t],yaw,0,0)}return burnt};
-  const pick=()=>{const x=r();return port?(x<.3?'sedan':x<.45?'suv':x<.6?'van':'truck'):x<.52?'sedan':x<.8?'suv':x<.91?'van':x<.96?'bus':'truck'};
-  let wrecks=0;
-  if(b.water){for(const k of[-1,1])for(const l of[36.4,43.6]){let s=sa+8+r()*12;while(s<sb-8){const t=pick(),L=LEN[t];if(r.chance(dens*(.5+jam)))car(t,k*l+r.range(-.3,.3),s+L/2,(l>40?0:Math.PI)+(k>0?0:Math.PI)+r.range(-.05,.05));s+=L+r.range(2,9)}}}
-  else for(const k of[-1,1]){const dir=k>0?0:Math.PI,out=r.chance(.5)?1.25:.55;
-    for(let l=0;l<5;l++){let s=sa+7+r()*10;const lane=5.2+3.4*l;while(s<sb-9){const t=pick(),L=LEN[t];
-        if(!nearSite(s,k*lane)&&r.chance(Math.min(.95,dens*(.3+jam*1.05)*out))){const skew=r.chance(ruin?.4:.12);car(t,k*lane+r.range(-.35,.35),s+L/2,dir+(skew?r.range(-.7,.7):r.range(-.035,.035)));s+=L+r.range(1.4,5)}else s+=L+r.range(3,14)}}
-    if(b.rail!==k){let s=sa+7;while(s<sb-8){const t=r.chance(.85)?r.pick(['sedan','suv','sedan','van']):'truck',L=LEN[t];if(!nearSite(s,k*37.6)&&r.chance(.6*(1-.4*jam)))car(t,k*37.8,s+L/2,(r.chance(.5)?0:Math.PI)+r.range(-.03,.03));s+=L+r.range(.9,3)}}
-    // pile-ups
-    if(r.chance(ruin?.7:.3)){const s0=r.range(sa+12,sb-12),u0=k*r.range(7,17);if(!nearSite(s0,u0)){wrecks++;for(let i=0,n=r.int(3,6);i<n;i++)car(r.pick(['sedan','suv','van','sedan','bus']),u0+r.range(-6,6),s0+r.range(-9,9),r()*6.28,{burnt:r.chance(.75),roll:r.chance(.15)?Math.PI:0,y:0});
-        on(s0);if(r.chance(.75))g.o.wreckFire=[u0,s0];for(let i=0;i<3;i++)g.put('rubbleB',u0+r.range(-8,8),0,r.range(-9,9),r()*6,r.range(1,2),r.range(.6,1.2),r.range(1,2))}}}
-  // checkpoint: tanks, jersey barriers
-  if(!b.water&&!site&&!b.cross&&r.chance(ruin||D==='core'?.16:.08)){const s=sa+16,k=r.sign();on(s);for(let i=0;i<9;i++)if(i!==4)g.put('jersey',-19+i*4.6,0,r.range(-.4,.4),Math.PI/2+r.range(-.08,.08));
-    for(const u of[-12,12])car('tank',u*k,s+9,r.range(-.25,.25)+Math.PI,{burnt:r.chance(.25)});}
-
-  // ---------------------------------------------- street furniture
-  if(!b.water&&!port){for(let s=sa+4;s<sb-3;s+=3.95){if(D==='freeway'||hash1(b.j)<.3){on(s);if(!nearSite(s,0))g.put('jersey',0,.12,0,r.range(-.02,.02))}}}
-  const lampU=b.water?31:24.5;
-  for(let i=0,n=Math.max(2,Math.round(len/34));i<n;i++){const s=sa+len*(i+.5)/n;on(s);
-    for(const k of[-1,1]){if(b.rail===k||nearSite(s,k*lampU)||busy(k*lampU))continue;const fallen=r.chance(ruin?.45:.05);if(fallen){g.put('lamp',k*lampU,.4,0,r()*6.28,1,1,1,STEELC,0,0,1.5);continue}
-      const l=power&&r.chance(.9);g.put('lamp',k*lampU,0,0,k>0?0:Math.PI,1,1,1,STEELC,l?2:0);g.solid(k*lampU,5.6,0,.3,11.2,.3);
-      if(l){const c=hash1(b.j>>2)<.5?WARM:COOL;g.put('glow',k*(lampU-3),.07,0,0,24,1,24,c,.2)}}
-    if(b.sides[-1].kind!=='basin')0}
-  // trees on side medians / quay / parks
-  const tree=(u,z,sc=1)=>{const dead=r.chance(ruin?.85:D==='old'?.4:.35);if(dead)g.put('treeB',u,0,z,r()*6.28,sc,sc*r.range(.8,1.1),sc,null,r.chance(.6)?1:0);else{const q=r.range(.7,1.1),y=r.range(.8,1.25);g.put('treeA',u,0,z,r()*6.28,sc*r.range(.9,1.15),sc*r.range(.85,1.1),sc,[q*y,q,q*.8],0)}};
-  if(!port)for(let s=sa+6;s<sb-5;s+=r.range(8.5,13)){on(s);for(const k of[-1,1]){if(b.rail===k)continue;const u=k*(b.water?31.6:24.6+r.range(-.5,.5));if(nearSite(s,u)||busy(u))continue;if(r.chance(.72)){tree(u,3,r.range(.75,1));g.solid(u,2.6,3,.6,5.2,.6)}
-      if(D==='old'&&r.chance(.6))tree(k*(hw-9.5),0,r.range(.55,.7))}}
-  for(const k of[-1,1]){const S=b.sides[k];if(S.kind==='park'){for(let i=0;i<22;i++){on(r.range(sa+5,sb-5));tree(k*(hw+r.range(3,41)),0,r.range(.9,1.35))}
-      if(r.chance(.5)){on((sa+sb)/2);g.box(k*(hw+22),1.6,0,5,3.2,5,CONC,[.3,.29,.27],true);g.box(k*(hw+22),6,0,1.7,6,1.7,CONC,[.3,.29,.27],true)}}
-    if(S.kind==='gap'){for(let i=0;i<9;i++){on(r.range(sa+6,sb-6));if(port)stack(g,r,k*(hw+r.range(5,38)));else car(r.pick(['sedan','suv','van']),k*(hw+r.range(4,40)),r.range(sa+6,sb-6),r.pick([0,Math.PI])+Math.PI/2)}}
-    if(S.kind==='ruinfield')for(let i=0;i<8;i++){on(r.range(sa+8,sb-8));const s=r.range(7,15);g.put(i&1?'rubbleA':'rubbleB',k*(hw+r.range(2,40)),0,0,r()*6,s,s*r.range(.4,.8),s)}
-    if(!port&&!b.water&&b.rail!==k&&r.chance(.5)){on(sa+len*.3);g.put('shelter',k*40.6,.15,0,k>0?0:Math.PI,1,1,1,STEELC,power?2:0)}
-    // rubble at the foot of damaged facades
-    for(const e of b.buildings)if(e.row===0&&!e.obstacle&&Math.sign(e.x-0)!==0&&e.damage>.5){const f=front(b,e,k);if(!f)continue;on(f.s);const s=r.range(5,10)*(ruin?1.25:1);
-        g.put('rubbleA',k*(hw-1),0,r.range(-4,4),r()*6,s,s*r.range(.45,.8),s);if(r.chance(.6))g.put('rubbleB',k*(hw-s*.9),0,r.range(-10,10),r()*6,s*.7,s*.5,s*.7);g.solid(k*(hw-1),s*.22,0,s*1.1,s*.44,s*1.1);scorch(k*(hw-6),0,s*3,.6)}}
-  for(let i=0,n=ruin?16:6;i<n;i++){on(r.range(sa,sb));const s=r.range(.8,ruin?3.4:2.2),u=r.sign()*(b.water?r.range(33,hw-2):r.range(3,hw-2));g.put('rubbleB',u,0,0,r()*6,s,s*r.range(.35,.7),s)}
-  // craters
-  for(let i=0,n=ruin?r.int(1,3):r.chance(.22)?1:0;i<n;i++){const s=r.range(sa+8,sb-8),u=b.water?r.sign()*40:r.range(-19,19);if(nearSite(s,u))continue;on(s);const c=r.range(3.5,8);g.put('crater',u,.01,0,r()*6,c,c*.32,c);scorch(u,0,c*4.6,.95)}
-
-  // ---------------------------------------------- port
-  if(port)for(const k of[-1,1]){for(let i=0;i<4;i++){on(r.range(sa+8,sb-8));if(!nearSite(0,0))stack(g,r,k*(hw-r.range(8,11)))}
-    if(r.chance(.35)&&b.sides[k].kind==='gap'){on((sa+sb)/2);const R=r.range(9,13),h=r.range(11,17);g.put('tankcyl',k*(hw+22),0,0,r()*6,R,h,R,r.pick([[.42,.42,.4],[.3,.31,.32],[.33,.22,.12]]),r.chance(.3)?1:0);g.solid(k*(hw+22),h/2,0,R*1.75,h,R*1.75)}
-    if(r.chance(.3)){on(sa+len*r.range(.2,.8));const h=r.range(55,95);g.cyl(k*(hw+51),0,0,2.6,h,CONC,[.34,.3,.27],true);g.cyl(k*(hw+51),h-6,0,2.72,2.4,STEEL,[.4,.05,.03]);g.box(k*(hw+51),h+.6,0,.8,.8,.8,BLINK,[.9,.05,.02])}}
-  // ---------------------------------------------- elevated railway along the avenue
-  if(b.rail){const k=b.rail,u=k*33.5,n=Math.ceil((b.c1-b.c0)/18),col=[.075,.095,.09];g.kind='obstacle';
-    for(let i=0;i<n;i++){const s0=b.c0+(b.c1-b.c0)*i/n,s1=b.c0+(b.c1-b.c0)*(i+1)/n,sm=(s0+s1)/2;on(sm);const l=(s1-s0)/Math.cos(at.heading)*(1+Math.abs(u)*6e-4)+.3;
-      for(const q of[-1,1]){g.box(u+q*3.6,7.1,0,.5,1.6,l,STEEL,col);g.box(u+q*4.7,8.5,0,.12,1,l,STEEL,col)}
-      g.box(u,7.9,0,9.4,.35,l,CONC,[.15,.145,.14]);for(const t of[-3.1,-1.7,1.7,3.1])g.box(u+t,8.16,0,.12,.16,l,RUST,[.1,.06,.04]);
-      g.solid(u,7.7,0,9.6,2.6,l);
-      const inC=sm<sa+1||sm>sb-1;if(!inC||i===n-1){for(const q of[-1,1]){g.box(u+q*3.6,3.2,0,.6,6.4,.6,STEEL,col);g.solid(u+q*3.6,3.2,0,.7,6.4,.7);g.beam(u+q*3.6,5,0,u+q*2,6.6,0,.3,.3,STEEL,col)}g.box(u,6.5,0,8.4,.7,.6,STEEL,col)}}
-    g.kind='prop';const tr=Math.floor(b.j/4);if(hash1(tr)<.6&&b.j%4<2){for(let s=b.c0+10;s<b.c1-9;s+=20.4){on(s);const burnt=r.chance(.3);g.put('traincar',u-1.0*k-1.4*k,8.2,0,0,1,1,1,[.33,.35,.37],burnt?1.5:r.chance(.5)?2:0);g.solid(u-2.4*k,10,0,3,3.8,20)}}}
-  if(D==='freeway'&&!site&&b.j%3===1){on(sa+len*.55);const k=-(b.rail||1);for(const u of[k*2,k*22.5]){g.box(u,4.1,0,.45,8.2,.45,STEEL,STEELC);g.solid(u,4.1,0,.5,8.2,.5)}for(const y of[7.2,8.2])g.beam(k*2,y,0,k*22.5,y,0,.18,.18,STEEL,STEELC);
-    g.solid(k*12.2,8,0,21,2.6,.8);for(const u of[7,16])g.put('panel',k*u,8.1,.35,k>0?0:0,7.4,2.6,1,[r.int(0,2),0,0],power?1:.05)}
-  // ---------------------------------------------- crossing
-  on(b.c0);const cw=b.w0;
-  if(!b.water||!b.waterPrev)for(const[a,q]of[[1,1],[-1,-1],[1,-1],[-1,1]]){if(b.cross&&b.cross.kind!=='x')break;if(r.chance(ruin?.5:.1))continue;if(b.rail===a)continue;const u=a*(b.water?33:22.4);g.put('signal',u,.1,q*(cw+1),a>0?0:Math.PI,1,1,1,STEELC,power?2:0);g.solid(u,3.2,q*(cw+1),.3,6.4,.3)}
-  if(!b.water&&!b.cross&&r.chance(.5)){for(const z of[-cw-1,cw+1])g.cable(-hw+2,10.5,z,hw-2,10.5,z,1.6,.022,8)}
-  // canal: low bridges, boats
-  if(b.water){if(b.waterPrev){const hasBridge=!b.cross&&(b.j%2===0);b.bridge=hasBridge;if(hasBridge){const col=[.1,.035,.03];on(b.c0);for(const q of[-1,1]){const z=q*(cw-1);for(let i=0;i<9;i++){const x=-27+i*6,h=x=>1.2+5.2*(1-(x/27)**2);g.beam(x,h(x),z,x+6,h(x+6),z,.5,.6,STEEL,col);if(i)g.beam(x,0,z,x,h(x),z,.25,.3,STEEL,col);if(i)g.beam(x,.2,z,x+(i<5?-6:6),h(x+(i<5?-6:6)),z,.18,.2,STEEL,col)}
-          g.box(0,.55,z,54,1.1,.5,STEEL,col);g.solid(0,3,z,40,6,.7)}g.box(0,-.7,0,54,1.1,2*cw,STEEL,col);for(const u of[-20,20])g.box(u,-1.8,0,3,3,2*cw-2,CONC,[.2,.19,.18])}}
-    for(let i=0,n=r.int(1,3);i<n;i++){const s=sa+len*(i+.5)/n,k=r.sign();on(s);const t=r.chance(.4)?'barge':'boat',f=r.chance(.3);g.put(t,k*(t==='barge'?18.5:22),WATER_Y,0,r.range(-.06,.06)+(r.chance(.5)?Math.PI:0),1,1,1,r.pick([[.6,.6,.58],[.12,.05,.035],[.05,.09,.14]]),f?1.4:r.chance(.4)?2:0,0,f?.16:0);if(t==='barge')g.solid(k*18.5,0,0,9,5,38);if(f&&r.chance(.6))g.o.wreckFire??=[k*20,s]}
-    for(const k of[-1,1]){for(let i=0,n=Math.floor(len/3);i<n;i++){on(sa+(i+.5)*len/n);g.box(k*27.3,.65,0,.14,.95,.14,STEEL,STEELC)}const m=6;for(let i=0;i<m;i++){on(sa+(i+.5)*len/m);g.box(k*27.3,1.1,0,.1,.08,len/m+.4,STEEL,STEELC)}}}
-  // billboards on low roofs / on posts
-  for(const e of b.buildings)if(e.row===0&&!e.obstacle&&e.tiers[0].y1<60&&e.tiers.length<3&&e.damage<.5&&!port&&r.chance(.22)){const k=Math.sign(pointU(b,e)),f=front(b,e,k);if(!f)continue;on(f.s);const y=e.tiers[0].y1,w=r.range(9,13);const u=k*(hw+4.5);
-      g.put('panel',u,y+4.4,0,-k*Math.PI*.36,w,w*.42,1,[r.int(3,7),0,0],power&&r.chance(.7)?1:.03);for(const q of[-1,0,1])g.beam(u+k*.6+q*w*.12*k,y,q*w*.36,u+k*.6+q*w*.12*k,y+4,q*w*.36,.2,.2,STEEL,STEELC)}
-
-  // ---------------------------------------------- filler skyline beyond the rows (drawn as one cheap instanced box set)
-  for(const k of[-1,1])if(b.sides[k].kind!=='basin'){const h0=P.h1[0]*.55,h1=P.h1[1]*.6;for(let i=0;i<20;i++){const u=hw+236+Math.pow(r(),1.25)*560,s=r.range(b.c0,b.c1);const h=Math.max(8,h0+(h1-h0)*Math.pow(r(),2.4)),w=r.range(18,38);point(s,k*u,pt);course(s,at);const q=r.range(.6,1.2);
-      g.frame(pt[0],pt[1],at.heading);g.put('sky',0,h/2,0,0,w,h,r.range(18,40),[.2*q,.18*q,.165*q],r())}}
-
-  // ---------------------------------------------- fires: at most 3 a block, 1 heavy smoke column
-  const F=g.o.fires;let smoky=F.filter(f=>f.smoke).length;
-  if(smoky>1){let n=0;for(const f of F)if(f.smoke&&++n>1)f.smoke=false;smoky=1}
-  if(g.o.wreckFire&&F.length<3){const[u,s]=g.o.wreckFire;on(s);const big=!smoky&&r.chance(.5);g.fire(u,.6,0,r.range(4,8),big);if(big)smoky++}
-  if(F.length<2&&!b.water&&r.chance(.05)){on(r.range(sa,sb));const u=r.sign()*r.range(6,18);g.fire(u,.1,0,r.range(8,12),false);g.put('crater',u,.01,0,0,3,.7,3)} // ruptured gas main
-  for(const e of b.buildings)if(F.length<3&&e.damage>.5&&!e.obstacle&&e.row<2&&r.chance(e.row?.25:.6)){const k=Math.sign(pointU(b,e)),t=e.tiers[0],big=!smoky&&r.chance(.55),roof=r.chance(.3)&&e.row===0,w=t.w/2,c=Math.cos(e.yaw),s=Math.sin(e.yaw);
-      if(roof){const T=e.tiers[e.tiers.length-1];F.push({x:e.x+T.ox*c,y:T.y1,z:e.z-T.ox*s,size:r.range(7,13),smoke:big})}
-      else{const y=t.y1*r.range(.25,.85),l=(e.lean||0)*-y,x=-k*(w+.3)+t.ox+l,z=t.oz+r.range(-.3,.3)*t.d;F.push({x:e.x+x*c+z*s,y,z:e.z-x*s+z*c,size:r.range(5,11),smoke:big})}
-      if(big)smoky++}
-
-  function pointU(b,e){course(-e.z,at);let s=-e.z;for(let i=0;i<3;i++){course(s,at);const dx=e.x-at.x,dz=e.z+s;s-=(dx*Math.sin(at.heading)+dz*Math.cos(at.heading))*Math.cos(at.heading)}return(e.x-at.x)*Math.cos(at.heading)-(e.z+s)*Math.sin(at.heading)}
-  function front(b,e,k){course(b.s,at);const u=pointU(b,e);if(Math.sign(u)!==k)return null;let s=-e.z;for(let i=0;i<3;i++){course(s,at);const dx=e.x-at.x,dz=e.z+s;s-=(dx*Math.sin(at.heading)+dz*Math.cos(at.heading))*Math.cos(at.heading)}return{u,s}}
-}
-// a stack of containers at lateral u in the current frame
-function stack(g,r,u){const C=[[.05,.12,.25],[.3,.06,.03],[.06,.18,.1],[.42,.2,.03],[.35,.35,.33],[.16,.17,.18]],n=r.int(1,4),m=r.int(1,2);for(let a=0;a<m;a++){const k=r.int(1,n);for(let i=0;i<k;i++)g.put('container',u+a*2.6,.15+i*2.6,r.range(-.15,.15),r.range(-.01,.01),1,1,1,r.pick(C),r.chance(.12)?1.3:0);g.solid(u+a*2.6,.15+k*1.3,0,2.5,k*2.6,12.2)}}
-function hash1(n){n=Math.imul(n|0,2654435761)^0x5bd1e995;n^=n>>>15;n=Math.imul(n,2246822519);return((n^n>>>13)>>>0)/4294967296}
+  if(part===0)return{bag,colliders};
+  // ---------------------------------------------------------------- blocks
+  const inTileBlocks=t.blocks;for(const b of inTileBlocks){const r=rng(hash(b.seed,3)),ruin=b.t==='ruin';let bx0=1e9,bx1=-1e9,bz0=1e9,bz1=-1e9;for(const q of b.p){bx0=Math.min(bx0,q[0]);bx1=Math.max(bx1,q[0]);bz0=Math.min(bz0,q[1]);bz1=Math.max(bz1,q[1])}
+    g.frame(0,0,0);const spots=(n,m,f)=>{for(let i=0;i<n;i++){const x=r.range(bx0,bx1),z=r.range(bz0,bz1);if(inside(b.p,x,z,m)&&land(x,z)>(z<BEACH.z?BEACH.w+6:9)&&!t.buildings.some(e=>Math.abs(e.x-x)<e.r+2&&Math.abs(e.z-z)<e.r+2&&near(e,x,z,2.2)))f(x,z)}};
+    if(b.site){ // car parks and trees around the big sites
+      const[sx,sz,l,w,an]=b.site,dx=Math.cos(an),dz=Math.sin(an);if(b.kind==='stadium'){g.frame(sx,sz,0);for(let i=-9;i<=9;i++)for(let k=-34;k<=34;k++){const x=i*21.5,z=k*2.9,go=r.chance(.5),c=r.pick(CARCOL),t=r.pick(['sedan','suv','sedan','van']),e=r.chance(.12);if((x/172)**2+((k*6)/144)**2<1.06||!go)continue;const Z=k*6;if(Math.abs(Z)<205&&Math.abs(x)<203)g.put(t,x+r.range(-.3,.3),.15,Z,1.57+(r.chance(.3)?Math.PI:0),1,1,1,c,e?1.4:0)}for(let i=0;i<34;i++){const a=i/34*6.283;tree(r,Math.cos(a)*190,Math.sin(a)*176,1,r.chance(.4))}}
+      else if(b.kind!=='park'&&b.kind!=='tanks')for(let i=0;i<40;i++){const u=r.range(-l/2,l/2),v=(r.chance(.5)?1:-1)*(w/2-r.range(4,9));g.frame(sx+dx*u-dz*v,sz+dz*u+dx*v,0);tree(r,0,0,r.range(.8,1.1),r.chance(.45))}continue}
+    const A=b.A;
+    if(b.kind==='park'||b.kind==='island')spots(Math.min(46,A/260),3,(x,z)=>tree(r,x,z,r.range(.9,1.4),r.chance(ruin?.9:.42)));
+    else if(b.kind==='quay')spots(Math.min(12,A/500),4,(x,z)=>tree(r,x,z,r.range(.7,1),r.chance(.4)));
+    else if(b.kind==='yard'||b.kind==='gap'&&(b.t==='port'||b.t==='ind')){let d=[1,0],bl=0;b.p.forEach((q,i)=>{const e=b.p[(i+1)%b.p.length],l=Math.hypot(e[0]-q[0],e[1]-q[1]);if(l>bl){bl=l;d=[(e[0]-q[0])/l,(e[1]-q[1])/l]}});const yaw=Math.atan2(d[0],d[1]),nx=-d[1],nz=d[0],c=b.c;
+      for(let i=-6;i<=6;i++)for(let k=-7;k<=7;k++){const go=r.chance(b.kind==='yard'?.62:.3),x=c[0]+d[0]*i*13.4+nx*(k*2.7+Math.floor((k+7)/4)*7-10),z=c[1]+d[1]*i*13.4+nz*(k*2.7+Math.floor((k+7)/4)*7-10);if(!go)continue;let ok=land(x,z)>14&&!t.buildings.some(e=>near(e,x,z,8));for(const[p,q]of[[7,1.6],[-7,1.6],[7,-1.6],[-7,-1.6]])if(!inside(b.p,x+d[0]*p+nx*q,z+d[1]*p+nz*q,1.5))ok=false;const n=r.int(1,4);if(ok&&!C.gates.some(G=>Math.hypot(G.X-x,G.Z-z)<300&&lat(G,x,z)<G.w/2+3))stack(g,r,x,z,yaw,n)}}
+    else if(b.kind==='gap'){spots(9,6,(x,z)=>{const c=r.pick(CARCOL),k=r.pick(['sedan','suv','van']);g.put(k,x,.15,z,r.pick([0,1.57,3.14,4.71])+heading(b.e[0]?.dx||0,b.e[0]?.dz||1),1,1,1,c,r.chance(ruin?.6:.2)?1.4:0)});if(ruin)spots(8,8,(x,z)=>{const s=r.range(7,15);g.put(r.chance(.5)?'rubbleA':'rubbleB',x,0,z,r()*6,s,s*r.range(.4,.8),s)})}
+    else if(b.t==='res'||b.t==='sub'||b.t==='mid')spots(b.t==='mid'?3:b.t==='sub'?13:9,5,(x,z)=>tree(r,x,z,r.range(.6,1.1),r.chance(.3)))}
+  // big park: jittered grid inside the tile
+  const P=C.plan.sites.park;if(P){const r=rng(hash(SEED,63,ix,iz));for(let i=0;i<15;i++)for(let k=0;k<15;k++){const x=x0+(i+r())*26.6,z=z0+(k+r())*26.6,d=r(),s=r.range(.9,1.5),q=r();if(inside(P.p,x,z,5)&&vnoise(x/120,z/120)>.3&&Math.hypot(x-P.site[0],z-P.site[1])>34){g.frame(0,0,0);tree(r,x,z,s,q<.8)}}}
+  // rubble at the foot of damaged buildings
+  for(const b of t.buildings)if(b.damage>.5&&b.top>12&&!b.obstacle){const r=rng(b.seed),q=b.tiers[0],k=r.sign(),s=r.range(4.5,9)*(b.top>40?1.3:1),z=q.oz+r.range(-.3,.3)*q.d,x=q.ox+k*(q.w/2+.6);g.frame(b.x,b.z,b.yaw);const X=g.wx(x,z),Z=g.wz(x,z);if(land(X,Z)<12||inAirport(X,Z,8)||C.gates.some(G=>G.y-G.h/2<5&&Math.hypot(G.X-X,G.Z-Z)<270&&lat(G,X,Z)<G.w/2+s))continue;g.put('rubbleA',x,0,z,r()*6,s,s*r.range(.45,.8),s);g.solid(x,s*.2,z,s*1.1,s*.4,s*1.1);if(r.chance(.5))g.put('rubbleB',x+k*s*.6,0,z+r.range(-6,6),r()*6,s*.7,s*.5,s*.7)}
+  // roof billboards
+  for(const b of t.buildings)if(b.row===0&&b.top>14&&b.top<52&&b.tiers.length===1&&b.damage<.4&&!b.obstacle&&(b.seed&15)<3){const r=rng(b.seed+1),q=b.tiers[0],w=r.range(9,13),k=r.sign();g.frame(b.x,b.z,b.yaw);const x=k*(q.w/2-3);g.put('panel',x,q.y1+4.4,q.oz,k*Math.PI/2,w,w*.42,1,[r.int(3,7),0,0],b.lit>.03?1:.03);for(const e of[-1,0,1])g.beam(x-k*.6,q.y1,q.oz+e*w*.36,x-k*.6,q.y1+4,q.oz+e*w*.36,.2,.2,STEEL,STEELC)}
+  // boats on river and bay
+  {const r=rng(hash(SEED,64,ix,iz));g.frame(0,0,0);for(let i=0;i<2;i++){const x=x0+r()*TILE,z=z0+r()*TILE,k=r.chance(.35),q=r();if(land(x,z)>-28||r.chance(.45)||x>9000)continue;const v=riverAt(x,z),riv=v.d<v.half&&x<3900;if(C.gates.some(G=>Math.hypot(G.X-x,G.Z-z)<330&&lat(G,x,z)<G.w/2+22))continue;const yaw=riv?heading(v.dx,v.dz)+(q<.5?Math.PI:0):q*6.28,f=r.chance(.28);if(k&&(!riv||v.half-v.d>24)){g.put('barge',x,WATER_Y,z,yaw,1,1,1,null,0);g.solid(x,0,z,9,5,38,yaw)}else g.put('boat',x,WATER_Y,z,yaw,1,1,1,r.pick([[.6,.6,.58],[.12,.05,.035],[.05,.09,.14]]),f?1.4:r.chance(.5)?2:0,0,f?.16:0)}}
+  // hills: scrub and wood
+  if(x0<-5800||z1>7850){const r=rng(hash(SEED,65,ix,iz));g.frame(0,0,0);for(let i=0;i<15;i++)for(let k=0;k<15;k++){const x=x0+(i+r())*26.6,z=z0+(k+r())*26.6,s=r.range(1,1.8),q=r(),v=vnoise(x/260+3,z/260);if(x>-5920&&z<7920||v<.42||land(x,z)<30)continue;const y=height(x,z);if(y<1||x<-6500&&y<58&&Math.abs(z+2480)<700)continue;const sl=Math.abs(height(x+8,z)-y)+Math.abs(height(x,z+8)-y);if(sl<9)tree(r,x,z,s,q<.3,y-.3)}}
+  return{bag,colliders,fires:part===2?tileFires(C,ix,iz):null}}
+const lat=(G,x,z)=>Math.abs((x-G.X)*Math.cos(G.heading)-(z-G.Z)*Math.sin(G.heading));
+function near(b,x,z,m){const c=Math.cos(b.yaw),s=Math.sin(b.yaw),dx=x-b.x,dz=z-b.z,u=dx*c-dz*s,v=dx*s+dz*c;return b.tiers.some(t=>Math.abs(u-t.ox)<t.w/2+m&&Math.abs(v-t.oz)<t.d/2+m)}
+function stack(g,r,x,z,yaw,n){const C=[[.05,.12,.25],[.3,.06,.03],[.06,.18,.1],[.42,.2,.03],[.35,.35,.33],[.16,.17,.18]];g.frame(0,0,0);for(let i=0;i<n;i++)g.put('container',x,.15+i*2.6,z,yaw+r.range(-.01,.01),1,1,1,r.pick(C),r.chance(.08)?1.3:0);g.solid(x,.15+n*1.3,z,2.5,n*2.6,12.2,yaw)}

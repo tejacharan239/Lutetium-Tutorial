@@ -25,14 +25,15 @@ vKp=position*sc+fract(instanceMatrix[3].xyz*.137)*31.;vKn=abs(normal);}`;
 export function makeKitMaterial(ctx,tiles,cyl){const m=new THREE.MeshStandardMaterial(),U={tConc:{value:tiles.concrete},tMet:{value:tiles.metal},tDetail:{value:tiles.detail},uTime:ctx.uniforms.uTime};
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+KV).replace('#include <begin_vertex>','#include <begin_vertex>\n'+KM(cyl));
-    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nflat varying vec4 vK;varying vec3 vKp;flat varying vec3 vKn;uniform sampler2D tConc,tMet,tDetail;uniform float uTime;float kR,kM;')
+    s.fragmentShader=s.fragmentShader.replace('#include <clipping_planes_pars_fragment>','#include <clipping_planes_pars_fragment>\nflat varying vec4 vK;varying vec3 vKp;flat varying vec3 vKn;uniform sampler2D tConc,tMet,tDetail;uniform float uTime;float kR,kM;')
       .replace('#include <map_fragment>',`{float kind=floor(vK.w+.001);vec2 p=vKn.y>.7?vKp.xz:vec2(vKp.x+vKp.z,vKp.y);vec4 t=kind<.5||kind>3.5?texture2D(tConc,p/3.7):texture2D(tMet,p/4.),d=texture2D(tDetail,vec2(p.x/17.,p.y/(vKn.y>.7?17.:90.)));
  vec3 c=vK.rgb*(.6+t.r*.8);kR=mix(.75,.98,t.a);kM=0.;
  if(kind<.5)c*=1.-.5*d.a*d.a*(1.-vKn.y);
  else if(kind<1.5){kR=mix(.38,.7,t.a);kM=.35;float r=smoothstep(.55,.75,d.r+d.a*.2);c=mix(c,vec3(.17,.08,.04)*(.5+t.r),r*.75);kR=mix(kR,.95,r);c*=.75+.4*d.a;}
  else if(kind<2.5){kR=.92;c*=.6+.8*d.r;}
- else if(kind<3.5){float b=step(.55,fract(uTime*.55+vK.r*7.));totalEmissiveRadiance+=vec3(9.,.5,.25)*b+vec3(.3,.01,.0);c=vec3(.05,.01,.01);}
- else{float l=step(.5,fract(p.y/.28));c*=mix(.35,1.,l);}// louvres
+ else if(kind<3.5){float b=step(.55,fract(uTime*.55+vK.r*7.));totalEmissiveRadiance+=vec3(14.,.7,.35)*b+vec3(.3,.01,.0);c=vec3(.05,.01,.01);}
+ else if(kind<4.5){float l=step(.5,fract(p.y/.28));c*=mix(.35,1.,l);}// louvres
+ else{float fl=step(.06,fract(sin(floor(uTime*9.)*12.99+vK.r*71.)*43758.5));totalEmissiveRadiance+=c*2.6*fl*(.25+.75*uA[2].w);c*=.4;}// lit sign
  diffuseColor.rgb=c;}`)
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=kR;').replace('#include <metalnessmap_fragment>','float metalnessFactor=kM;')};
   m.customProgramCacheKey=()=>'ash-kit'+cyl;return m}
@@ -44,7 +45,7 @@ export function createKit(ctx,mats,lattice){
   const tg=tierGeo(),bg=new THREE.BoxGeometry(1,1,1),cg=new THREE.CylinderGeometry(.5,.5,1,10,1),free=[],used=new Map(),q=ctx.q;
   const lat=lattice.at,texel=(k,c)=>lattice.texture.image.data[k*4+c]/255;
   const holeF=(x,y,sd)=>lat(x/13+sd*61,y/13+sd*37,0)*.68+lat(x/4.7+sd*23,y/4.7+sd*51,1)*.32,holeT=d=>1.02+(.63-1.02)*d;
-  const mk=()=>{const o={fac:new Pool(tg,mats.facade.solid,['aA','aB','aC'],96,true),box:new Pool(bg,mats.kitBox,['aK'],4096,true),cyl:new Pool(cg,mats.kitCyl,['aK'],512,true),ruin:null};return o};
+  const mk=()=>{const o={fac:new Pool(tg,mats.facade.solid,['aA','aB','aC'],96,true),box:new Pool(bg,mats.kitBox,['aK'],q.detail>1?8192:4096,true),cyl:new Pool(cg,mats.kitCyl,['aK'],512,true),ruin:null};return o};
   let P=null; // chunk being filled
   const warm=new Pool(tg,mats.facade.ruin,['aA','aB','aC'],1,false);warm.M.set([1e-3,0,0,0,0,1e-3,0,0,0,0,1e-3,0,0,-50,0,1]);warm.n=1;warm.flush();warm.mesh.frustumCulled=false;
   // building frame
@@ -143,31 +144,65 @@ export function createKit(ctx,mats,lattice){
     for(;y<y1;y+=L.FH)for(let i=0;i<nx;i++)for(let k=0;k<nz;k++){const m=Math.min(h(i,k),h(i+1,k),h(i,k+1),h(i+1,k+1)),M=Math.max(h(i,k),h(i+1,k),h(i,k+1),h(i+1,k+1)),yy=y-y0;if(yy>M)continue;const x=t.ox+((i+.5)/nx-.5)*(w-1.6),z=t.oz+((k+.5)/nz-.5)*(d-1.6),sx=(w-1.6)/nx,sz=(d-1.6)/nz;
       if(yy<m)box(x,y,z,sx+.02,.3,sz+.02,shade(CONC,r.range(.3,.6)));else if(r()<.45)box(x,y-1.1,z,sx*.9,.28,sz*.8,shade(CONC,r.range(.3,.7)),0,r.pick([0,2]),r.range(.25,.9)*r.sign())}
   }
-  function fill(chunk){P=free.pop()||mk();P.fac.n=P.box.n=P.cyl.n=0;if(P.ruin)P.ruin.n=0;let minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9,maxy=10;const bs=chunk.buildings,Ls=[];
-    const frame=b=>{ox=b.x;oz=b.z;c=Math.cos(b.yaw||0);s=Math.sin(b.yaw||0);cl=Math.cos(b.lean||0);sl=Math.sin(b.lean||0)};
-    const cutTier=(b,t)=>b.ruin&&t.y1>b.ruin.y+1?Math.max(t.y0,b.ruin.y):t.y1;
+  const frame=(b,dx=0,dz=0)=>{ox=b.x+dx;oz=b.z+dz;c=Math.cos(b.yaw||0);s=Math.sin(b.yaw||0);cl=Math.cos(b.lean||0);sl=Math.sin(b.lean||0)};
+  const cutTier=(b,t)=>b.ruin&&t.y1>b.ruin.y+1?Math.max(t.y0,b.ruin.y):t.y1;
+  function signs(b,L,t,r){if((b.row??0)||L.st===3||r()>.5)return;const n=r.int(1,2);for(let i=0;i<n;i++){const f=r.int(0,2),W=f<2?t.d:t.w,h=r.range(5,13),y=L.G+h/2+r.range(.5,4);if(y+h/2>t.y1-2)continue;const c=r.pick([[.95,.30,.16],[.30,.62,.95],[.95,.80,.45],[.35,.85,.55],[.92,.90,.85]]),u=r.pick([1.2,W-1.2]);
+    onFace(t,f,u,y,.45,h,1.9,-.25,DARK,1);onFace(t,f,u,y,.52,h-.7,1.7,-.45,c,b.lit>.02&&r()<.75?5:1)}}
+  // full detail, one set of meshes per near tile
+  function fill(tile){P=free.pop()||mk();P.fac.n=P.box.n=P.cyl.n=0;if(P.ruin)P.ruin.n=0;let minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9,maxy=10;const bs=tile.buildings,Ls=[];
     for(const b of bs){frame(b);const T=b.tiers,H=T.reduce((m,t)=>Math.max(m,t.y1),0),L=look(b,H),r=rng(b.seed^0x5bd1);Ls.push([L,H]);
-      const cx=chunk.courseX;T.forEach((t,ti)=>{const y1=cutTier(b,t),dam=b.damage||0;
+      T.forEach((t,ti)=>{const y1=cutTier(b,t),dam=b.damage||0;
         if(y1>t.y0+.2)addTier(P.fac,b,t,t.y0,y1,H,L.FH,L.G,1e4,dam,ti);
         if(y1<t.y1)ruined(b,L,t,Math.max(t.y0,y1),t.y1,H,r);else if(!(b.ruin&&t.y0>b.ruin.y))essential(b,L,t,ti,T,H,r);
         const e=Math.hypot(t.w,t.d)/2+Math.abs(t.ox)+Math.abs(t.oz)+Math.abs(sl)*t.y1;minx=Math.min(minx,b.x-e);maxx=Math.max(maxx,b.x+e);minz=Math.min(minz,b.z-e);maxz=Math.max(maxz,b.z+e);maxy=Math.max(maxy,t.y1+46)})}
     P.nBox=P.box.n;P.nCyl=P.cyl.n;trim=.5;
-    if(q.detail>0)bs.forEach((b,i)=>{if((b.row??0)>(q.detail>2?1:0))return;frame(b);const[L,H]=Ls[i],r=rng(b.seed^0x77e1),mx=(minx+maxx)/2,side=b.x>mx?1:0;b.tiers.forEach((t,ti)=>{const y1=cutTier(b,t);if(y1>t.y0+6)near(b,L,y1===t.y1?t:{...t,y1},ti,H,r,side)})});
+    if(q.detail>0)bs.forEach((b,i)=>{if((b.row??0)>(q.detail>2?1:0))return;frame(b);const[L,H]=Ls[i],r=rng(b.seed^0x77e1),side=r.int(0,2);b.tiers.forEach((t,ti)=>{const y1=cutTier(b,t);if(!ti)signs(b,L,t,r);if(y1>t.y0+6)near(b,L,y1===t.y1?t:{...t,y1},ti,H,r,side)})});
     trim=0;const cen=[(minx+maxx)/2,maxy/2,(minz+maxz)/2],rad=Math.hypot(maxx-minx,maxy,maxz-minz)/2;P.pools=[P.fac,P.box,P.cyl];if(P.ruin)P.pools.push(P.ruin);
-    for(const p of P.pools){p.flush();p.mesh.boundingSphere.center.set(...cen);p.mesh.boundingSphere.radius=bs.length?rad:0;p.mesh.userData.slot=P;chunk.group.add(p.mesh)}
-    hook(P);P.chunk=chunk;chunk.group.userData.ash='chunk';scanT=0;used.set(chunk,P);const o=P;P=null;return o}
-  // cascades beyond the first two do not need the small parts
-  const hook=S=>{for(const p of[S.box,S.cyl]){const m=p.mesh;m.onBeforeShadow=(re,o,ca,sc)=>{m._n=m.count;m.count=cascade(sc)>0?0:Math.min(m.count,p===S.box?S.nBox:S.nCyl)};m.onAfterShadow=()=>{m.count=m._n}}};
-  // Other modules' meshes only cast into cascades where they matter: street furniture a kilometre ahead costs a full
-  // vertex pass per cascade and shades nothing visible. World-wide instance pools: near and middle map. Chunk meshes: by distance.
-  let cascade=()=>0;const REACH=[600,900,0],none=THREE.Object3D.prototype.onBeforeShadow;let scanT=0;
-  const limit=cam=>ctx.scene.traverse(o=>{if(!o.isMesh||!o.castShadow||o.userData.slot||o.onBeforeShadow!==none)return;
-    let g=o;while(g.parent&&g.parent!==ctx.scene)g=g.parent;const pool=o.isInstancedMesh&&!o.frustumCulled;if(!pool&&!/chunk/.test(g.userData.ash||''))return;const heavy=(o.geometry.index?.count||o.geometry.attributes.position.count)>(q.detail?1200:300);let cut=false,keep=0;
-    o.onBeforeShadow=(re,ob,ca,sc,ge)=>{const i=cascade(sc);if(pool){if(i<1?(!heavy||q.detail>1):i<2&&!heavy)return}else{const z=g.position.z;if(Math.max(0,cam.z-z,z-200-cam.z)<=REACH[i])return}
+    for(const p of P.pools){p.flush();p.mesh.boundingSphere.center.set(...cen);p.mesh.boundingSphere.radius=bs.length?rad:0;p.mesh.userData.slot=P;tile.group.add(p.mesh)}
+    hook(P);P.tile=tile;used.set(tile,P);const o=P;P=null;return o}
+
+  // everything beyond: plain instanced boxes with the cheap facade shader, one mesh pair per 1600 m cell of the map
+  const CELL=1600,cells=new Map(),cellFree=[],far=new Map(),scratch={fac:null,box:null,cyl:null,ruin:null};
+  const grab=(p,k)=>({m:p.M.slice(0,p.n*16),a:p.A.map(x=>x.array.slice(0,p.n*4)),n:p.n});
+  function farExtras(b,L,T,H,r,lod){const t=T[T.length-1],W=L.w,tall=H>75;
+    if(b.ruin){const n=lod<2?7:3,t0=T.find(t=>t.y1>b.ruin.y)||t;for(let i=0;i<n;i++){const k=r.range(.12,.38),h=(H-b.ruin.y)*r.range(.25,1);box(t0.ox+t0.w*r.range(-.5+k/2,.5-k/2),b.ruin.y+h/2,t0.oz+t0.d*r.range(-.5+k/2,.5-k/2),t0.w*k,h,t0.d*r.range(.1,.35),shade(CONC,r.range(.25,.6)))}return}
+    if(lod>1&&!tall)return;const y=t.y1;
+    if(L.st===3&&t.w>9){let w=t.w*.72,d=t.d*.72,yy=y,hh=r.range(3,6);for(let i=0;i<3;i++){const h=hh*(1-i*.18);box(t.ox,yy+h/2,t.oz,w,h,d,W);yy+=h;w*=.68;d*=.68}if(H>90){const h=r.range(8,24);box(t.ox,yy+h*.3,t.oz,w*.6,h*.6,w*.6,L.tr,1);box(t.ox,yy+h*.75,t.oz,w*.25,h*.5,w*.25,L.tr,1)}}
+    else{const pw=t.w*r.range(.28,.45),pd=t.d*r.range(.28,.45),ph=r.range(3.2,6.5),px=t.ox+t.w*.5*r.range(-.3,.3),pz=t.oz+t.d*.5*r.range(-.3,.3);box(px,y+ph/2,pz,pw,ph,pd,L.st===0?GREY:shade(W,.85));
+      if(H>150){const h=r.range(16,42);box(px,y+ph+h*.3,pz,1.1,h*.6,1.1,GREY,1);box(px,y+ph+h*.8,pz,.6,h*.4,.6,GREY,1);if(lod<2)box(px,y+ph+h,pz,1.5,1.5,1.5,[r(),0,0],3)}
+      else if(lod<2&&L.st>1&&r()<.6)box(t.ox+t.w*.3*r.sign(),y+4.5,t.oz+t.d*.3*r.sign(),3.4,5,3.4,shade(WOOD,1),2)}
+    if(lod<2)for(const e of T){ring(e,e.y1,L.st===0?.9:1.3,L.st>1?.4:0,.7,shade(L.st>=2?L.tr:W,1))}}
+  function addFar(tile){const kx=Math.floor(tile.X/CELL),kz=Math.floor(tile.Z/CELL),key=kx*1000+kz;let C=cells.get(key);if(!C){C=cellFree.pop()||mkCell();C.X=(kx+.5)*CELL;C.Z=(kz+.5)*CELL;C.key=key;cells.set(key,C);place(C);ctx.scene.add(C.g)}
+    scratch.fac??=new Pool(tg,mats.facade.far,['aA','aB','aC'],256,false);scratch.box??=new Pool(bg,mats.kitBox,['aK'],1024,false);P=scratch;P.fac.n=P.box.n=0;let top=0;const dx=tile.X-C.X,dz=tile.Z-C.Z;
+    for(const b of tile.buildings){frame(b,dx,dz);const T=b.tiers,H=T.reduce((m,t)=>Math.max(m,t.y1),0),L=look(b,H),r=rng(b.seed^0x5bd1);top=Math.max(top,H+40);
+      T.forEach((t,ti)=>{const y1=cutTier(b,t);if(y1>t.y0+.2)addTier(P.fac,b,t,t.y0,y1,H,L.FH,L.G,1e4,b.damage||0,ti)});farExtras(b,L,T,H,r,tile.lod)}
+    const e={C,top,fac:grab(P.fac),box:grab(P.box)};P=null;C.tiles.set(tile,e);C.dirty=true;far.set(tile,e)}
+  function mkCell(){const g=new THREE.Group();g.userData.ash='cell';const o={g,tiles:new Map(),dirty:false,fac:new Pool(tg,mats.facade.far,['aA','aB','aC'],256,true),box:new Pool(bg,mats.kitBox,['aK'],512,false)};return o}
+  const place=C=>C.g.position.set(C.X-ctx.origin.x,0,C.Z-ctx.origin.z);
+  function rebuild(C){C.dirty=false;let top=20;for(const k of['fac','box']){const p=C[k];let n=0;for(const e of C.tiles.values())n+=e[k].n;while(p.cap<n)p.alloc(p.cap*2);let o=0;for(const e of C.tiles.values()){const d=e[k];p.M.set(d.m,o*16);d.a.forEach((a,i)=>p.A[i].array.set(a,o*4));o+=d.n;top=Math.max(top,e.top)}
+      p.n=n;p.flush();p.mesh.userData.slot=C;if(p.mesh.parent!==C.g)C.g.add(p.mesh);p.mesh.boundingSphere.center.set(0,top/2,0);p.mesh.boundingSphere.radius=Math.hypot(CELL*.72,top/2)}}
+  function dropFar(tile){const e=far.get(tile);if(!e)return;far.delete(tile);const C=e.C;C.tiles.delete(tile);C.dirty=true;if(!C.tiles.size){cells.delete(C.key);C.g.removeFromParent();cellFree.push(C)}}
+
+  let cascade=()=>0;const hook=S=>{for(const p of[S.box,S.cyl]){const m=p.mesh;m.onBeforeShadow=(re,o,ca,sc)=>{m._n=m.count;m.count=cascade(sc)>0?0:q.detail>1&&S.close?m.count:Math.min(m.count,p===S.box?S.nBox:S.nCyl)};m.onAfterShadow=()=>{m.count=m._n}}};
+  // Other modules' meshes only cast into cascades where they matter. World-wide instance pools: near and middle map.
+  const REACH=[600,1000,0],none=THREE.Object3D.prototype.onBeforeShadow;let scanT=0;
+  const film=o=>{for(const m of Array.isArray(o.material)?o.material:[o.material])if(m?.isMeshStandardMaterial&&!m.userData.ashSeen){m.userData.ashSeen=1;const own=m.userData.ownWet||m.transparent;if(own||m.userData.wetFilm||o.userData.ashFilm){m.defines={...m.defines,[own?'ASH_OWNWET':'ASH_FILM']:''};m.needsUpdate=true}}};
+  const limit=cam=>{ctx.jet?.object?.traverse(o=>{o.userData.ashFilm=1});ctx.scene.traverse(o=>{if(!o.isMesh||o.userData.slot)return;film(o);if(!o.castShadow||o.onBeforeShadow!==none)return;
+    let g=o;while(g.parent&&g.parent!==ctx.scene)g=g.parent;const pool=o.isInstancedMesh&&!o.frustumCulled,tile=g.userData.ash==='tile';if(!pool&&!tile)return;const heavy=(o.geometry.index?.count||o.geometry.attributes.position.count)>(q.detail?1200:300);let cut=false,keep=0;
+    o.onBeforeShadow=(re,ob,ca,sc,ge)=>{const i=cascade(sc);if(pool){if(i<1?(!heavy||q.detail>1):i<2&&!heavy)return}else{const p=g.position;if(Math.max(0,Math.abs(cam.x-p.x)-200,Math.abs(cam.z-p.z)-200)<=REACH[i])return}
       cut=true;if(o.isInstancedMesh){keep=o.count;o.count=0}else{keep=ge.drawRange.count;ge.drawRange.count=-1}};
-    o.onAfterShadow=(re,ob,ca,sc,ge)=>{if(!cut)return;cut=false;if(o.isInstancedMesh)o.count=keep;else ge.drawRange.count=keep}});
-  return{fill,used,warm:warm.mesh,setCascadeIndex(f){cascade=f},
-    release(chunk){const S=used.get(chunk);if(!S)return;used.delete(chunk);for(const p of S.pools)p.mesh.removeFromParent();S.chunk=null;free.push(S)},
-    lod(cam){const near=[0,300,430,600][q.detail],mid=[500,900,1500,2200][q.detail];for(const S of used.values()){const z=S.chunk.group.position.z,d=Math.max(0,cam.z-z,z-200-cam.z);S.box.mesh.count=d<near?S.box.n:d<mid?S.nBox:0;S.cyl.mesh.count=d<mid?S.nCyl:0;S.box.mesh.visible=S.box.mesh.count>0;S.cyl.mesh.visible=S.cyl.mesh.count>0;S.box.mesh.castShadow=S.cyl.mesh.castShadow=d<(q.detail>1?320:200)}
+    o.onAfterShadow=(re,ob,ca,sc,ge)=>{if(!cut)return;cut=false;if(o.isInstancedMesh)o.count=keep;else ge.drawRange.count=keep}})};
+  const release=tile=>{const S=used.get(tile);if(!S)return;used.delete(tile);for(const p of S.pools)p.mesh.removeFromParent();S.tile=null;free.push(S)};
+  const queue=[],nearR=[0,240,360,480][q.detail],midR=[420,800,1200,1500][q.detail];
+  return{used,far,cells,warm:warm.mesh,setCascadeIndex(f){cascade=f},scan(){limit(ctx.camera.position)},
+    add(tile){tile.group.userData.ash='tile';scanT=Math.min(scanT,2);if(tile.lod===0)fill(tile);else addFar(tile)},
+    remove(tile){release(tile);dropFar(tile);const i=queue.indexOf(tile);if(i>=0)queue.splice(i,1)},
+    // one change per frame: until its turn a tile keeps the look it had
+    setLod(tile){if(!queue.includes(tile))queue.push(tile)},
+    shift(){for(const C of cells.values())place(C)},
+    update(cam){if(queue.length){const t=queue.shift();if(t.lod===0){if(!used.has(t)){fill(t);dropFar(t)}}else{release(t);dropFar(t);addFar(t)}}
+      for(const C of cells.values())if(C.dirty)rebuild(C);
+      for(const S of used.values()){const p=S.tile.group.position,d=Math.hypot(Math.max(0,Math.abs(cam.x-p.x)-200),Math.max(0,cam.y-150),Math.max(0,Math.abs(cam.z-p.z)-200));const B=S.box.mesh,Y=S.cyl.mesh;
+        B.count=d<nearR?S.box.n:d<midR?S.nBox:0;Y.count=d<midR?S.nCyl:0;S.close=d<130;B.visible=B.count>0;Y.visible=Y.count>0;B.castShadow=Y.castShadow=d<(q.detail>1?260:120)}
       if(scanT--<=0){scanT=30;limit(cam)}},
-    stats(){let b=0,n=0,y=0,f=0;for(const S of used.values()){b+=S.box.n;n+=S.nBox;y+=S.cyl.n;f+=S.fac.n}return{chunks:used.size,pooled:free.length,tiers:f,boxes:b,essential:n,cylinders:y}}}}
+    stats(){let b=0,n=0,y=0,f=0,ff=0,fb=0;for(const S of used.values()){b+=S.box.n;n+=S.nBox;y+=S.cyl.n;f+=S.fac.n}for(const C of cells.values()){ff+=C.fac.n;fb+=C.box.n}return{near:used.size,pooled:free.length,far:far.size,cells:cells.size,cellPool:cellFree.length,tiers:f,boxes:b,essential:n,cylinders:y,farTiers:ff,farBoxes:fb}}}}

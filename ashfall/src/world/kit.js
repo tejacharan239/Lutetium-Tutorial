@@ -47,6 +47,23 @@ const SUV={W:1.94,L:4.85,ly:.82,ry:1.05,wr:.38,wz:[-1.5,1.48],box:true,lo:[0,3,5
 const VAN={W:2,L:5.6,ly:.8,ry:1.1,wr:.36,wz:[-1.85,1.75],box:true,lo:[0,2,4,5],
   st:[[-2.8,.8,.36,.85],[-2.66,.94,.24,1.02],[-2.1,1,.22,1.2],[-1.6,1,.22,1.3],[2.7,1,.24,1.32],[2.8,.98,.3,1.3]],
   h:[[-2.2,.88,1.12,.86,1.16],[-1.4,.94,1.26,.84,2.2],[2.6,.96,1.28,.88,2.28],[2.76,.96,1.28,.88,2.2]]};
+// Close-up car: smooth body with real wheel arches, inset glass, pillars, lamps, plates, mirrors, spoked wheels.
+function carHi(o){const g=new Geo(),{W,L,st,h,wr=.33,wz}=o,F=-L/2,B=L/2,hw=W/2;
+  const at=(T,z,k)=>{let i=0;while(i<T.length-2&&T[i+1][0]<z)i++;const a=T[Math.max(0,i-1)],b=T[i],c=T[i+1],d=T[Math.min(T.length-1,i+2)],t=Math.max(0,Math.min(1,(z-b[0])/(c[0]-b[0])));const m0=(c[k]-a[k])*.5,m1=(d[k]-b[k])*.5,v=(2*t**3-3*t*t+1)*b[k]+(t**3-2*t*t+t)*m0*.8+(-2*t**3+3*t*t)*c[k]+(t**3-t*t)*m1*.8;return v};
+  const Z=new Set([F,F+.04,F+.12,F+.3,B-.3,B-.12,B-.04,B]);for(const z of wz)for(const d of[-.47,-.42,-.32,-.18,0,.18,.32,.42,.47])Z.add(z+d);for(let i=1;i<14;i++)Z.add(F+L*i/14);const zs=[...Z].sort((a,b)=>a-b).filter((z,i,a)=>!i||z-a[i-1]>.03),ar=wr+.09;
+  const ring=z=>{const w=at(st,z,1),y0=at(st,z,2),yt=at(st,z,3);let arch=0;for(const q of wz){const d=Math.abs(z-q);if(d<ar)arch=Math.max(arch,wr+Math.sqrt(ar*ar-d*d))}const yb=Math.max(y0,arch),y=t=>yb+(yt-yb)*t;const P=[[arch?w*.62:w*.9,yb],[w*.985,yb+.005],[w*1.004,y(.12)],[w,y(.38)],[w*.992,y(.56)],[w*1.0,y(.68)],[w*.975,y(.86)],[w*.91,y(.96)],[w*.76,yt],[w*.4,yt+.025]];return[...P.map(p=>[p[0],p[1],z]),...P.slice().reverse().map(p=>[-p[0],p[1],z])]};
+  g.loft(zs.map(ring),PAINT,{mats:(i,j)=>j===19?TRIM:null});g.loft([[-1,1,1,-1].map((k,i)=>[k*hw*.72,i<2?.2:.62,F+.35]),[-1,1,1,-1].map((k,i)=>[k*hw*.72,i<2?.2:.62,B-.35])],TRIM);
+  // glasshouse
+  const hz=[];for(let i=0;i<h.length-1;i++)for(let k=0;k<4;k++)hz.push(h[i][0]+(h[i+1][0]-h[i][0])*k/4);hz.push(h[h.length-1][0]);const gr=(z,e=0)=>{const a=at(h,z,1),y0=at(h,z,2)-.03,b=at(h,z,3),y1=at(h,z,4),m=(a+b)/2+.035;const P=[[a+e,y0],[m+e,(y0+y1)/2],[b+.03+e,y1-(y1-y0)*.12],[b*.86,y1+e],[b*.4,y1+.03+e]];return[...P.map(p=>[p[0],p[1],z]),...P.slice().reverse().map(p=>[-p[0],p[1],z])]};
+  const r0=h[1][0]+.04,r1=h[h.length-2][0]-.02;g.loft(hz.map(z=>gr(z)),GLASS,{cap0:false,cap1:!!o.box});
+  const rz=[];for(let i=0;i<=8;i++)rz.push(r0+(r1-r0)*i/8);for(let i=0;i<8;i++){const A=gr(rz[i],.012),C=gr(rz[i+1],.012);for(let j=2;j<7;j++)g.quad(A[j],A[j+1],C[j+1],C[j],PAINT,[0,.8,(rz[i]+rz[i+1])/2])}
+  const pil=(z0,z1,w)=>{for(const k of[-1,1]){const p=(z,t)=>{const q=gr(z,.012);const a=q[0],b=q[1],c=q[2];return t<1?[k*a[0],a[1],z]:t<2?[k*b[0],b[1],z]:[k*c[0],c[1],z]};const m=(z0+z1)/2;for(const[a,b,ta,tb]of[[z0,m,0,1],[m,z1,1,2]]){const A=p(a,ta),C=p(b,tb);g.quad([A[0],A[1],A[2]-w],[A[0],A[1],A[2]+w],[C[0],C[1],C[2]+w],[C[0],C[1],C[2]-w],PAINT,[0,A[1]-.2,A[2]])}}};
+  pil(h[0][0]+.06,h[1][0]+.02,.05);pil((r0+r1)/2,(r0+r1)/2,.06);pil(h[h.length-1][0]-.06,r1,.09);
+  const lw=at(st,F+.12,1),bw=at(st,B-.12,1);for(const k of[-1,1]){g.box(k*(lw-.21),o.ly,F+.05,.4,.13,.16,GLASS,k*-.25);g.box(k*(lw-.2),o.ly,F+.005,.3,.075,.1,HEAD,k*-.25);g.box(k*(bw-.2),o.ry,B-.035,.38,.13,.09,TAIL,k*.2);g.box(k*(hw+.1),h[0][2]+.1,h[0][0]+.42,.2,.13,.1,PAINT);g.box(k*(hw+.1),h[0][2]+.1,h[0][0]+.475,.16,.1,.01,GLASS);
+    for(const z of[r0+.42,r1-.12])g.box(k*hw*1.0,h[0][2]-.14,z,.03,.03,.17,CHROME);g.box(k*(hw-.03),.24,0,.06,.11,L*.42,TRIM);
+    for(const z of wz){const x=k*(hw-.13),q=wr;g.tube([x-k*.1,q,z],[x+k*.09,q,z],q,q,18,RUB,true);g.tube([x+k*.09,q,z],[x+k*.115,q,z],q*.97,q*.72,18,RUB);g.tube([x+k*.07,q,z],[x+k*.075,q,z],q*.72,q*.7,14,TRIM,true);for(let i=0;i<5;i++){const a=i/5*6.283,c=Math.cos(a),s=Math.sin(a);g.box(x+k*.095,q+s*q*.36,z+c*q*.36,.03,.05,q*.66,HUB,0,-a)}g.tube([x+k*.08,q,z],[x+k*.115,q,z],.06,.05,8,HUB,true)}}
+  g.box(0,o.ly-.03,F+.035,W*.42,.15,.06,TRIM);g.box(0,.36,F+.03,W*.6,.13,.07,TRIM);g.box(0,o.ly-.03,F+.0,.16,.09,.03,CHROME);g.box(0,.34,B-.04,W*.62,.15,.08,TRIM);for(const[z,y]of[[F-.005,.45],[B+.005,(o.ry+.36)/2+.04]])g.box(0,y,z,.5,.11,.015,m([.55,.55,.5],.5));
+  return g.build(.62)}
 function bus(lo){const g=new Geo(),H=3.15,L=12.2,w=1.27;const sec=(z,i)=>{const a=w-i,pts=[[a,.35],[a,1.05],[a-.02,2.45],[a-.1,H-.12-i],[a-.32,H-i]];return[...pts.map(p=>[p[0],p[1],z]),...pts.slice().reverse().map(p=>[-p[0],p[1],z])]};
   g.loft([sec(-L/2,.12),sec(-L/2+.25,0),sec(L/2-.2,0),sec(L/2,.1)],PAINT,{mats:(i,j)=>i===1&&(j===1||j===7)?GLASS:null});g.box(0,1.75,-L/2-.01,2.1,1.5,.08,GLASS);g.box(0,1.95,L/2,1.9,.9,.05,GLASS);g.box(0,2.85,-L/2-.02,1.7,.3,.07,AMB);
   for(const k of[-1,1]){g.box(k*.9,.75,-L/2-.02,.35,.2,.1,HEAD);g.box(k*1,.95,L/2,.24,.35,.08,TAIL);if(!lo)for(let i=0;i<8;i++)g.box(k*(w-.005),1.75,-4.9+i*1.4,.05,1.4,.12,TRIM)}if(!lo){g.box(0,H+.1,2.6,1.7,.28,3,TRIM);g.box(0,H+.08,-2.6,1.4,.2,1.8,PAINT)}
@@ -77,6 +94,9 @@ function tankcyl(){const g=new Geo(),C=m([1,1,1],.5,.3,0,1),n=30,R=(y,r)=>Array.
 function boat(lo){const g=new Geo(),H=m([1,1,1],.35,.1,0,1),W=m([.55,.55,.53],.4),s=(z,w,y0,y1,b=.6)=>[[w*b,y0,z],[w,y1,z],[-w,y1,z],[-w*b,y0,z]];g.loft([s(-8,.1,1,2.1),s(-6,1.5,-.2,1.8),s(-2,2.3,-.5,1.55,.7),s(5,2.3,-.5,1.4,.8),s(7,2,-.3,1.4,.85)],H);const c=(z,w,y0,y1)=>[[w,y0,z],[w*.9,y1,z],[-w*.9,y1,z],[-w,y0,z]];
   g.loft([c(-3.2,1.4,1.5,1.7),c(-2.2,1.7,1.5,3),c(4,1.75,1.45,3.1),c(4.2,1.7,1.45,3)],W,{mats:(i,j)=>j===0||j===2?(i===1?GLASS:null):(i===0&&j===1?GLASS:null)});g.box(0,3.15,1,3.6,.1,6.6,W);g.box(0,3.9,-.2,1.9,1.3,2,W);g.box(0,4,-1.22,1.7,.6,.06,GLASS);if(!lo)g.tube([0,4.5,.5],[0,7.4,.7],.05,.03,5,CHROME);return g.build(.5)}
 function barge(){const g=new Geo(),H=m([.1,.05,.035],.8,.3),s=(z,w,y0,y1)=>[[w*.95,y0,z],[w,y1,z],[-w,y1,z],[-w*.95,y0,z]];g.loft([s(-19,4,1,2.3),s(-16,4.5,-.4,2.2),s(16,4.5,-.4,2.2),s(19,4.2,1,2.3)],H);const r=rng(3);g.loft([[...Array(12)].map((_,i)=>[Math.cos(i/12*6.283)*3.7,2.2,Math.sin(i/12*6.283)*14.5]),[...Array(12)].map((_,i)=>[Math.cos(i/12*6.283)*(1.4+r()),3.6+r()*.7,Math.sin(i/12*6.283)*(9+r()*3)])],m([.05,.045,.04],.95));for(const k of[-1,1])g.box(k*4.3,2.5,0,.4,.6,34,H);g.box(0,3.6,17,4,2.8,2.6,m([.4,.4,.38],.5));g.box(0,4.2,15.68,3.4,.9,.06,GLASS);return g.build(.5)}
+function ship(){const g=new Geo(),H=m([1,1,1],.5,.2,0,1),R=m([.2,.035,.025],.7,.1),D=m([.12,.05,.035],.8,.1),W=m([.55,.55,.52],.45),s=(z,w,wb,y1)=>[[wb,-1,z],[w,5,z],[w,y1,z],[-w,y1,z],[-w,5,z],[-wb,-1,z]];
+  g.loft([s(-108,.6,.2,19),s(-98,8,2,17.5),s(-82,14.5,9,15),s(-50,15.2,14,14),s(80,15.2,14,14),s(100,14.6,9,15),s(107,13.5,6,15)],H,{mats:(i,j)=>j===0||j===4||j===5?R:j===2?D:null});for(const k of[-1,1])g.box(k*15,15,0,.15,1.1,150,W);
+  g.box(0,24,72,27,20,11,W);g.box(0,36,71,31,4.4,9,W);g.box(0,36.6,66.4,30,1.9,.2,m([1,.75,.45],.2,0,1.6));for(let i=0;i<5;i++)g.box(0,18+i*3.6,66.4,23,.9,.1,m([1,.7,.4],.2,0,1.1));g.box(0,26,90,10,24,8,H);g.box(0,39,90,8,3,7,TRIM);g.tube([0,38,71],[0,52,71],.5,.25,6,W);g.box(0,47,71,7,.4,.4,W);for(const z of[-100,-70])g.tube([0,15,z],[0,30,z],.4,.25,6,W);return g.build(.5)}
 function tail(){ // rear half of a wide-body fuselage, broken off, fin standing
   const g=new Geo(),W=m([.5,.51,.52],.38,.35),n=18,r=rng(11),R=(z,rd,y=0,jag=0)=>Array.from({length:n},(_,i)=>{const a=i/n*6.28319;return[Math.cos(a)*rd,y+Math.sin(a)*rd,z+(jag?(r()-.5)*jag:0)]});
   g.loft([R(-22,2.85,0,4.5),R(-15,2.95),R(-4,2.95),R(4,2.6,.35),R(12,1.5,1.35),R(18,.45,2.1)],W,{cap0:false});g.loft([R(-21.4,2.7,0,3),R(-14,2.7)],m([.012,.012,.012],.95),{cap0:false});
@@ -98,11 +118,13 @@ function leaves(n,size,seed){const p=[],u=[],nn=[],c=[],r=rng(seed),v=new THREE.
 export function buildKits(){
   const cyl=new THREE.CylinderGeometry(.5,.5,1,14,1),cab=new THREE.CylinderGeometry(.5,.5,1,5,1,true).rotateX(Math.PI/2),quad=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),panel=new THREE.PlaneGeometry(1,1);
   // type -> list of {geo, mat, lod: 'near'|'far'|'all', shadow}
+  const cone=new THREE.ConeGeometry(.7071,1,4,1),grass=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),v3=(o)=>[{geo:carHi(o),mat:'prop',lod:'hi',shadow:true},{geo:car(o),mat:'prop',lod:'near',shadow:true},{geo:car(o,1),mat:'prop',lod:'far'}];
   const nf=(a,b,mat='prop')=>[{geo:a,mat,lod:'near',shadow:true},{geo:b,mat,lod:'far'}];
   return{
     box:[{geo:new THREE.BoxGeometry(),mat:'struct',lod:'all',shadow:true}],cyl:[{geo:cyl,mat:'struct',lod:'all',shadow:true}],cable:[{geo:cab,mat:'cable',lod:'all'}],
-    sky:[{geo:new THREE.BoxGeometry(),mat:'sky',lod:'all'}],scorch:[{geo:quad,mat:'scorch',lod:'all'}],glow:[{geo:quad.clone(),mat:'glow',lod:'all'}],panel:[{geo:panel,mat:'panel',lod:'all'}],
-    sedan:nf(car(SEDAN),car(SEDAN,1)),suv:nf(car(SUV),car(SUV,1)),van:nf(car(VAN),car(VAN,1)),bus:nf(bus(),bus(1)),truck:nf(truck(),truck(1)),tank:nf(tank(),tank(1)),traincar:nf(train(),train(1)),
+    scorch:[{geo:quad,mat:'scorch',lod:'all'}],glow:[{geo:quad.clone(),mat:'glow',lod:'all'}],panel:[{geo:panel,mat:'panel',lod:'all'}],
+    fine:[{geo:new THREE.BoxGeometry(),mat:'struct',lod:'all'}],cone:[{geo:cone,mat:'struct',lod:'all',shadow:true}],fieldgrass:[{geo:grass,mat:'field',lod:'all'}],ship:[{geo:ship(),mat:'prop',lod:'all',shadow:true}],
+    sedan:v3(SEDAN),suv:v3(SUV),van:v3(VAN),bus:nf(bus(),bus(1)),truck:nf(truck(),truck(1)),tank:nf(tank(),tank(1)),traincar:nf(train(),train(1)),
     lamp:nf(lamp(),lamp(1)),signal:nf(signal(),signal(1)),jersey:[{geo:jersey(),mat:'prop',lod:'all'}],shelter:nf(shelter(),shelter(1)),container:nf(container(),container(1)),tankcyl:[{geo:tankcyl(),mat:'prop',lod:'all',shadow:true}],
     boat:nf(boat(),boat(1)),barge:[{geo:barge(),mat:'prop',lod:'all',shadow:true}],tail:[{geo:tail(),mat:'prop',lod:'all',shadow:true}],
     rubbleA:nf(rubble(1,64,true),rubble(1,12,true,1)),rubbleB:nf(rubble(7,34,false),rubble(7,9,false,1)),crater:[{geo:crater(),mat:'prop',lod:'all'}],

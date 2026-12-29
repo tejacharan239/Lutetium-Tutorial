@@ -3,11 +3,11 @@
 import {lerp} from '../core/rng.js';
 import {CONC,STEEL,RUST,GLOW,GLASS,DARK,BLINK,BLACK} from './rig.js';
 export const FLOOR=12.5;
-const cConc=[.27,.255,.235],cConcD=[.17,.16,.15],cRed=[.9,.05,.02],cWarm=[1,.55,.22],cWhite=[.8,.9,1];
-const paint=r=>r.pick([[.07,.115,.105],[.16,.045,.03],[.08,.095,.115],[.19,.19,.18],[.05,.075,.12]]);
+export const cConc=[.27,.255,.235],cConcD=[.17,.16,.15],cRed=[.9,.05,.02],cWarm=[1,.55,.22],cWhite=[.8,.9,1];
+export const paint=r=>r.pick([[.07,.115,.105],[.16,.045,.03],[.08,.095,.115],[.19,.19,.18],[.05,.075,.12]]);
 
 // Warren truss bridge box along x from x0 to x1: deck underside at y, two side frames H high, width D.
-function trussSpan(g,x0,x1,y,D,H,col,st=STEEL,panel=8){
+export function trussSpan(g,x0,x1,y,D,H,col,st=STEEL,panel=8){
   const n=Math.max(2,Math.round((x1-x0)/panel)),p=(x1-x0)/n,z=D/2,y0=y+1.3,y1=y+H;
   g.box((x0+x1)/2,y+.75,0,x1-x0,.5,D-.8,CONC,cConcD);
   for(const k of[-1,1]){g.beam(x0,y0,k*z,x1,y0,k*z,.55,.8,st,col);g.beam(x0+p*.5,y1,k*z,x1-p*.5,y1,k*z,.55,.7,st,col);
@@ -19,20 +19,20 @@ function trussSpan(g,x0,x1,y,D,H,col,st=STEEL,panel=8){
     if(i<n-1){g.beam(m,y1,-z,m+p,y1,z,.16,.16,st,col);g.beam(m,y1,z,m+p,y1,-z,.16,.16,st,col)}}
   g.solid((x0+x1)/2,y+H/2+.1,0,x1-x0,H+.5,D+.6)}
 // Plain girder viaduct deck, parapets, optional rails.
-function deck(g,x0,x1,y,D,o={}){const c=(x0+x1)/2,l=x1-x0;g.box(c,y+1.35,0,l,.5,D,CONC,cConc);for(const k of[-1,1]){g.box(c,y+.55,k*D*.3,l,1.1,.9,CONC,cConcD);g.box(c,y+2.05,k*(D/2-.15),l,.9,.3,CONC,cConc)}
+export function deck(g,x0,x1,y,D,o={}){const c=(x0+x1)/2,l=x1-x0;g.box(c,y+1.35,0,l,.5,D,CONC,cConc);for(const k of[-1,1]){g.box(c,y+.55,k*D*.3,l,1.1,.9,CONC,cConcD);g.box(c,y+2.05,k*(D/2-.15),l,.9,.3,CONC,cConc)}
   if(o.rail)for(const k of[-3.2,-1.77,1.77,3.2])g.box(c,y+1.75,k,l,.17,.12,RUST,[.1,.07,.05]);
   if(o.road)g.box(c,y+1.63,0,l,.08,D-1,DARK,[.035,.035,.037]);
   g.solid(c,y+1.25,0,l,2.5,D)}
-function pier(g,x,top,D,r){g.box(x,top-.9,0,2.6,1.8,D*.92,CONC,cConc,true);for(const k of[-1,1])g.cyl(x,0,k*D*.27,1.05,top-1.6,CONC,cConc);g.solid(x,(top-1.8)/2,0,2,top-1.8,D*.54+2);g.box(x,.5,0,3.2,1,D*.54+3.4,CONC,cConcD)}
-function lattice(g,x,y0,y1,z,w,col,st=STEEL,sec=.22,step=0){const h=w/2,n=Math.max(1,Math.round((y1-y0)/(step||w*1.15))),d=(y1-y0)/n;
+export function pier(g,x,top,D,r){g.box(x,top-.9,0,2.6,1.8,D*.92,CONC,cConc,true);for(const k of[-1,1])g.cyl(x,0,k*D*.27,1.05,top-1.6,CONC,cConc);g.solid(x,(top-1.8)/2,0,2,top-1.8,D*.54+2);g.box(x,.5,0,3.2,1,D*.54+3.4,CONC,cConcD)}
+export function lattice(g,x,y0,y1,z,w,col,st=STEEL,sec=.22,step=0){const h=w/2,n=Math.max(1,Math.round((y1-y0)/(step||w*1.15))),d=(y1-y0)/n;
   for(const a of[-1,1])for(const b of[-1,1])g.beam(x+a*h,y0,z+b*h,x+a*h,y1,z+b*h,sec,sec,st,col);
   for(let i=0;i<n;i++){const y=y0+d*i,f=i&1?1:-1;for(const k of[-1,1]){g.beam(x-h*f,y,z+k*h,x+h*f,y+d,z+k*h,sec*.55,sec*.55,st,col);g.beam(x+k*h,y,z-h*f,x+k*h,y+d,z+h*f,sec*.55,sec*.55,st,col);
       g.beam(x-h,y+d,z+k*h,x+h,y+d,z+k*h,sec*.5,sec*.5,st,col);g.beam(x+k*h,y+d,z-h,x+k*h,y+d,z+h,sec*.5,sec*.5,st,col)}}}
 // Horizontal triangular boom along x
-function boom(g,x0,x1,y,w,h,col,sec=.2){const n=Math.round(Math.abs(x1-x0)/(w*1.3)),p=(x1-x0)/n;for(const k of[-1,1])g.beam(x0,y,k*w/2,x1,y,k*w/2,sec,sec,STEEL,col);g.beam(x0,y+h,0,x1,y+h,0,sec*1.15,sec*1.15,STEEL,col);
+export function boom(g,x0,x1,y,w,h,col,sec=.2){const n=Math.round(Math.abs(x1-x0)/(w*1.3)),p=(x1-x0)/n;for(const k of[-1,1])g.beam(x0,y,k*w/2,x1,y,k*w/2,sec,sec,STEEL,col);g.beam(x0,y+h,0,x1,y+h,0,sec*1.15,sec*1.15,STEEL,col);
   for(let i=0;i<n;i++){const a=x0+p*i;for(const k of[-1,1]){g.beam(a,y,k*w/2,a+p/2,y+h,0,sec*.55,sec*.55,STEEL,col);g.beam(a+p/2,y+h,0,a+p,y,k*w/2,sec*.55,sec*.55,STEEL,col)}g.beam(a,y,-w/2,a,y,w/2,sec*.5,sec*.5,STEEL,col)}}
-const hazard=(g,x,y,z,s=.7)=>g.box(x,y,z,s,s*.8,s,BLINK,cRed);
-function train(g,r,x0,n,y,z,off){for(let i=0;i<n;i++){const x=x0+i*20.6,burnt=r.chance(.35);g.put('traincar',x,y,z,Math.PI/2+(off&&i===n-1?.12:0),1,1,1,[.35,.36,.38],burnt?1:(r.chance(.4)?2:0));g.solid(x,y+1.9,z,20,3.8,3);if(burnt&&r.chance(.6))g.fire(x,y+3.4,z,r.range(4,8),r.chance(.5))}}
+export const hazard=(g,x,y,z,s=.7)=>g.box(x,y,z,s,s*.8,s,BLINK,cRed);
+export function train(g,r,x0,n,y,z,off){for(let i=0;i<n;i++){const x=x0+i*20.6,burnt=r.chance(.35);g.put('traincar',x,y,z,Math.PI/2+(off&&i===n-1?.12:0),1,1,1,[.35,.36,.38],burnt?1:(r.chance(.4)?2:0));g.solid(x,y+1.9,z,20,3.8,3);if(burnt&&r.chance(.6))g.fire(x,y+3.4,z,r.range(4,8),r.chance(.5))}}
 
 export const KINDS={
  truss:{at:'cross',plan(r,e){const low=r.chance(.5),H=r.range(9,12),D=13;
@@ -141,7 +141,7 @@ export const KINDS={
       lattice(g,x,Y-2,top,0,1.4,col,STEEL,.2);g.solid(x,top/2,0,2.6,top,2.6);g.solid(x,6,0,5,12,5);
       for(let l=0;l<3;l++){const yy=Y+1+l*7;for(const b of[-1,1]){g.beam(x,yy+.9,0,x,yy,b*7,.2,.2,STEEL,col);g.beam(x,yy-.4,0,x,yy,b*7,.16,.16,STEEL,col);g.beam(x,yy,b*6.8,x,yy-1.6,b*6.8,.18,.18,DARK,[.1,.05,.03])}g.solid(x,yy+.2,0,.6,1.4,14)}hazard(g,x,top+.6,0,.7)}
     for(let l=0;l<3;l++)for(const b of[-1,1]){const yy=Y-.6+l*7,z=b*6.8,X=27.5;if(l===1&&b>0&&r.chance(.6)){g.cable(-X,yy,z,-X+6,FLOOR-9,z+3,0,.05,4);g.cable(X,yy,z,X-5,FLOOR-8,z-2,0,.05,4);continue}
-      g.cable(-X,yy,z,X,yy,z,sag,.05,14,true);for(const k of[-1,1])g.cable(k*X,yy,z,k*(e.hw+240),yy+4,z,9,.05,14)}
+      g.cable(-X,yy,z,X,yy,z,sag,.05,14,true);}
     if(r.chance(.5))g.fire(27.5*r.sign(),3,3,r.range(5,8),true)}},
 
  overpass:{at:'cross',plan(r,e){const y=r.range(14.8,20),k=r.sign(),D=22;return{hint:'climb',y,k,D,gap:{u:0,y:y+10+26,w:66,h:52},bb:[0,y+8]}},

@@ -1,0 +1,1 @@
+{"plume": {"cols": 16, "rows": 1, "frames": 16, "gap": 0.08, "mvScale": 1.5, "mw": 512, "mh": 96}, "blast": {"cols": 6, "rows": 6, "frames": 36, "gap": 0.05, "mvScale": 0.0656, "mw": 192, "mh": 192}, "puff": {"cols": 4, "rows": 4, "frames": 16, "gap": 0.07, "mvScale": 0.0355, "mw": 128, "mh": 128}, "flame": {"cols": 8, "rows": 4, "frames": 32, "gap": 0, "mvScale": 0}}
