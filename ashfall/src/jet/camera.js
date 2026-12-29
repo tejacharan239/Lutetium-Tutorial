@@ -20,16 +20,16 @@ export function createCamera(ctx,S,obj){
     if(m==='dead')dead(cam,dt);else if(m==='home')home(cam,dt);else chase(cam,dt);
     if(Math.abs(cam.fov-fov)>.01){cam.fov=fov;cam.updateProjectionMatrix()}}
   function chase(cam,dt){const P=obj.position,vel=S.velocity,sp=Math.max(30,S.speed),asp=cam.aspect,look=ctx.input.look;
-    const c=ctx.world.course(ctx.world.zToS(P.z)-0),h=c.heading,w=S.assist?.45:0;
+    const c=ctx.world.course(ctx.world.zToS(P.z)-0),h=c.heading,w=S.assist?.72:0;
     want.copy(vel).divideScalar(sp).multiplyScalar(1-w);want.x-=Math.sin(h)*w;want.z-=Math.cos(h)*w;want.y*=S.assist?.8:1;want.normalize();
-    if(fresh)dir.copy(want);else dir.lerp(want,1-Math.exp(-dt*(S.assist?5:4))).normalize();
+    if(fresh)dir.copy(want);else dir.lerp(want,1-Math.exp(-dt*(S.assist?9:5))).normalize();
     right.crossVectors(dir,Y);if(right.lengthSq()<1e-4)right.set(1,0,0);right.normalize();up.crossVectors(right,dir);
     // frame size: jet about a fifth of the width in landscape, up to two fifths on a phone held upright
     const wide=smooth(.55,1.7,asp),vf=lerp(74,57,wide),frac=lerp(.32,.185,wide),base=clamp(13/(2*Math.tan(vf*Math.PI/360)*asp*frac),25,50);
     const boostF=S.boost;fov=fresh?vf:damp(fov,vf+clamp((sp-230)*.055,-4,6)+boostF*6.5,3.2,dt);
     // the jet slides ahead of the camera: sideways and vertical slip, pushed out further by acceleration
-    const vr=vel.dot(right),vu=vel.dot(up),sx=clamp(-vr*.105,-7,7),sy=clamp(-vu*.075,-4,4);
-    if(fresh){off.x=sx;off.y=sy;off.vx=off.vy=0;boom=0;roll=0;duck=0}else for(let k=Math.ceil(dt/.012),d=dt/k,i=0;i<k;i++){const W=5.6,Z=.78;off.vx+=((sx-off.x)*W*W-2*Z*W*off.vx)*d;off.x+=off.vx*d;off.vy+=((sy-off.y)*W*W-2*Z*W*off.vy)*d;off.y+=off.vy*d}
+    const vr=vel.dot(right),vu=vel.dot(up),sx=clamp(-vr*.12,-4.5,4.5),sy=clamp(-vu*.085,-3,3);
+    if(fresh){off.x=sx;off.y=sy;off.vx=off.vy=0;boom=0;roll=0;duck=0}else for(let k=Math.ceil(dt/.012),d=dt/k,i=0;i<k;i++){const W=11,Z=1;off.vx+=((sx-off.x)*W*W-2*Z*W*off.vx)*d;off.x+=off.vx*d;off.vy+=((sy-off.y)*W*W-2*Z*W*off.vy)*d;off.y+=off.vy*d}
     boom=damp(boom,clamp((sp-230)*.045,-3,4)+boostF*2.2-S.brake*2.5,2.4,dt);const back=base+boom;
     let hgt=lerp(7.4,6.2,wide);const room=headroom(hgt,back);duck=fresh?hgt-room:damp(duck,hgt-room,hgt-room>duck?16:2.2,dt);hgt-=duck;
     pos.copy(P).addScaledVector(dir,-back).addScaledVector(right,off.x).addScaledVector(up,hgt+off.y);
@@ -37,8 +37,8 @@ export function createCamera(ctx,S,obj){
     const f=110;tgt.copy(P).addScaledVector(dir,f).addScaledVector(right,off.x*1.0).addScaledVector(up,lerp(-2,1.4,wide)+off.y-duck*.4);
     if(look){pos.copy(P).addScaledVector(dir,back*.92).addScaledVector(up,5.2-Math.min(duck,3));tgt.copy(P).addScaledVector(dir,-90).addScaledVector(up,-2)}
     cam.up.copy(Y);cam.position.copy(pos);cam.lookAt(tgt);
-    const bank=S.barrel?0:clamp(S.bank,-1.5,1.5);roll=fresh?0:damp(roll,S.assist?bank*.24:bank*.45,4.2,dt);cam.rotateZ(look?roll:-roll);
-    const g=Math.abs(S.g);shakeIt(cam,dt,S.buffet*.30+.030*(sp/230)**2+boostF*.10+S.brake*.10);fresh=false}
+    const bank=S.barrel?0:clamp(S.bank,-1.5,1.5);roll=fresh?0:damp(roll,S.assist?bank*.16:bank*.45,9,dt);cam.rotateZ(look?roll:-roll);
+    const g=Math.abs(S.g);shakeIt(cam,dt,S.buffet*(S.assist?.12:.30)+.018*(sp/230)**2+boostF*.07+S.brake*.05);fresh=false}
   function home(cam,dt){ht+=dt;const P=obj.position,asp=cam.aspect,k=smooth(.8,1.5,asp);
     a.set(-Math.sin(ctx.world.course(ctx.world.zToS(P.z)).heading),0,0);a.z=-Math.sqrt(1-a.x*a.x);if(fresh)dir.copy(a);else dir.lerp(a,1-Math.exp(-dt*1.2)).normalize();right.crossVectors(dir,Y).normalize();
     const az=.50+.34*Math.sin(ht*.085-.3),el=.075+.11*Math.sin(ht*.063+1.1),d=lerp(38,29,k)+2.5*Math.sin(ht*.05); // azimuth from dead astern, camera on the left

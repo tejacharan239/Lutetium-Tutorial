@@ -31,7 +31,7 @@ export function createJet(ctx){
     shift(d){S.position.z+=d;p0.z+=d;obj.position.z+=d;fx.shift(d);cam.shift(d)},
     step(dt){const mode=ctx.mode,I=ctx.input;
       if(!S.alive){if(mode==='home'&&(deadHome+=dt)>.05){deadHome=0;place(W().zToS(S.position.z),150,S.position.z)}return}deadHome=0;
-      p0.copy(S.position);q0.copy(S.quaternion);sHere=W().zToS(S.position.z);env.ceiling=W().ceiling??420;env.halfWidth=W().halfWidth??55;
+      p0.copy(S.position);q0.copy(S.quaternion);sHere=W().zToS(S.position.z);env.ceiling=W().ceiling??420;env.halfWidth=W().halfWidthAt?.(sHere+120)??W().halfWidth??55;
       let cmd=I;const keep=S.assist;if(mode==='home'){autopilot();cmd=idle;S.assist=true}else{env.holdY=env.latX=undefined;if(barrelQ){if(F.startBarrel(barrelQ))ctx.events.emit('barrel',{dir:barrelQ});barrelQ=0}}
       F.step(dt,cmd,env);S.assist=keep;
       if(mode==='fly'){const b=!!I.boost&&S.boost>.25&&S.fuel>0;if(b!==boostOn){boostOn=b;ctx.events.emit('boost',{on:b})}

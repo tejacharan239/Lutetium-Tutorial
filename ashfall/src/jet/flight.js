@@ -14,8 +14,11 @@ export const AC={m:16000,Ixx:31000,Iyy:168000,Izz:190000,Ixz:-2600,S:46,b:13,c:3
   Cnb:.16,Cnr:-.42,CnMax:.055,
   dMax:[.42,.44,.52]};              // full aileron, stabilator, rudder travel, rad
 // Where playability overrides realism. Every number here is a deliberate cheat; assist=false turns all of them off except the g limits.
-export const ASSIST={rollAuthority:1.6,maxRoll:5.4,gMax:9,gMin:-3,pitchAuthority:1.3,boostThrust:2.4,brakeDrag:.30,
-  vCruise:230,vBoost:320,vBrake:170,vLat:46,vUp:50,vDown:54};
+export const ASSIST={rollAuthority:1.6,maxRoll:6.2,gMax:9,gMin:-3,pitchAuthority:1.3,boostThrust:2.4,brakeDrag:.30,
+  vCruise:230,vBoost:320,vBrake:170,
+  // Path control: the stick commands sideways / climb speed. The wing does what it can, `aug` (direct force, m/s2) supplies the rest,
+  // so the jet goes where it is pointed and stops when the stick is released. bank = what full stick looks like, courseBank = share of a bend's bank shown.
+  vLat:38,vUp:38,vDown:40,kLat:7.5,kVert:7.5,aug:150,bank:1.12,courseBank:.4};
 export const DIRECT={maxRoll:4.4,gMax:9,gMin:-3,brakeDrag:.10};
 export const ALPHA_MAX=.52;
 
@@ -41,12 +44,12 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     controls:{aileron:0,stab:0,rudder:0,lef:0,flap:0,airbrake:0}, // -1..1 (lef, flap, airbrake 0..1), actual surface positions
     bank:0,pitchAngle:0,events:0};
   // internal state
-  let pIn=0,rIn=0,rollDir=0,rollT=0,rollA=0,gamRef=0,spool=.6,abLag=0,boostLock=false,stallT=0,t=0,gCmdF=1;
+  let pIn=0,rIn=0,rollDir=0,rollT=0,rollA=0,gamRef=0,holdU,holdH,spool=.6,abLag=0,boostLock=false,stallT=0,t=0,gCmdF=1;
   const F={S,reset(x,y,z,heading=0,speed=230){
       S.position.x=x;S.position.y=y;S.position.z=z;setQ(0,sin(heading/2),0,cos(heading/2));
       S.velocity.x=-sin(heading)*speed;S.velocity.y=0;S.velocity.z=-cos(heading)*speed;S.omega.x=S.omega.y=S.omega.z=0;
       S.speed=speed;S.mach=speed/340;S.g=1;S.aoa=.02;S.beta=0;S.throttle=spool=.55;S.ab=abLag=0;S.boost=0;S.fuel=1;S.brake=0;S.barrel=0;S.buffet=0;boostLock=false;
-      Object.assign(S.controls,{aileron:0,stab:0,rudder:0,lef:0,flap:0,airbrake:0});pIn=rIn=rollDir=rollT=rollA=0;gCmdF=1;t=0},
+      Object.assign(S.controls,{aileron:0,stab:0,rudder:0,lef:0,flap:0,airbrake:0});pIn=rIn=rollDir=rollT=rollA=0;gCmdF=1;t=0;holdU=holdH=undefined},
     startBarrel(d){if(rollDir)return false;rollDir=d<0?-1:1;rollT=0;rollA=0;return true},step};
   const setQ=(x,y,z,w)=>{const q=S.quaternion;if(q.set)q.set(x,y,z,w);else{q.x=x;q.y=y;q.z=z;q.w=w}};
 
@@ -100,27 +103,31 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     const accX=fxB/AC.m,accY=(fyB+thrust*.0)/AC.m,gxB=-G*ry,gyB=-G*uy;        // specific force and gravity in body axes
     const nz=accY/G,gMax=A.gMax,gMin=A.gMin;
     const CLavail=liftCoef(.46),nAvail=qS*CLavail/(AC.m*G);
-    let pCmd,nCmd,phi=S.bank;
+    let pCmd,nCmd,phi=S.bank,wantR=0,wantU=0,pathOn=false,pnx=1,pnz=0,gA=0,gB=0,gC=0;
     // unit frame around the flight path
     const hx=W.x/Vg,hy=W.y/Vg,hz=W.z/Vg;
     if(S.assist){
       // follow the avenue: heading a little ahead, plus the acceleration its curvature needs
       const look=Vg*.3,c0=env.course(0),c1=env.course(look),c2=env.course(look+50),kap=(c2.heading-c1.heading)/50; // + = left
       const nx=cos(c0.heading),nz_=-sin(c0.heading); // course right-hand normal
-      const vLat=W.x*nx+W.z*nz_,free=1-sat(abs(rIn)*3),off=P.x-c0.x;
-      // gentle drift towards the middle, only when the stick is centred and the jet is well off it
-      const centre=-clamp((abs(off)-env.halfWidth*.45)*.16,0,4)*sign(off)*free;
-      let aLat=(2.4+.7*free)*(rIn*ASSIST.vLat+centre-vLat)-kap*Vg*Vg;
-      let vyT=pIn>=0?pIn*ASSIST.vUp:pIn*ASSIST.vDown;
-      vyT=min(vyT,(env.ceiling-22-P.y)*.9);if(env.holdY!==undefined)vyT=clamp((env.holdY-P.y)*.55,-40,40);
-      if(env.latX!==undefined)aLat=1.6*(clamp((env.latX-off)*.5,-30,30)-vLat)-kap*Vg*Vg;
-      let lift=clamp(2.7*(vyT-W.y),-56,68)+G; // vertical specific force wanted
-      const aMax=min(gMax,max(1.5,nAvail*.85))*G;aLat=clamp(aLat,-aMax,aMax);lift=clamp(lift,-aMax,aMax);
-      // Lift vector wanted: (aLat right, lift up). Keep it out of the lower half unless the turn is hard enough to roll past 90.
-      const floor=9-.42*abs(aLat),liftB=lift>floor+6?lift:floor+6*exp((lift-floor-6)/12);
-      // Pushing (negative g) with a small side demand: the wing's force points down, so the bank that moves the jet right is a left one.
-      const push=1-smooth(-6,5,lift),tilt=lerp(1,2*smooth(.5,1.1,abs(aLat)/max(8,-lift))-1,push),aB=aLat*tilt;
-      const ox=nx*aB,oy=liftB,oz=nz_*aB;
+      const vLat=W.x*nx+W.z*nz_,off=(P.x-c0.x)*nx,auto=env.latX!==undefined,bend=-kap*Vg*Vg; // off, vLat, aLat: metres right of the centreline
+      let aLat,aV;
+      if(auto){aLat=1.6*(clamp((env.latX-off)*.5,-30,30)-vLat);aV=2.7*(clamp((env.holdY-P.y)*.55,-40,40)-W.y)}
+      else{
+        let vT=rIn*ASSIST.vLat,vyT=pIn>=0?pIn*ASSIST.vUp:pIn*ASSIST.vDown;
+        // stick centred: once the slide has stopped, hold exactly that line and height
+        if(abs(rIn)>.02||abs(off-holdU)>5)holdU=undefined; // moved by a hit: take the new line, do not go back into the wall
+        if(abs(rIn)>.02);else if(holdU===undefined&&abs(vLat)<4)holdU=off+vLat/ASSIST.kLat;
+        if(abs(pIn)>.02||abs(P.y-holdH)>5)holdH=undefined;if(abs(pIn)>.02);else if(holdH===undefined&&abs(W.y)<4)holdH=P.y+W.y/ASSIST.kVert;
+        const lim=env.halfWidth-11;if(holdU!==undefined){if(abs(holdU)<env.halfWidth+2)holdU=clamp(holdU,min(holdU+6*dt,-lim),max(holdU-6*dt,lim));vT=clamp((holdU-off)*2.2,-14,14)} // ease off a wall the avenue narrows into
+        if(holdH!==undefined)vyT=clamp((holdH-P.y)*2.2,-14,14);
+        vyT=min(vyT,(env.ceiling-22-P.y)*.9);
+        aLat=ASSIST.kLat*(vT-vLat);aV=ASSIST.kVert*(vyT-W.y)}
+      aLat=clamp(aLat,-ASSIST.aug,ASSIST.aug)+bend;aV=clamp(aV,-ASSIST.aug,ASSIST.aug);wantR=aLat;wantU=aV;pathOn=true;pnx=nx;pnz=nz_;
+      const lift=aV+G;
+      // Bank shows the pilot's intent, not the bookkeeping of forces: no roll to the far side to stop a slide.
+      const phiT=auto?clamp(atan2(aLat,max(6,lift)),-1.2,1.2):clamp(rIn*ASSIST.bank+Math.atan(bend/G)*ASSIST.courseBank*(1-.6*abs(rIn)),-1.3,1.3);
+      const ox=nx*sin(phiT),oy=cos(phiT),oz=nz_*sin(phiT);
       // measured in the plane across the flight path
       const rr=hx*rx+hy*ry+hz*rz,r2x=rx-hx*rr,r2y=ry-hy*rr,r2z=rz-hz*rr,rl=1/max(.05,sqrt(r2x*r2x+r2y*r2y+r2z*r2z));
       const Rx=r2x*rl,Ry=r2y*rl,Rz=r2z*rl,Lx=Ry*hz-Rz*hy,Ly=Rz*hx-Rx*hz,Lz=Rx*hy-Ry*hx; // right, lift direction
@@ -128,7 +135,7 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
       const mag=nx*aLat*Lx+lift*Ly+nz_*aLat*Lz; // what the wing should pull right now, in its present attitude
       nCmd=mag/G;
       // roll demand: proportional near the target, square-root braking far from it
-      const e=phi,ae=abs(e);pCmd=sign(e)*min(9.5*ae,sqrt(2*30*ae),A.maxRoll);
+      const e=phi,ae=abs(e);pCmd=sign(e)*min(11*ae,sqrt(2*44*ae),A.maxRoll);
       if(rollDir){ // aileron roll: 2 pi in ~0.9 s with ramped ends, closed loop on the angle flown
         const T=.9,r=.17;rollT+=dt;const u=min(rollT,T),pk=2*PI/(T-r),p=pk*sat(min(u/r,(T-u)/r));
         const ang=u<r?pk*u*u/(2*r):u<T-r?pk*(u-r/2):2*PI-pk*(T-u)**2/(2*r);
@@ -146,12 +153,18 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     }
     nCmd=clamp(nCmd,gMin,gMax);nCmd=clamp(nCmd,-nAvail*.8,nAvail);gCmdF+=(nCmd-gCmdF)*(1-exp(-dt*28));
     pCmd*=1-.55*smooth(.2,.5,abs(alpha))*(S.assist?.5:1);
+    if(pathOn){ // what the wing, engines and gravity do not deliver across the path
+      const Ax=fxB/AC.m,Ay=fyB/AC.m,Az=(fzAero-thrust)/AC.m,wx=rx*Ax+ux*Ay+bx*Az,wy=ry*Ax+uy*Ay+by*Az-G,wz=rz*Ax+uz*Ay+bz*Az;
+      const ok=1-smooth(.55,.95,abs(beta)+max(0,abs(alpha)-.2)),L=(ASSIST.aug+60)*ok;
+      const dR=clamp(wantR-(wx*pnx+wz*pnz),-L,L),dU=clamp(wantU-wy,-L,L);
+      gA=pnx*dR;gB=dU;gC=pnz*dR;W.x+=gA*dt;W.y+=gB*dt;W.z+=gC*dt}
+    const augX=gA*rx+gB*ry+gC*rz,augY=gA*ux+gB*uy+gC*uz; // the nose has to swing with the extra path curvature too
     // attitude rate that brings the wing to the alpha for that load factor, and the nose into the wind
     const aCmd=clamp(alphaForCL(gCmdF*AC.m*G/max(qS,2e4)),-.30,ALPHA_MAX);
     const vzS=min(vz,-25),wantVy=-V*sin(aCmd);
     const wzCmd=-pCmd*cos(aCmd);
-    let wxCmd=((wantVy-vy)*9.5-(accY+gyB)+O.z*vx)/vzS;
-    let wyCmd=((accX+gxB)+O.z*vy+4.2*vx)/vzS;
+    let wxCmd=((wantVy-vy)*9.5-(accY+gyB+augY)+O.z*vx)/vzS;
+    let wyCmd=((accX+gxB+augX)+O.z*vy+4.2*vx)/vzS;
     wxCmd=clamp(wxCmd,-1.6,1.9);wyCmd=clamp(wyCmd,-2.6,2.6);
     // departures and spins: far outside the envelope just stop the rotation and let the tail weathercock
     const lost=smooth(.75,1.2,abs(alpha))+smooth(.6,1,abs(beta));if(lost>0){const k=1-min(1,lost);wxCmd=wxCmd*k-(1-k)*sign(alpha)*.9;wyCmd*=k}
