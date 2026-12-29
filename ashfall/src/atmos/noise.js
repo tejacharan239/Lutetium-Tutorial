@@ -28,12 +28,3 @@ export function makeNoise3D(renderer,N){
   const gl=renderer.getContext(),tex=renderer.properties.get(t).__webglTexture;
   renderer.state.bindTexture(gl.TEXTURE_3D,tex);gl.generateMipmap(gl.TEXTURE_3D);renderer.state.unbindTexture();
   p.dispose();return t}
-// Void-and-cluster style blue noise, 64x64.
-export function makeBlueNoise(){
-  const N=64,n=N*N,R=5,E=new Float32Array(n),rank=new Uint8Array(n*4),used=new Uint8Array(n);let seed=12345;const rnd=()=>(seed=Math.imul(seed^seed>>>15,2246822519)+3266489917|0,(seed>>>0)/4294967296);
-  const K=[];for(let y=-R;y<=R;y++)for(let x=-R;x<=R;x++)K.push(x,y,Math.exp(-(x*x+y*y)/(2*1.9*1.9)));
-  for(let i=0;i<n;i++)E[i]=rnd()*1e-3;
-  for(let k=0;k<n;k++){let b=0,m=1e9;for(let i=0;i<n;i++)if(!used[i]&&E[i]<m){m=E[i];b=i}
-    used[b]=1;rank[b*4]=k*256/n;const X=b%N,Y=b/N|0;for(let j=0;j<K.length;j+=3)E[((Y+K[j+1]+N)%N)*N+(X+K[j]+N)%N]+=K[j+2]}
-  for(let i=0;i<n;i++)rank[i*4+3]=255;
-  const t=new THREE.DataTexture(rank,N,N);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.needsUpdate=true;return t}

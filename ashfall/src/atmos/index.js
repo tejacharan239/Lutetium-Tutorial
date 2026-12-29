@@ -24,13 +24,14 @@ export function createAtmos(ctx){
   const{renderer:r,camera,q}=ctx,v=x=>({value:x}),noise=makeNoise3D(r,q.detail>=2?96:64),L=createLight(ctx);L.update(true);
   const sky=createSky(ctx,noise,L),shafts=createShafts(ctx,L,sky),rain=createRain(ctx,L),bolt=createBolt(ctx,L);
   const cu={...L.hz,uC:v(null),uD:v(null),uSh:v(null),uLens:v(rain.lens),uCam:v(shafts.cam.value),uCP:v(shafts.cp.value),uNF:v(shafts.nf),uTan:v(shafts.tan),uK:v(new THREE.Vector4()),uBow:v(new THREE.Vector3())},comp=fsPass(COMP,cu,{defines:q.detail>0?{FINE:1}:{}});
+  {const t=new THREE.WebGLRenderTarget(8,8,{type:THREE.HalfFloatType,depthBuffer:false}),a=r.autoClear;r.autoClear=false;for(const m of[sky,shafts,rain,bolt])m.warm(t);comp.render(r,t);r.setRenderTarget(null);r.autoClear=a;t.dispose()} // compile everything now, not at the first drop or bolt
   const api={get envVersion(){return sky.envVersion},envTexture:()=>sky.env,skyColors:L.colors,haze:{glsl:HAZE,uniforms:L.hz},noise3D:noise,
     cloudLight:{glsl:BEAM,uniforms:sky.beam},
     _sky:sky,_shafts:shafts,_light:L,
     update(dt){rain.update(dt);sky.update(dt)},
     composite(src,dst){const ac=r.autoClear,w=ctx.weather;r.autoClear=false;camera.updateMatrixWorld();shafts.render(src);rain.drawLens();
       cu.uC.value=src.texture;cu.uD.value=src.depthTexture;cu.uSh.value=shafts.texture;cu.uK.value.set(shafts.on?1:0,rain.live?rain.lensOn:0,1/src.width,1/src.height);
-      const b=Math.min(1,w.rain*5)*w.sunI*.30,s=ctx.uniforms.uSunColor.value;cu.uBow.value.set(b*s.r,b*s.g,b*s.b);
+      const b=Math.min(1,w.rain*5)*w.sunI*.15,s=ctx.uniforms.uSunColor.value;cu.uBow.value.set(b*s.r,b*s.g,b*s.b);
       comp.render(r,dst);bolt.draw(src,camera,shafts.nf);rain.draw(src,camera,shafts.nf);r.autoClear=ac;sky.afterDraw();return dst},
     reset(){sky.reset();rain.reset()},shift(){}};
   return api}

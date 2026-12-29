@@ -108,7 +108,7 @@ export function createSky(ctx,noise,L){
   S.update=dt=>{const w=ctx.weather,p=cam.position,now=w.time+w.offset;L.update(full||dt===0);lu.uSkyGain.value=L.skyGain;
     const X=ctx.absX(p.x),Z=ctx.absZ(p.z);if(dt>0&&px===px){const k=Math.min(1,dt*3),vx=(X-px)/dt,vz=(Z-pz)/dt;if(vx*vx+vz*vz<250000){vel.x+=(vx-vel.x)*k;vel.y+=(vz-vel.y)*k}else full=true}px=X;pz=Z;
     windV.set(ctx.uniforms.uWind.value.x*1.7,ctx.uniforms.uWind.value.z*1.7);drift.addScaledVector(windV,dt/1000);ev+=dt*.00022;
-    if(Math.abs(now-lastW)>1.5||Math.abs(now-snapT)>9)full=true;lastW=now;cycT+=dt;
+    if(Math.abs(now-lastW)>1.5||Math.abs(now-snapT)>40)full=true;lastW=now;cycT+=dt;
     pLut.render(r,lut);
     if(full){begin(B);while(!rows(B))r.getContext().flush();single=true;full=false;snapT=now;cycT=0;begin(N);place();bakeEnv()}
     else if(drawn){if(rows(N)){const t=A;A=B;B=N;N=t;single=false;snapT=now;cyc=Math.min(5,Math.max(.5,cycT));cycT=0;begin(N);place();if(ctx.time-envT>2.8)bakeEnv()}drawn=false}
@@ -118,6 +118,7 @@ export function createSky(ctx,noise,L){
     if(w.sunI>0)pG.render(r,gobo);r.setRenderTarget(null)};
   const fl=new V3();
   function bakeEnv(){envT=ctx.time;fl.copy(hz.uHzFl.value);hz.uHzFl.value.set(0,0,0);su.uMix.value.x=1;pE.render(r,env);hz.uHzFl.value.copy(fl);su.uMix.value.x=0;S.envVersion++}
+  S.warm=rt=>pG.render(r,rt);
   S.reset=()=>{full=true;px=NaN;vel.set(0,0)};S.afterDraw=()=>{drawn=true};
   // The dome is drawn in the main scene at the far plane so geometry edges blend against real sky. Haze comes later, from depth.
   const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,depthWrite:false,side:THREE.BackSide,uniforms:su,
@@ -125,7 +126,7 @@ export function createSky(ctx,noise,L){
     fragmentShader:SKYMAP+HAZE+SKYLOOK+/*glsl*/`uniform vec3 uSunDisc;in vec3 d;out vec4 o;
      void main(){vec3 r=normalize(d);vec3 u=vec3(r.x,max(r.y,.0),r.z);vec4 c=clouds(u);vec3 l=clearSky(u,uSunDir);l/=1.+dot(l,vec3(.33))*.25;
       float a=acos(clamp(dot(r,uSunDir),-1.,1.)),m=min(a/.0085,1.);l+=uSunDisc*(smoothstep(.0090,.0076,a)*(.45+.55*sqrt(max(1.-m*m,0.)))+.022*exp(-a*30.)+.0045*exp(-a*9.));
-      l=l*c.a+c.rgb;
+      l=l*c.a+c.rgb;l=mix(l,hazeAmb(vec3(r.x,0.,r.z))+hazeSun(u)*uHzE.y,.75*exp(-u.y*22.));
       float f=dot(normalize(r.xz+1e-5),uHzE.zw);l+=uHzFl*(.12+dot(c.rgb,vec3(1.6)))*(.5+4.*pow(max(f,0.),14.)*exp(-pow((r.y-.30)*4.,2.)));
       o=vec4(min(l,vec3(200.)),1.);}`});
   const dome=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),m);dome.name='atmos-sky';dome.frustumCulled=false;dome.renderOrder=1e4;dome.matrixAutoUpdate=false;dome.raycast=()=>{};
