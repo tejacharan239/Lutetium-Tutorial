@@ -49,7 +49,8 @@ ctx.setMode=m=>{const from=ctx.mode;ctx.mode=m;document.body.dataset.mode=m;ctx.
 const setOrigin=(X,Z)=>{ctx.origin.set(X,0,Z);ctx.uniforms.uOrigin.value.set(X,Z)};
 /** spawn {X,Z,y,heading,speed,ground}: absolute map position. Default: the start of the ruined runway. */
 ctx.reset=spawn=>{setOrigin(Math.round(spawn.X/TILE)*TILE,Math.round(spawn.Z/TILE)*TILE);for(const m of mods)m.reset?.(spawn);ctx.rules.reset(spawn)};
-ctx.start=(spawn=SPAWN)=>{ctx.weather.time=0;ctx.reset(spawn);ctx.setMode('fly')};ctx.AIR_SPAWN=AIR_SPAWN;
+ctx.start=(spawn=SPAWN)=>{if(spawn.ground)ctx.weather.time=0; // the storm opening belongs to the runway; in the air the day goes on
+  ctx.reset(spawn);ctx.setMode('fly')};ctx.AIR_SPAWN=AIR_SPAWN;
 ctx.events.on('crash',()=>{if(ctx.mode==='fly')ctx.setMode('dead')});
 
 const H=1/120;let acc=0;
@@ -78,6 +79,8 @@ ctx.setScale=s=>{scale=s;resize()};
 ctx.reset(SPAWN);
 resize();ctx.setMode('home');if(params.has('w'))ctx.weather.set(+params.get('w'));
 window.__game=ctx;
+// iOS drops the graphics context of pages in the background now and then: keep the score, say so, start afresh.
+renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();ctx.rules.saveBest();document.getElementById('loadMsg').textContent='RESTORING GRAPHICS';document.getElementById('load').hidden=false;if(ctx.mode==='fly')ctx.setMode('pause');setTimeout(()=>location.reload(),600)});
 if(!params.has('dev')){ctx.advance(1/60);ctx.draw()} // compiles shaders behind the loading screen
 { // the smoke's simulated images decode in the background: keep the loading screen until they are there (6 s at most)
   const el=document.getElementById('load'),t0=performance.now(),done=()=>{if(params.has('dev')||ctx.smoke.stats?.().ready!==false||performance.now()-t0>6000)el.hidden=true;else setTimeout(done,100)};done()}

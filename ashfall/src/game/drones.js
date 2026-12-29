@@ -9,7 +9,8 @@ export function createDrones(ctx,R){const pool=[];
     d.onHit=(dmg,info)=>{if(!d.alive)return;d.hurt=2.5;d.hp-=dmg??10;hit?.call(d,dmg,info);if(d.hp<=0)kill(d)};pool.push(d);return d}
   function off(d){d.alive=false;d.object.visible=false;const T=ctx.physics.targets,i=T.indexOf(d);if(i>=0)T.splice(i,1)}
   function kill(d){off(d);R.kills++;R.score+=500;R.addToast('DRONE DOWN',500);ctx.physics.explode?.({pos:d.position.clone(),size:10,power:1,kind:'air',vel:d.velocity})}
-  return{pool,reset(){for(const d of pool)if(d.alive)off(d)},shift(dx,dz){for(const d of pool)if(d.alive){d.position.x+=dx;d.position.z+=dz}},
+  return{pool,/** Drones are pooled and reused: never call their remove(). */
+    reset(){for(const d of pool)if(d.alive)off(d)},shift(dx,dz){for(const d of pool)if(d.alive){d.position.x+=dx;d.position.z+=dz}},
     spawn(n,X,Z){const out=[];for(let i=0;i<n;i++){const d=pool.find(p=>!p.alive)||(pool.length<8?make():null);if(!d)break;const k=i/n*6.283;Object.assign(d,{hp:60,alive:true,hurt:0,cX:X,cZ:Z,rad:380+i*90,dir:i%2?1:-1,h:k,speed:135,climb:0,look:0,floor:0,shot:8+i*4,ph:i*1.7,bank:0});
         d.position.set(ctx.sceneX(X+Math.cos(k)*d.rad),260+i*35,ctx.sceneZ(Z+Math.sin(k)*d.rad));d.object.visible=true;ctx.physics.targets.push(d);out.push(d)}return out},
     update(dt){if(!dt)return;const j=ctx.jet.state;for(const d of pool){if(!d.alive)continue;const p=d.position,X=ctx.absX(p.x),Z=ctx.absZ(p.z);d.hurt=Math.max(0,d.hurt-dt);

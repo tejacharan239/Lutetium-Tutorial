@@ -10,12 +10,12 @@ export function createUI(ctx){
   <main id="menu"><div id="tag"></div><h1 id="title"></h1><div id="sum"></div><div id="acts"><button id="go"></button><button id="air">START IN THE AIR</button></div></main>
   <section id="settings" hidden><h2>SETTINGS</h2><label>GRAPHICS<select id="sQ"><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high">HIGH</option><option value="ultra">ULTRA</option></select></label><p>Changing graphics restarts the game.</p><label>FLIGHT CONTROL<select id="sA"><option value="1">ASSISTED</option><option value="0">DIRECT</option></select></label><p>Assisted turns where you steer and holds your line when you let go. Direct gives you raw roll and pull.</p><label>PITCH<select id="sI"><option value="0">UP = CLIMB</option><option value="1">UP = DIVE</option></select></label><label class="touchOnly">BUTTONS<select id="sH"><option value="left">LEFT HAND</option><option value="right">RIGHT HAND</option></select></label><button id="sX">DONE</button></section>
   <footer><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> FLY</span><span><kbd>SHIFT</kbd> BOOST</span><span><kbd>Q</kbd><kbd>E</kbd> ROLL</span><span><kbd>SPACE</kbd> GUN</span><span><kbd>F</kbd> MISSILE</span><span><kbd>R</kbd> FLARES</span></footer>
-  <div id="pads"><div id="stick" hidden><i></i></div><button id="tBoost">BOOST</button><button id="tGun">GUN</button><button id="tMsl">MSL</button><button id="tFlr">FLR</button><button id="tRoll">ROLL</button></div>`;
+  <div id="pads"><div id="stick" hidden><i></i></div><button id="tBoost">BOOST</button><button id="tGun">GUN</button><button id="tMsl">MSL</button><button id="tFlr">FLR</button><button id="tRoll">ROLL</button><button id="tBrake">BRAKE</button></div>`;
   const R=ctx.rules,A=()=>ctx.audio,cv=$('hud'),g=cv.getContext('2d'),I=ctx.input;let W=1,H=1,pr=1;
   const go=()=>{A().unlock();if(ctx.mode==='pause')ctx.setMode('fly');else if(ctx.mode!=='fly')ctx.start()};
   const pause=()=>{if(ctx.mode==='fly')ctx.setMode('pause')};
   const settings=v=>{$('settings').hidden=!v;if(v&&ctx.mode==='fly')pause()};
-  $('go').onclick=go;$('air').onclick=()=>{A().unlock();ctx.start(ctx.AIR_SPAWN)};$('bPause').onclick=pause;$('bSet').onclick=()=>settings($('settings').hidden);$('sX').onclick=()=>settings(false);
+  $('go').onclick=go;$('air').onclick=()=>{A().unlock();if(ctx.mode==='pause')ctx.start();else ctx.start(ctx.AIR_SPAWN)};$('bPause').onclick=pause;$('bSet').onclick=()=>settings($('settings').hidden);$('sX').onclick=()=>settings(false);
   const wave=()=>$('wave').setAttribute('d',A()?.muted||localStorage.ashMute==='1'?'M16 9l6 6m0-6-6 6':'M15 8q4 4 0 8M18 4q8 8 0 16');$('bSound').onclick=()=>{A().unlock();A().toggle();wave()};wave();
   if(!document.documentElement.requestFullscreen)$('bFull').hidden=true;$('bFull').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
   $('sQ').value=ctx.q.name;$('sQ').onchange=e=>{localStorage.ashQuality=e.target.value;location.reload()};
@@ -28,16 +28,17 @@ export function createUI(ctx){
   document.addEventListener('visibilitychange',()=>document.hidden&&pause());addEventListener('blur',()=>{if(!ctx.params.has('dev'))pause()});
   // touch: drag anywhere on the side without buttons to steer
   let st=null;const hold=(id,k)=>{const b=$(id);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);I.touch[k]=true;b.classList.add('on')};b.onpointerup=b.onpointercancel=()=>{I.touch[k]=false;b.classList.remove('on')}},tap=(id,c)=>{$(id).onpointerdown=e=>{e.preventDefault();I.press(c)}};
-  hold('tBoost','boost');hold('tGun','gun');tap('tMsl','KeyF');tap('tFlr','KeyR');tap('tRoll','KeyE');
+  hold('tBoost','boost');hold('tGun','gun');hold('tBrake','brake');tap('tMsl','KeyF');tap('tFlr','KeyR');tap('tRoll','KeyE');
   addEventListener('pointerdown',e=>{if(ctx.mode!=='fly'||e.pointerType==='mouse'||st||e.target.closest('button')||(document.body.dataset.hand==='left'?e.clientX<W*.38:e.clientX>W*.62))return;st={id:e.pointerId,x:e.clientX,y:e.clientY};const k=$('stick');k.hidden=false;k.style.left=st.x+'px';k.style.top=st.y+'px'});
   addEventListener('pointermove',e=>{if(!st||st.id!==e.pointerId)return;const n=44,dx=e.clientX-st.x,dy=e.clientY-st.y,l=Math.hypot(dx,dy);if(l>n){st.x+=dx*(1-n/l);st.y+=dy*(1-n/l);const k=$('stick');k.style.left=st.x+'px';k.style.top=st.y+'px'}
     const f=v=>Math.sign(v)*clamp((Math.abs(v)-2.5)/(n*.86-2.5))**1.15,x=f(e.clientX-st.x),y=f(e.clientY-st.y);I.touch.x=x;I.touch.y=-y*(I.invert?-1:1);$('stick').firstChild.style.transform=`translate(${x*30}px,${y*30}px)`});
   const up=e=>{if(st?.id===e.pointerId){st=null;I.touch.x=I.touch.y=0;$('stick').hidden=true;$('stick').firstChild.style.transform=''}};addEventListener('pointerup',up);addEventListener('pointercancel',up);
 
+  const SA={l:0,r:0,t:0,b:0},probe=document.createElement('div');probe.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';document.body.append(probe);
   let dead=0;const v=new THREE.Vector3(),v2=new THREE.Vector3(),e=new THREE.Euler(),e2=new THREE.Euler();
-  const U={resize(w,h){W=w;H=h;pr=Math.min(2,devicePixelRatio);cv.width=w*pr;cv.height=h*pr},
-    setMode(m){dead=0;if(m!=='fly'){st=null;Object.assign(I.touch,{x:0,y:0,boost:false,gun:false});$('stick').hidden=true;$('stick').firstChild.style.transform=''}const M={home:['OPEN SKY','ASHFALL','TAKE OFF'],pause:['FLIGHT ON HOLD','PAUSED','RESUME'],dead:[R.cause||'JET LOST','JET DOWN','FLY AGAIN']}[m];if(M){$('tag').textContent=M[0];$('title').textContent=M[1];$('go').innerHTML=M[2]+' <b>»</b>'}
-      $('air').hidden=m!=='dead';$('sum').innerHTML=m==='dead'?`<div><b>${R.score.toLocaleString('en-US')}</b>SCORE</div><div><b>${(R.distance/1000).toFixed(1)} KM</b>FLOWN</div><div><b>${R.missions.done}</b>MISSIONS</div><div><b>${R.best.toLocaleString('en-US')}</b>${R.newBest?'NEW BEST':'BEST'}</div>`:m==='home'&&R.best?`<div><b>${R.best.toLocaleString('en-US')}</b>BEST SCORE</div>`:'';if(m==='fly')$('settings').hidden=true;g.clearRect(0,0,cv.width,cv.height)},
+  const U={resize(w,h){W=w;H=h;const c=getComputedStyle(probe);SA.l=parseFloat(c.paddingLeft)||0;SA.r=parseFloat(c.paddingRight)||0;SA.t=parseFloat(c.paddingTop)||0;SA.b=parseFloat(c.paddingBottom)||0;pr=Math.min(2,devicePixelRatio);cv.width=w*pr;cv.height=h*pr},
+    setMode(m){dead=0;if(m!=='fly'){st=null;Object.assign(I.touch,{x:0,y:0,boost:false,gun:false,brake:false});$('stick').hidden=true;$('stick').firstChild.style.transform=''}const M={home:['OPEN SKY','ASHFALL','TAKE OFF'],pause:['FLIGHT ON HOLD','PAUSED','RESUME'],dead:[R.cause||'JET LOST','JET DOWN','FLY AGAIN']}[m];if(M){$('tag').textContent=M[0];$('title').textContent=M[1];$('go').innerHTML=M[2]+' <b>»</b>'}
+      $('air').hidden=m!=='dead'&&m!=='pause';$('air').textContent=m==='pause'?'RESTART':'START IN THE AIR';$('sum').innerHTML=m==='dead'?`<div><b>${R.score.toLocaleString('en-US')}</b>SCORE</div><div><b>${(R.distance/1000).toFixed(1)} KM</b>FLOWN</div><div><b>${R.missions.done}</b>MISSIONS</div><div><b>${R.best.toLocaleString('en-US')}</b>${R.newBest?'NEW BEST':'BEST'}</div>`:m==='home'&&R.best?`<div><b>${R.best.toLocaleString('en-US')}</b>BEST SCORE</div>`:'';if(m==='fly')$('settings').hidden=true;g.clearRect(0,0,cv.width,cv.height)},
     update(dt){dead+=dt;document.body.classList.toggle('late',dead>.9);if(ctx.mode!=='fly'){if(ctx.mode!=='pause')g.clearRect(0,0,cv.width,cv.height);return}hud()}};
   const C='#fff3dc',OR='#ff7a35',WARN='#ff4a2e',GOOD='#a6f0da';
   function txt(s,x,y,size,align='left',col=C,font='Ash'){g.font=font==='Ash'?`${size}px Ash,sans-serif`:`bold ${size}px ui-monospace,Menlo,Consolas,monospace`;g.textAlign=align;g.fillStyle=col;g.fillText(s,x,y)}
@@ -48,11 +49,12 @@ export function createUI(ctx){
       m3.set(x,k.y??20,z).applyMatrix4(cam.matrixWorldInverse);const front=m3.z<0;v.set(x,k.y??20,z).project(cam);let px=(v.x*.5+.5)*W,py=(-v.y*.5+.5)*H;const c=k.kind==='base'?GOOD:k.kind==='gate'||k.kind==='lineup'?'#ffd9a0':OR,rx=Math.min(W*.42,300*u),ry=Math.min(H*.26,190*u);
       const inside=front&&((px-cx)/rx)**2+((py-cy)/ry)**2<1;g.strokeStyle=g.fillStyle=c;g.globalAlpha=k.kind==='base'?.65:1;const lab=d<950?Math.round(d/10)*10+' M':(d/1000).toFixed(1)+' KM';
       if(inside){const q=7*u;g.beginPath();if(k.kind==='gate'){const F=H/(2*Math.tan(cam.fov*Math.PI/360))/Math.max(30,d),a=Math.max(q,Math.min(k.w,60)*F/2),b=Math.max(q,Math.min(k.h,45)*F/2);g.rect(px-a,py-b,a*2,b*2)}else{g.moveTo(px,py-q);g.lineTo(px+q,py);g.lineTo(px,py+q);g.lineTo(px-q,py);g.closePath()}g.stroke();txt(k.kind==='base'?'BASE '+lab:k.kind==='lineup'?'LINE UP '+lab:k.kind==='gate'?'GATE '+lab:lab,px,py-13*u,10*u,'center',c,'m')}
-      else{const a=front?Math.atan2((py-cy)/ry,(px-cx)/rx):Math.atan2(.35,m3.x>0?1:-1);px=cx+Math.cos(a)*rx;py=cy+Math.sin(a)*ry;const q=9*u;g.beginPath();g.moveTo(px+Math.cos(a)*q,py+Math.sin(a)*q);g.lineTo(px+Math.cos(a+2.4)*q,py+Math.sin(a+2.4)*q);g.lineTo(px+Math.cos(a-2.4)*q,py+Math.sin(a-2.4)*q);g.closePath();g.fill();txt(lab,px-Math.cos(a)*26*u,py-Math.sin(a)*16*u+4*u,10*u,'center',c,'m')}
+      else{const a=front?Math.atan2((py-cy)/ry,(px-cx)/rx):Math.atan2(.35,m3.x>0?1:-1);px=cx+Math.cos(a)*rx;py=cy+Math.sin(a)*ry;if(Math.abs(py-cy)<46*u&&Math.abs(px-cx)>90*u)py=cy+58*u; // clear of the speed and height read-outs
+      const q=9*u;g.beginPath();g.moveTo(px+Math.cos(a)*q,py+Math.sin(a)*q);g.lineTo(px+Math.cos(a+2.4)*q,py+Math.sin(a+2.4)*q);g.lineTo(px+Math.cos(a-2.4)*q,py+Math.sin(a-2.4)*q);g.closePath();g.fill();txt(lab,px-Math.sign(Math.cos(a))*16*u,py+4*u,10*u,Math.cos(a)>0?'right':'left',c,'m')}
       g.globalAlpha=1}}
   let map=null;
   /** Round, heading-up map: 3 km across, objectives on the rim when further away. */
-  function minimap(u,m,small){const j=ctx.jet.state;if(!map)try{map=ctx.world.mapCanvas()}catch{return}const r=(small?46:66)*Math.max(u,.8),x=W-m-r,y=small?m+62+r:H-m-r,S=r/1500,X=ctx.absX(j.position.x),Z=ctx.absZ(j.position.z),h=j.heading||0;g.save();g.shadowBlur=0;g.beginPath();g.arc(x,y,r,0,7);g.fillStyle='#0a1218c8';g.fill();g.save();g.clip();g.translate(x,y);g.rotate(h);g.globalAlpha=.9;const k=S*2*HALF;g.drawImage(map,-(X+HALF)*S,-(Z+HALF)*S,k,k);
+  function minimap(u,mr,small,m){const j=ctx.jet.state;if(!map)try{map=ctx.world.mapCanvas()}catch{return}const r=(small?46:66)*Math.max(u,.8),x=W-mr-r,y=small?m+62+r:H-m-r,S=r/1500,X=ctx.absX(j.position.x),Z=ctx.absZ(j.position.z),h=j.heading||0;g.save();g.shadowBlur=0;g.beginPath();g.arc(x,y,r,0,7);g.fillStyle='#0a1218c8';g.fill();g.save();g.clip();g.translate(x,y);g.rotate(h);g.globalAlpha=.9;const k=S*2*HALF;g.drawImage(map,-(X+HALF)*S,-(Z+HALF)*S,k,k);
     g.globalAlpha=1;g.fillStyle='#a6f0da';g.fillRect((RUNWAY.X-26-X)*S,(RUNWAY.Z1-Z)*S,Math.max(2,52*S),(RUNWAY.Z0-RUNWAY.Z1)*S);
     for(const T of ctx.physics.targets){if(!T.alive||T.friendly)continue;g.fillStyle=WARN;g.beginPath();g.arc((ctx.absX(T.position.x)-X)*S,(ctx.absZ(T.position.z)-Z)*S,2.6*u,0,7);g.fill()}g.restore();
     g.strokeStyle='#fff3dc70';g.lineWidth=1;g.beginPath();g.arc(x,y,r,0,7);g.stroke();
@@ -60,7 +62,7 @@ export function createUI(ctx){
     g.fillStyle=C;g.beginPath();g.moveTo(x,y-7*u);g.lineTo(x+5*u,y+6*u);g.lineTo(x,y+3*u);g.lineTo(x-5*u,y+6*u);g.fill();g.restore();g.shadowBlur=5}
   function hud(){const j=ctx.jet.state,u=clamp(Math.min(W/1280,H/720),.62,1.5),cx=W/2,cy=H*.46,m=Math.max(18,W*.04),small=W<760,t=R.time||0;g.setTransform(pr,0,0,pr,0,0);g.clearRect(0,0,W,H);g.shadowColor='#000a';g.shadowBlur=5;g.lineWidth=1.5*u;g.strokeStyle=C;
     // score and hull
-    txt(String(R.score).padStart(6,'0'),m,m+24*u,36*u);txt((R.distance/1000).toFixed(2)+' KM'+(R.combo>1?'   ×'+R.combo:''),m,m+46*u,12*u,'left',R.combo>1?OR:C,'m');
+    const mx=Math.max(m,SA.l+8),mr=Math.max(m,SA.r+8);txt(String(R.score).padStart(6,'0'),mx,m+24*u,36*u);txt((R.distance/1000).toFixed(2)+' KM'+(R.combo>1?'   ×'+R.combo:''),mx,m+46*u,12*u,'left',R.combo>1?OR:C,'m');
     // speed / altitude either side of the aiming mark
     const dx=Math.min(W*.3,330*u),gx=(x,s,big,lab,al)=>{const d=al==='right'?-1:1;g.beginPath();g.moveTo(x,cy-20*u);g.lineTo(x,cy+22*u);g.strokeStyle=OR;g.stroke();txt(big,x+d*9*u,cy+13*u,27*u,al);txt(lab,x+d*9*u,cy-10*u,10*u,al,'#fff3dcb0','m')};
     gx(cx-dx,1,String(Math.round(j.speed*3.6)),'KM/H','right');gx(cx+dx,1,String(Math.round(j.position.y)),'ALT M','left');
@@ -76,7 +78,7 @@ export function createUI(ctx){
     const steer=COARSE?'DRAG':'PRESS',boost=COARSE?'HOLD BOOST':'HOLD SHIFT';
     if(R.warn>0&&(t*6%1<.65)){msg='MISSILE   FLARES '+(COARSE?'FLR':'[R]');col='#fff';bg='#c22412d0'}
     else if(R.prompt==='throttle'){msg=boost+' TO TAKE OFF'}
-    else if(R.prompt==='pull'){msg=COARSE?'DRAG UP TO CLIMB':(I.invert?'PRESS S':'PRESS W')+' TO CLIMB';col=GOOD}
+    else if(R.prompt==='pull'){msg=COARSE?(I.invert?'DRAG DOWN TO CLIMB':'DRAG UP TO CLIMB'):(I.invert?'PRESS S':'PRESS W')+' TO CLIMB';col=GOOD}
     else if(R.edge){msg='EDGE OF THE SECTOR   TURN BACK';col='#ffc58a'}
     else if(R.radar>.12&&!R.low){msg=R.radar>=1?'RADAR LOCK   GET BELOW 100 M':'RADAR SEES YOU   GET LOW';col=R.radar>=1?'#fff':'#ffc58a';if(R.radar>=1)bg='#c22412d0'}
     else if(ta<(R.toast?.big?2.6:1.1)&&(R.toast.pts||R.toast.big)){msg=R.toast.text+(R.toast.pts?'   +'+R.toast.pts:'');col='#16181b';bg='#ff7a35e8'}
@@ -84,10 +86,10 @@ export function createUI(ctx){
     if(msg){g.font=`${20*u}px Ash,sans-serif`;const w=g.measureText(msg).width/2+22*u;g.shadowBlur=0;g.fillStyle=bg;g.beginPath();g.moveTo(cx-w,my-17*u);g.lineTo(cx+w-8*u,my-17*u);g.lineTo(cx+w,my+15*u);g.lineTo(cx-w+8*u,my+15*u);g.fill();txt(msg,cx,my+7*u,20*u,'center',col)}
     if(M&&!j.onGround){g.shadowBlur=5;txt(M.title+'  '+M.got+' / '+M.total,cx,my+36*u,14*u,'center',C,'m');if(M.t<9)txt(M.hint,cx,my+54*u,11*u,'center','#fff3dcc0','m')}
     else if(R.air&&(R.missiles===0||R.hull<.4))txt('AIRPORT: LAND OR FLY LOW OVER THE RUNWAY TO REARM',cx,my+36*u,11*u,'center','#fff3dcc0','m');
-    minimap(u,m,small);
+    minimap(u,mr,small,m);
     // bottom row: hull, boost, stores
     const top=small||COARSE,by=top?m+84*u:H-m-6*u,bw=top?110*u:170*u,bar=(x,y,val,lab,c)=>{g.shadowBlur=4;txt(lab,x,y-7*u,10*u,'left',C,'m');g.fillStyle='#fff3dc38';g.fillRect(x,y,bw,4*u);g.fillStyle=c;g.fillRect(x,y,bw*clamp(val),4*u)};
-    bar(m,by,R.hull,'HULL',R.hull<.35?WARN:C);if(!top)bar(m+bw+26*u,by,j.fuel,'BOOST',OR);else bar(m,by+24*u,j.fuel,'BOOST',OR);
-    if(!COARSE){const mr=small?0:158*u;txt('MISSILES '+R.missiles+'   FLARES '+R.flares,W-m-mr,small?Math.max(by+2*u,196):by+2*u,12*u,'right',R.flares||R.missiles?C:WARN,'m')}else{$('tMsl').textContent='MSL '+R.missiles;$('tFlr').textContent='FLR '+R.flares}
+    bar(mx,by,R.hull,'HULL',R.hull<.35?WARN:C);if(!top)bar(mx+bw+26*u,by,j.fuel,'BOOST',OR);else bar(mx,by+24*u,j.fuel,'BOOST',OR);
+    if(!COARSE){const mq=small?0:158*u;txt('MISSILES '+R.missiles+'   FLARES '+R.flares,W-mr-mq,small?Math.max(by+2*u,196):by+2*u,12*u,'right',R.flares||R.missiles?C:WARN,'m')}else{$('tMsl').textContent='MSL '+R.missiles;$('tFlr').textContent='FLR '+R.flares;$('tMsl').style.opacity=R.lock&&R.lockT>=1?1:.5}
     if(j.assist===false)txt('DIRECT CONTROL',cx,H-m,11*u,'center','#fff3dcb0','m');g.shadowBlur=0}
   return U}

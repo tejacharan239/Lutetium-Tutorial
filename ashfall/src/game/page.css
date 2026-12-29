@@ -30,3 +30,4 @@ footer{pointer-events:none}main{z-index:1}@media(max-height:360px){footer{displa
 #acts{display:flex;flex-wrap:wrap;gap:14px;align-items:center}#air{height:clamp(48px,7.4vh,68px);padding:0 22px;font-size:12px}[data-mode=home] #shade{background:linear-gradient(90deg,#070b10b0,#070b1030 45%,transparent 62%),linear-gradient(transparent 66%,#060b12c0)}
 @media(max-aspect-ratio:1){[data-mode=home] main{top:auto;bottom:11%;transform:none}[data-mode=home] #shade{background:linear-gradient(transparent 45%,#060a0ee0)}}
 @media(max-aspect-ratio:1){footer{display:none}}
+#tBrake{bottom:182px;left:calc(max(22px,env(safe-area-inset-left)) + 84px)}[data-hand=right] #tBrake{left:auto;right:calc(max(22px,env(safe-area-inset-right)) + 84px)}

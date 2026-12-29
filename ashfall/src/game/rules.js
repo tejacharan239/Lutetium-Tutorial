@@ -21,9 +21,11 @@ export function createRules(ctx){
   ctx.events.on('touchdown',e=>{if(fly()&&R.air){R.landed++;R.score+=1000;R.addToast((e?.sink??3)<2?'PERFECT LANDING':'LANDED',1000,true)}});
   ctx.events.on('targetDestroyed',e=>{if(!fly()||(e.owner&&e.owner!=='player'))return;R.kills++;R.score+=300;R.addToast('TARGET DESTROYED',300)});
   ctx.events.on('crash',e=>{if(!R.cause||R.hull>0){const k=e.hit?.collider?.kind||e.hit?.kind;R.cause=k==='building'?'HIT A BUILDING':k==='obstacle'||k==='prop'?'HIT AN OBSTACLE':k==='water'?'HIT THE WATER':'HIT THE GROUND'}
-    R.newBest=R.score>R.best;if(R.newBest){R.best=R.score;localStorage.ashBest2=R.best}deadT=0;ctx.timeScale=.3});
+    R.saveBest();R.newBest=R.score>0&&R.score>R.bestBefore;deadT=0;ctx.timeScale=.3});
+  R.saveBest=()=>{if(R.score>R.best){R.best=R.score;try{localStorage.ashBest2=R.best}catch{}}};R.bestBefore=R.best;
+  ctx.events.on('mode',m=>{if(m.mode==='pause')R.saveBest()});addEventListener('pagehide',R.saveBest);
   R.hostileShot=(pos,vel,quat)=>{ctx.physics.fireMissile?.({pos,vel,quat,target:null,owner:'hostile'});ctx.events.emit('missileLaunch',{owner:'hostile',pos});R.addToast('MISSILE LAUNCH',0)};
-  R.reset=s=>{for(const t of R.guns)t.remove?.();R.guns.length=0;Object.assign(R,{score:0,combo:0,hull:1,missiles:R.maxMissiles,flares:8,distance:0,kills:0,time:0,toast:null,lock:null,lockT:0,warn:0,radar:0,cause:'',newBest:false,hurtT:-9,prompt:'',air:!s.ground,landed:0});lastBarrel=-9;rearm=0;ctx.timeScale=1;R.drones.reset();for(const d of R.drones.pool)d.losT=-1;R.missions.reset()};
+  R.reset=s=>{R.saveBest();R.bestBefore=R.best;for(const t of R.guns)t.remove?.();R.guns.length=0;Object.assign(R,{score:0,combo:0,hull:1,missiles:R.maxMissiles,flares:8,distance:0,kills:0,time:0,toast:null,lock:null,lockT:0,warn:0,radar:0,cause:'',newBest:false,hurtT:-9,prompt:'',air:!s.ground,landed:0});lastBarrel=-9;rearm=0;ctx.timeScale=1;R.drones.reset();for(const d of R.drones.pool)d.losT=-1;R.missions.reset()};
   R.shift=(dx,dz)=>R.drones.shift(dx,dz);
   R.update=dt=>{const f=fx(),j=jet();f.damage=Math.max(0,(f.damage||0)-dt*.8,R.hull<.35&&fly()?.22:0);f.boost=j.onGround?0:j.boost;f.flash=Math.max(0,(f.flash||0)-dt*3);
     if(ctx.mode==='dead'){deadT+=dt;if(deadT>1.2)ctx.timeScale=Math.min(1,ctx.timeScale+dt);R.drones.update(dt);return}
@@ -39,7 +41,8 @@ export function createRules(ctx){
     if(I.gun&&P.fireGun){gunAcc+=dt*60;const dir=c.copy(b);let n=0;
       if(best){const d=best.position.distanceTo(j.position),T=d/1050;a.copy(best.position).addScaledVector(best.velocity,T).addScaledVector(j.velocity,-T);a.y+=4.9*T*T;a.sub(j.position).normalize();if(a.dot(b)>.98)dir.lerp(a,.8).normalize()}
       while(gunAcc>=1&&n++<4){gunAcc--;P.fireGun((j.gunMuzzle?j.gunMuzzle.clone():new THREE.Vector3(0,.3,-7)).applyQuaternion(j.quaternion).add(j.position),dir,j.velocity)}R.firing=true}else{R.firing=false;gunAcc=0}
-    if(I.missile&&R.missiles>0){R.missiles--;const py=j.pylons?.[R.missiles%j.pylons.length],m=(py?py.clone():new THREE.Vector3(3,-.6,0)).applyQuaternion(j.quaternion).add(j.position);P.fireMissile({pos:m,vel:j.velocity.clone(),quat:j.quaternion.clone(),target:R.lockT>=1?R.lock:null,owner:'player'});ctx.events.emit('missileLaunch',{owner:'player',pos:m})}
+    if(I.missile&&R.missiles>0&&!(R.lock&&R.lockT>=1))R.addToast(R.lock?'LOCKING':'NO LOCK',0);
+    else if(I.missile&&R.missiles>0){R.missiles--;const py=j.pylons?.[R.missiles%j.pylons.length],m=(py?py.clone():new THREE.Vector3(3,-.6,0)).applyQuaternion(j.quaternion).add(j.position);P.fireMissile({pos:m,vel:j.velocity.clone(),quat:j.quaternion.clone(),target:R.lockT>=1?R.lock:null,owner:'player'});ctx.events.emit('missileLaunch',{owner:'player',pos:m})}
     if(I.flare&&R.flares>0){R.flares--;for(let i=0;i<5;i++)P.addFlare?.({pos:j.position.clone(),vel:j.velocity.clone().multiplyScalar(.75).add(new THREE.Vector3((i-2)*12,-10+Math.abs(i-2)*3,0))});ctx.events.emit('flare',{})}}
   // Launchers see you when you are high: below 110 m the city hides you.
   const g={};function threats(dt){const P=ctx.physics,j=jet(),X=ctx.absX(j.position.x),Z=ctx.absZ(j.position.z);R.warn=0;R.warnDir=null;const m=P.incoming?.();if(m&&m.dist<2400){R.warn=1-m.dist/2400;R.warnDir=m.missile.position}

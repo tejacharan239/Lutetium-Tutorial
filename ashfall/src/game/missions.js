@@ -24,13 +24,13 @@ export function createMissions(ctx,R){
     M.cur=m;R.addToast(m.title,0,true);ctx.events.emit('mission',{state:'start',m})}
   const next=()=>{if(!order.length){order=['strike','run','patrol','convoy'];for(let i=3;i>0;i--){const j=Math.floor(r()*(i+1));[order[i],order[j]]=[order[j],order[i]]}}return order.pop()};
   ctx.events.on('gate',()=>{const m=M.cur;if(ctx.mode!=='fly')return;R.score+=150;R.addToast('GATE',150);if(m?.type==='run'){m.got++;(m.seen||(m.seen=new Set())).add(m.gate);m.gate=null}});
-  M.reset=()=>{for(const i of M.cur?.items||[])i.target.remove?.();M.cur=null;M.level=M.done=0;M.markers.length=0;order=[];r=rng((Math.random()*1e9)|0);M.wait=3};
+  M.reset=()=>{for(const i of M.cur?.items||[])if(i.ground)i.target.remove?.();M.cur=null;M.level=M.done=0;M.markers.length=0;order=[];r=rng((Math.random()*1e9)|0);M.wait=3};
   M.update=dt=>{M.markers.length=0;const m=M.cur;
     if(!J().onGround||m){if(!m){if((M.wait-=dt)<=0)begin(M.done===0?'patrol':next())}
       else{m.t+=dt;let left=0,o=0;for(const i of m.items){if(i.target.alive){left++;const p=i.target.position;M.markers.push({X:ctx.absX(p.x),Z:ctx.absZ(p.z),y:p.y,kind:i.ground?'ground':'air',n:++o})}}if(m.items.length)m.got=m.total-left;
         if(m.type==='run'&&!m.gate){nearGates(m);m.gate=m.near[0];m.leg=0}
         if(m.type==='run')guide(m);
-        if(m.got<m.total&&m.t>240&&(m.last??0)<m.t-90){for(const i of m.items)i.target.remove?.();if(m.type==='patrol')R.drones.reset();M.cur=null;M.wait=2;R.addToast('NEW ORDERS',0,true);return} // never stranded on one objective
+        if(m.got<m.total&&m.t>240&&(m.last??0)<m.t-90){for(const i of m.items)if(i.ground)i.target.remove?.();if(m.type==='patrol')R.drones.reset();M.cur=null;M.wait=2;R.addToast('NEW ORDERS',0,true);return} // never stranded on one objective
         if(m.got!==m.seenGot){m.seenGot=m.got;m.last=m.t}
         if(m.got>=m.total){const pts=1000+250*M.level;R.score+=pts;R.addToast('MISSION COMPLETE',pts,true);R.hull=Math.min(1,R.hull+.2);R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(8,R.flares+2);M.level++;M.done++;M.cur=null;M.wait=5;ctx.events.emit('mission',{state:'done',m})}}}
     M.markers.push({X:RUNWAY.X,Z:(RUNWAY.Z0+RUNWAY.Z1)/2,y:20,kind:'base'})};
