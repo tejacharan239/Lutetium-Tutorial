@@ -76,7 +76,7 @@ void main(){float a=(v.x-.5)*2.*PI,e=(v.y-.5)*PI;vec3 d=vec3(cos(a)*cos(e),sin(e
  vec3 g=vec3(.050,.046,.044)+h*.10;g=mix(h*.55,g,smoothstep(.0,.28,-d.y));
  o=vec4(mix(c,g,smoothstep(.0,-.04,d.y)),1.);}`;
 export function createSky(ctx,noise){
-  const r=ctx.renderer,hi=ctx.q.detail>=2,W=hi?4096:2048,H=hi?1024:512,HF={type:THREE.HalfFloatType,depthBuffer:false,generateMipmaps:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,wrapS:THREE.RepeatWrapping};
+  const r=ctx.renderer,hi=ctx.q.detail>=2,W=hi?4096:3072,H=hi?1024:768,HF={type:THREE.HalfFloatType,depthBuffer:false,generateMipmaps:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,wrapS:THREE.RepeatWrapping};
   const lut=new THREE.WebGLRenderTarget(256,64,HF),sky=new THREE.WebGLRenderTarget(W,H,HF),env=new THREE.WebGLRenderTarget(512,256,HF);
   const u={uSunDir:ctx.uniforms.uSunDir,uLUT:{value:lut.texture},uNoise:{value:noise},uSky:{value:sky.texture}};
   const a=fsPass(ATMO,u);a.render(r,lut);
@@ -84,7 +84,9 @@ export function createSky(ctx,noise){
   const at=(d,out)=>{const x=Math.min(255,Math.max(0,((Math.atan2(d.x,-d.z)/(2*Math.PI)+.5)*256)|0)),y=Math.min(63,(Math.sqrt(Math.max(0,Math.asin(d.y))/(Math.PI/2))*64)|0),i=(y*256+x)*4,f=THREE.DataUtils.fromHalfFloat;return out.setRGB(f(px[i]),f(px[i+1]),f(px[i+2]),THREE.LinearSRGBColorSpace)};
   const V=(x,y,z)=>new THREE.Vector3(x,y,z).normalize(),s=ctx.uniforms.uSunDir.value;
   const colors={zenith:at(V(0,1,.01),new THREE.Color()),horizon:at(V(1,.05,0),new THREE.Color()),sun:at(V(s.x,.05,s.z),new THREE.Color()),ground:new THREE.Color(.075,.066,.06)};
-  const b=fsPass(SKY,u,{defines:{NCL:hi?26:15}});b.render(r,sky);const c=fsPass(ENV,u);c.render(r,env);r.setRenderTarget(null);a.dispose();b.dispose();c.dispose();
+  const b=fsPass(SKY,u,{defines:{NCL:hi?26:15}});const raw=new THREE.WebGLRenderTarget(W,H,HF);b.render(r,raw);
+  // the cloud march is jittered per texel in a pattern whose 3x3 average is even: this filter removes the grain and little else
+  u.uRaw={value:raw.texture};const f=fsPass(`uniform sampler2D uRaw;in vec2 v;out vec4 o;void main(){vec2 p=1./vec2(textureSize(uRaw,0));vec4 s=vec4(0);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)s+=textureLod(uRaw,v+vec2(x,y)*p,0.);o=s/9.;}`,u);f.render(r,sky);f.dispose();const c=fsPass(ENV,u);c.render(r,env);r.setRenderTarget(null);a.dispose();b.dispose();c.dispose();raw.dispose();delete u.uRaw;
   env.texture.mapping=THREE.EquirectangularReflectionMapping;env.texture.colorSpace=THREE.LinearSRGBColorSpace;
   // The dome is drawn in the main scene at the far plane so geometry edges blend against real sky.
   const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,depthWrite:false,side:THREE.BackSide,uniforms:u,

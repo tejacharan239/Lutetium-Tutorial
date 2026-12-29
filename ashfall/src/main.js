@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {emitter} from './core/events.js';
-import {pickTier} from './core/quality.js';
+import {pickTier,renderRatio,outputRatio} from './core/quality.js';
+import {createAutoscale} from './core/autoscale.js';
 import {createWorld} from '#world';
 import {createBuildings} from '#buildings';
 import {createPhysics} from '#physics';
@@ -51,10 +52,12 @@ ctx.advance=dt=>{ // one visual frame of simulation, no drawing
   camera.updateMatrixWorld();ctx.rules.update(dt);ctx.buildings.update(dt);ctx.atmos.update(dt);ctx.ui.update(dt);ctx.audio.update(dt);
 };
 ctx.draw=()=>{renderer.info.reset();ctx.buildings.pipeline.render()};
-let scale=1;
-function resize(){const w=innerWidth,h=innerHeight,pr=Math.min(devicePixelRatio,q.pixelRatio)*scale;camera.aspect=w/h;camera.updateProjectionMatrix();
-  renderer.setPixelRatio(pr);renderer.setSize(w,h,false);ctx.buildings.pipeline.setSize(Math.round(w*pr),Math.round(h*pr));ctx.ui.resize?.(w,h)}
-addEventListener("resize",()=>{resize();if(ctx.mode==="pause")ctx.draw()});ctx.resize=resize;
+let scale=1;const auto=createAutoscale();
+function resize(){const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),d=devicePixelRatio||1,base=renderRatio(q,w,h,d),out=outputRatio(base,w,h,d),pr=base*scale;
+  auto.setMin(Math.min(1,Math.max(.6,(w<900?1:.6)/base))); // never coarser than one pixel per CSS pixel on a phone
+  camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setPixelRatio(out);renderer.setSize(w,h,false);
+  ctx.buildings.pipeline.setSize(Math.round(w*pr),Math.round(h*pr),Math.floor(w*out),Math.floor(h*out));ctx.ui.resize?.(w,h)}
+addEventListener("resize",()=>{resize();if(ctx.mode==="pause")ctx.draw()});ctx.resize=resize;ctx.auto=auto;
 ctx.setScale=s=>{scale=s;resize()};
 for(const m of mods)m.reset?.(0);
 resize();ctx.setMode('home');
@@ -62,11 +65,11 @@ window.__game=ctx;
 if(!params.has('dev')){ctx.advance(1/60);ctx.draw()} // compiles shaders behind the loading screen
 document.getElementById('load').hidden=true;
 if(!params.has('dev')){ // normal play. In dev mode the screenshot tool drives advance()/draw().
-  let last=performance.now(),sum=0,n=0,slow=0;
-  const loop=t=>{requestAnimationFrame(loop);const ms=t-last;last=t;if(ctx.mode==='pause'||document.hidden)return;
-    if(ms<250){sum+=ms;if(++n===60){const avg=sum/60;sum=n=0;const s=avg>21?Math.max(.55,scale-.1):avg<15?Math.min(1,scale+.05):scale;if(s!==scale)ctx.setScale(s);
-      // still slow at the smallest resolution: start one tier lower next time and say so
-      if(scale<=.56&&avg>30&&++slow===3&&!localStorage.ashQuality){const o=['low','medium','high','ultra'],i=o.indexOf(q.name);if(i>0){localStorage.ashAuto=o[i-1];ctx.rules.addToast('RUNNING SLOW   LOWER GRAPHICS IN SETTINGS',0)}}}}
+  let last=performance.now();
+  const loop=t=>{requestAnimationFrame(loop);const ms=t-last;last=t;if(ctx.mode==='pause'||document.hidden){auto.pause();return}
+    const to=auto.frame(ms);if(to!==null)ctx.setScale(to);
+    // still slow at the smallest resolution: start one tier lower next time and say so
+    if(auto.slow===4&&!localStorage.ashQuality){const o=['low','medium','high','ultra'],i=o.indexOf(q.name);if(i>0&&localStorage.ashAuto2!==o[i-1]){localStorage.ashAuto2=o[i-1];ctx.rules.addToast('RUNNING SLOW   LOWER GRAPHICS IN SETTINGS',0)}}
     ctx.advance(Math.min(.05,ms/1000));ctx.draw()};
   requestAnimationFrame(loop);
 }

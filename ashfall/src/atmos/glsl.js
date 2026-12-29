@@ -10,10 +10,12 @@ export const HAZE=SKYMAP+/*glsl*/`
 uniform sampler2D uHazeLUT;
 const float HZ=210.;
 const vec3 HB=vec3(.92,1.,1.12);
-float hazeOD(float y0,float dy,float t){float k=dy*t/HZ;float f=abs(k)<1e-3?1.:(1.-exp(-k))/k;float o=t*(.00086*exp(-max(y0,0.)/HZ)*f+.00015);return o*o/(o+.13);} // second factor keeps the first 200 m clear
+float hazeOD(float y0,float dy,float t){float k=dy*t/HZ;float f=abs(k)<1e-3?1.:(1.-exp(-k))/k;float o=t*(.00070*exp(-max(y0,0.)/HZ)*f+.00015);return o*o/(o+.13);} // second factor keeps the first 200 m clear
 vec3 hazeT(float od){return exp(-od*HB);}
 // rgb: in-scattered colour at full opacity, shaft 0..1 darkens the part that comes straight from the sun
-vec3 hazeCol(vec3 rd,float shaft){vec4 l=textureLod(uHazeLUT,skyUV(vec3(rd.x,max(rd.y,.012),rd.z)),0.);float w=min(sqrt(l.a)*1.02,1.)*(1.-shaft);return l.rgb*(1.-w)+vec3(.105,.130,.148)*w;}
+vec3 hazeCol(vec3 rd,float shaft){vec4 l=textureLod(uHazeLUT,skyUV(vec3(rd.x,max(rd.y,.012),rd.z)),0.);float w=min(sqrt(l.a)*1.02,1.)*(1.-shaft);
+ // looking down, the haze lies in the shade of the towers
+ return (l.rgb*(1.-w)+vec3(.105,.130,.148)*w)*mix(1.,.50,smoothstep(.0,.45,-rd.y));}
 `;
 // Black-body-like emission: x 0 (smouldering) .. 1 (white-hot). HDR.
 export const BB=/*glsl*/`

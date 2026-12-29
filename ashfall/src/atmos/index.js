@@ -73,7 +73,7 @@ export function createAtmos(ctx){
       if(b.type===3){const g=b.grow??1.5;V[j].set(x,b.y,zz,3);V[j+1].set(b.R*(.2+.8*ease(t*g)),b.r1*(.6+t*.5),0,b.sig*(1-k));V[j+2].set(0,0,b.seed,0);V[j+3].set(t*.1,0,b.alb,-.25+k*k*1.1)}
       else{const g=b.grow??4.6,R=b.R*(.30+.70*ease(t*g))*(1+t*.10);V[j].set(x,b.y+b.vy*ease(t)+b.rise*t,zz,1);V[j+1].set(R,b.sq,b.roll*ease(t*1.1),b.sig);V[j+2].set(0,0,b.seed,0);V[j+3].set(t*.05,b.heat*(.62+.38*Math.exp(-t*14))*Math.exp(-t*b.cool),b.alb*(1+k*.5),(b.heat?-.16:.10)+Math.pow(k,1.6)*1.35)}}
     let b0=null,b1=null;for(const b of banks){b.wz=b.z+b.chunk.group.position.z;const dz=cz-b.wz;b.d=dz>-b.rz&&dz<900?Math.abs(dz):1e9;if(b.d<1e9){if(!b0||b.d<b0.d){b1=b0;b0=b}else if(!b1||b.d<b1.d)b1=b}}
-    for(const b of[b0,b1])if(b&&n<NV-3){const j=n*4,e=clamp((900-b.d)/300,0,1);n++;V[j].set(b.x,b.y,b.wz,2);V[j+1].set(b.rx,b.ry,b.rz,b.sig*e);V[j+2].set(0,0,b.seed,0);V[j+3].set(0,0,.5,.05)}
+    for(const b of[b0,b1])if(b&&n<NV-3){const j=n*4,e=clamp((900-b.d)/300,0,1);n++;V[j].set(b.x,b.y,b.wz,2);V[j+1].set(b.rx,b.ry,b.rz,b.sig*e*.65);V[j+2].set(0,0,b.seed,0);V[j+3].set(0,0,.5,.05)}
     order.sort(byScore);const room=NV-n,want=Math.max(1,room-2),W=U.uWind.value;
     for(let i=0;i<order.length;i++){const f=order[i],tgt=i<want?1:0;f.w=snap?tgt:clamp(f.w+(tgt>f.w?dt*1.4:-dt*2.2),0,1);f.rank=i}
     let used=0;for(let i=0;i<order.length&&used<room;i++){const f=order[i];if(f.w<=.01)continue;const j=n*4;n++;used++;

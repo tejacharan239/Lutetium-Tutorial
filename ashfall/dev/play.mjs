@@ -14,7 +14,7 @@ await p.click('#bSet');await p.selectOption('#sA','0');a=await st();ok('direct c
 a=await p.evaluate(()=>{const c=window.__game,k=(t,n)=>dispatchEvent(new KeyboardEvent(t,{code:n})),X=()=>{const j=c.jet.state.position,P=c.world.project(j.x,j.z,{s:0,u:0});return P.u},run=t=>{for(let i=0;i<Math.round(t*60);i++)c.advance(1/60)};
   c.start(300);run(.6);const o={},x0=X();k('keydown','KeyD');run(.07);k('keyup','KeyD');run(.8);o.tap=X()-x0;const x1=X();k('keydown','KeyA');run(.5);k('keyup','KeyA');const x2=X();run(.8);o.hold=x2-x1;o.slide=X()-x2;
   const pe=(t,x,y)=>(t==='pointerdown'?document.getElementById('view'):window).dispatchEvent(new PointerEvent(t,{pointerId:7,pointerType:'touch',clientX:x,clientY:y,bubbles:true}));
-  pe('pointerdown',60,120);pe('pointermove',190,120);c.advance(1/60);o.full=c.input.roll;pe('pointermove',120,120);c.advance(1/60);o.rev=c.input.roll;pe('pointerup',120,120);c.advance(1/60);o.up=c.input.roll;return o});
+  pe('pointerdown',230,120);pe('pointermove',360,120);c.advance(1/60);o.full=c.input.roll;pe('pointermove',290,120);c.advance(1/60);o.rev=c.input.roll;pe('pointerup',290,120);c.advance(1/60);o.up=c.input.roll;return o});
 ok('key tap nudges',a.tap>.5&&a.tap<4,a.tap.toFixed(1)+' m');ok('key hold moves, release stops',a.hold<-9&&a.slide>-8&&a.slide<0,`${a.hold.toFixed(1)} m in 0.5 s, then ${a.slide.toFixed(1)} m`);ok('touch stick reverses without dragging back',a.full===1&&a.rev<-.5&&a.up===0,JSON.stringify([a.full,a.rev,a.up]));
 await p.evaluate(()=>window.__game.start(0));
 await p.keyboard.down('KeyS');await until(()=>window.__game.mode==='dead');await p.keyboard.up('KeyS');ok('diving into the street ends the flight',true,await p.textContent('#tag'));

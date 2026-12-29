@@ -7,7 +7,7 @@ const COARSE=matchMedia('(pointer:coarse)').matches;
 export function createUI(ctx){
   $('ui').innerHTML=`<header>${LOGO}<span>SECTOR 07</span><button id="bPause" title="Pause" aria-label="Pause">II</button><button id="bSet" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/></svg></button><button id="bSound" title="Sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="wave"/></svg></button><button id="bFull" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></header>
   <main id="menu"><div id="tag"></div><h1 id="title"></h1><div id="sum"></div><button id="go"></button></main>
-  <section id="settings" hidden><h2>SETTINGS</h2><label>GRAPHICS<select id="sQ"><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high">HIGH</option><option value="ultra">ULTRA</option></select></label><p>Changing graphics restarts the game.</p><label>FLIGHT CONTROL<select id="sA"><option value="1">ASSISTED</option><option value="0">DIRECT</option></select></label><p>Assisted levels the wings and follows the avenue. Direct gives you raw roll and pull.</p><label>PITCH<select id="sI"><option value="0">UP = CLIMB</option><option value="1">UP = DIVE</option></select></label><button id="sX">DONE</button></section>
+  <section id="settings" hidden><h2>SETTINGS</h2><label>GRAPHICS<select id="sQ"><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high">HIGH</option><option value="ultra">ULTRA</option></select></label><p>Changing graphics restarts the game.</p><label>FLIGHT CONTROL<select id="sA"><option value="1">ASSISTED</option><option value="0">DIRECT</option></select></label><p>Assisted levels the wings and follows the avenue. Direct gives you raw roll and pull.</p><label>PITCH<select id="sI"><option value="0">UP = CLIMB</option><option value="1">UP = DIVE</option></select></label><label class="touchOnly">BUTTONS<select id="sH"><option value="left">LEFT HAND</option><option value="right">RIGHT HAND</option></select></label><button id="sX">DONE</button></section>
   <footer><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> FLY</span><span><kbd>SHIFT</kbd> BOOST</span><span><kbd>Q</kbd><kbd>E</kbd> ROLL</span><span><kbd>SPACE</kbd> GUN</span><span><kbd>F</kbd> MISSILE</span><span><kbd>R</kbd> FLARES</span></footer>
   <div id="pads"><div id="stick" hidden><i></i></div><button id="tBoost">BOOST</button><button id="tGun">GUN</button><button id="tMsl">MSL</button><button id="tFlr">FLR</button><button id="tRoll">ROLL</button></div>`;
   const R=ctx.rules,A=()=>ctx.audio,cv=$('hud'),g=cv.getContext('2d'),I=ctx.input;let W=1,H=1,pr=1;
@@ -20,13 +20,15 @@ export function createUI(ctx){
   $('sQ').value=ctx.q.name;$('sQ').onchange=e=>{localStorage.ashQuality=e.target.value;location.reload()};
   const assist=v=>{ctx.jet.state.assist=v;localStorage.ashAssist=v?'1':'0';$('sA').value=v?'1':'0'};assist(localStorage.ashAssist!=='0');$('sA').onchange=e=>assist(e.target.value==='1');
   $('sI').value=localStorage.ashInvert||'0';I.invert=$('sI').value==='1';$('sI').onchange=e=>{localStorage.ashInvert=e.target.value;I.invert=e.target.value==='1'};
+  // touch buttons on one side, steering on the other
+  const hand=v=>{document.body.dataset.hand=v;$('sH').value=v};hand(localStorage.ashHand==='right'?'right':'left');$('sH').onchange=e=>{localStorage.ashHand=e.target.value;hand(e.target.value)};
   for(const b of $('ui').querySelectorAll('button'))b.addEventListener('click',()=>b.blur());
   ctx.events.on('key',c=>{if(c==='Escape'||c==='KeyP'){if(!$('settings').hidden)settings(false);else if(ctx.mode==='pause')go();else pause()}if((c==='Enter'||c==='Space')&&ctx.mode!=='fly'&&$('settings').hidden&&!(ctx.mode==='dead'&&dead<1.1))go();if(c==='KeyT')setTimeout(()=>{$('sA').value=ctx.jet.state.assist===false?'0':'1'})});
   document.addEventListener('visibilitychange',()=>document.hidden&&pause());addEventListener('blur',()=>{if(!ctx.params.has('dev'))pause()});
-  // touch: drag anywhere on the left 60% to steer
+  // touch: drag anywhere on the side without buttons to steer
   let st=null;const hold=(id,k)=>{const b=$(id);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);I.touch[k]=true;b.classList.add('on')};b.onpointerup=b.onpointercancel=()=>{I.touch[k]=false;b.classList.remove('on')}},tap=(id,c)=>{$(id).onpointerdown=e=>{e.preventDefault();I.press(c)}};
   hold('tBoost','boost');hold('tGun','gun');tap('tMsl','KeyF');tap('tFlr','KeyR');tap('tRoll','KeyE');
-  addEventListener('pointerdown',e=>{if(ctx.mode!=='fly'||e.pointerType==='mouse'||st||e.target.closest('button')||e.clientX>W*.62)return;st={id:e.pointerId,x:e.clientX,y:e.clientY};const k=$('stick');k.hidden=false;k.style.left=st.x+'px';k.style.top=st.y+'px'});
+  addEventListener('pointerdown',e=>{if(ctx.mode!=='fly'||e.pointerType==='mouse'||st||e.target.closest('button')||(document.body.dataset.hand==='left'?e.clientX<W*.38:e.clientX>W*.62))return;st={id:e.pointerId,x:e.clientX,y:e.clientY};const k=$('stick');k.hidden=false;k.style.left=st.x+'px';k.style.top=st.y+'px'});
   addEventListener('pointermove',e=>{if(!st||st.id!==e.pointerId)return;const n=44,dx=e.clientX-st.x,dy=e.clientY-st.y,l=Math.hypot(dx,dy);if(l>n){st.x+=dx*(1-n/l);st.y+=dy*(1-n/l);const k=$('stick');k.style.left=st.x+'px';k.style.top=st.y+'px'}
     const f=v=>Math.sign(v)*clamp((Math.abs(v)-2.5)/(n*.86-2.5))**1.15,x=f(e.clientX-st.x),y=f(e.clientY-st.y);I.touch.x=x;I.touch.y=-y*(I.invert?-1:1);$('stick').firstChild.style.transform=`translate(${x*30}px,${y*30}px)`});
   const up=e=>{if(st?.id===e.pointerId){st=null;I.touch.x=I.touch.y=0;$('stick').hidden=true;$('stick').firstChild.style.transform=''}};addEventListener('pointerup',up);addEventListener('pointercancel',up);
@@ -59,11 +61,11 @@ export function createUI(ctx){
     else if(R.exposed>.15&&R.out){msg=R.exposed>=1?'RADAR LOCK   DROP INTO THE AVENUE':'EXPOSED   DROP INTO THE AVENUE';col=R.exposed>=1?'#fff':'#ffc58a';if(R.exposed>=1)bg='#c22412d0'}
     else if(ta<1.1&&R.toast.pts){msg=R.toast.text+'   +'+R.toast.pts;col='#16181b';bg='#ff7a35e8'}
     else if(N&&N.dist<j.speed*3.2){const A={climb:'▲  CLIMB',dive:'▼  DIVE',left:'◀  BANK LEFT',right:'BANK RIGHT  ▶',roll:'NARROW GAP',hold:'ON LINE'};msg=(A[N.hint]||'OBSTACLE')+'   '+Math.round(N.dist/10)*10+' M';col=N.hint==='hold'?GOOD:'#ffc58a'}
-    else if(ta<1.4&&R.toast)msg=R.toast.text;else if(t<4)msg='FOLLOW THE AVENUE';
+    else if(ta<1.4&&R.toast)msg=R.toast.text;else if(t<4)msg=COARSE?'DRAG ON THE '+(document.body.dataset.hand==='left'?'RIGHT':'LEFT')+' TO STEER':'FOLLOW THE AVENUE';
     if(msg){g.font=`${20*u}px Ash,sans-serif`;const w=g.measureText(msg).width/2+22*u;g.shadowBlur=0;g.fillStyle=bg;g.beginPath();g.moveTo(cx-w,my-17*u);g.lineTo(cx+w-8*u,my-17*u);g.lineTo(cx+w,my+15*u);g.lineTo(cx-w+8*u,my+15*u);g.fill();txt(msg,cx,my+7*u,20*u,'center',col)}
     // bottom row: hull, boost, stores
-    const by=small?m+84*u:H-m-6*u,bw=small?110*u:170*u,bar=(x,y,val,lab,c)=>{g.shadowBlur=4;txt(lab,x,y-7*u,10*u,'left',C,'m');g.fillStyle='#fff3dc38';g.fillRect(x,y,bw,4*u);g.fillStyle=c;g.fillRect(x,y,bw*clamp(val),4*u)};
-    bar(m,by,R.hull,'HULL',R.hull<.35?WARN:C);if(!small)bar(m+bw+26*u,by,j.fuel,'BOOST',OR);else bar(m,by+24*u,j.fuel,'BOOST',OR);
-    if(!COARSE){txt('MISSILES '+R.missiles+'   FLARES '+R.flares,W-m,by+2*u,12*u,'right',R.flares||R.missiles?C:WARN,'m')}else{$('tMsl').textContent='MSL '+R.missiles;$('tFlr').textContent='FLR '+R.flares}
+    const top=small||COARSE,by=top?m+84*u:H-m-6*u,bw=top?110*u:170*u,bar=(x,y,val,lab,c)=>{g.shadowBlur=4;txt(lab,x,y-7*u,10*u,'left',C,'m');g.fillStyle='#fff3dc38';g.fillRect(x,y,bw,4*u);g.fillStyle=c;g.fillRect(x,y,bw*clamp(val),4*u)};
+    bar(m,by,R.hull,'HULL',R.hull<.35?WARN:C);if(!top)bar(m+bw+26*u,by,j.fuel,'BOOST',OR);else bar(m,by+24*u,j.fuel,'BOOST',OR);
+    if(!COARSE){txt('MISSILES '+R.missiles+'   FLARES '+R.flares,W-m,small?Math.max(by+2*u,92):by+2*u,12*u,'right',R.flares||R.missiles?C:WARN,'m')}else{$('tMsl').textContent='MSL '+R.missiles;$('tFlr').textContent='FLR '+R.flares}
     if(j.assist===false)txt('DIRECT CONTROL',cx,H-m,11*u,'center','#fff3dcb0','m');g.shadowBlur=0}
   return U}

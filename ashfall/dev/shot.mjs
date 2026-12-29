@@ -4,6 +4,7 @@
 //   --s 1200     start the flight at course distance s (default 0)   --t 2    seconds simulated before the picture
 //   --mode home|fly   --cam "x,y,z,tx,ty,tz"  free camera, offsets relative to the jet   --shots N --every 1  sequence
 //   --input '{"roll":1}'  held input   --eval "js"  runs in page after the steps, result printed (ctx = the game)
+//   --dpr 3      device pixel ratio (phones: --size 393x740 --dpr 3)
 //   --hidejet    hide the jet
 import {createRequire} from 'module';import fs from 'fs';import os from 'os';import path from 'path';import {execSync} from 'child_process';import {bundle,MODULES} from '../build.mjs';
 let pw;try{pw=createRequire(import.meta.url)('playwright')}catch{pw=createRequire(execSync('npm root -g').toString().trim()+'/')('playwright')}
@@ -19,7 +20,7 @@ for(let w=0;!lock;w++){for(const i of[0,1]){const f=`${locks}/${i}`;try{fs.write
 const done=()=>{try{fs.unlinkSync(lock)}catch{}try{if(!a.keep)fs.unlinkSync(html)}catch{}};process.on('exit',done);for(const s of['SIGINT','SIGTERM'])process.on(s,()=>process.exit(1));
 const [w,h]=(a.size||'640x360').split('x').map(Number);
 const b=await pw.chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});let bad=0;
-try{const p=await b.newPage({viewport:{width:w,height:h},deviceScaleFactor:1});const seen=new Set();
+try{const p=await b.newPage({viewport:{width:w,height:h},deviceScaleFactor:+(a.dpr||1)});const seen=new Set();
   const log=(k,t)=>{t=t.slice(0,1500);if(seen.has(t)||/GPU stall|GL Driver Message/.test(t))return;seen.add(t);console.log(`[${k}]`,t)};
   p.on('console',m=>{if(m.type()==='error')bad++;if(m.type()!=='debug')log(m.type(),m.text())});p.on('pageerror',e=>{bad++;log('pageerror',e.stack||e.message)});
   let t0=Date.now();await p.goto(`file://${html}?dev=1&q=${a.q||'medium'}`);await p.waitForFunction(()=>window.__ready,null,{timeout:120000});console.log('load',Date.now()-t0,'ms');

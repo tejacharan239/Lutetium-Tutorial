@@ -44,7 +44,7 @@ export function createFX(ctx,model){
   const vg=new THREE.BufferGeometry();{const p=[],ix=[];vb.forEach((g,k)=>{p.push(...g.attributes.position.array);ix.push(...[...g.index.array].map(i=>i+k*24))});vg.setAttribute('position',new THREE.Float32BufferAttribute(p,3));vg.setIndex(ix)}
   const f=v=>v.toFixed(4);
   const vm=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
-    defines:{STEPS:[8,12,20,28][detail]??20},uniforms:{uTime:ctx.uniforms.uTime,uSunDir:ctx.uniforms.uSunDir,uSunColor:ctx.uniforms.uSunColor,uV:{value:0},uLex:{value:0},uSky:{value:new THREE.Color(.30,.34,.42)}},
+    defines:{STEPS:[18,20,22,28][detail]??20,JIT:['.45','.6','1.','1.'][detail]??'1.'},uniforms:{uTime:ctx.uniforms.uTime,uSunDir:ctx.uniforms.uSunDir,uSunColor:ctx.uniforms.uSunColor,uV:{value:0},uLex:{value:0},uSky:{value:new THREE.Color(.30,.34,.42)}},
     vertexShader:`varying vec3 vP,vO;flat varying float vS;varying vec3 vW;void main(){vS=sign(position.x);vP=position;vO=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}`,
     fragmentShader:/*glsl*/`uniform float uTime,uV,uLex;uniform vec3 uSunDir,uSunColor,uSky;varying vec3 vP,vO,vW;flat varying float vS;${NOISE}${HEAD}
       float LE(float x){return ${f(WING.LE(0))}+x*${f(WING.LE(1)-WING.LE(0))};}float TE(float x){return ${f(WING.TE(0))}+x*${f(WING.TE(1)-WING.TE(0))};}
@@ -58,7 +58,7 @@ export function createFX(ctx,model){
         float sw=.65+.35*sin(a*2.-p.z*5.+uTime*60.);float v=exp(-r*r*1.1)*smoothstep(.2,1.6,zv)*mix(1.,smoothstep(.32,.66,n2+.12),smoothstep(4.5,8.,zv))*smoothstep(10.6,7.5,zv)*sw;
         return s*uV*2.5+v*uLex*1.6;}
       void main(){vec3 d=normalize(vP-vO);vec3 a=vec3(.65,.05,-3.9),b=vec3(6.55,2.05,7.3);if(vS<0.){a.x=-6.55;b.x=-.65;}vec2 t=slab(vO,d,a,b);t.x=max(t.x,0.);if(t.y<=t.x)discard;
-        float dt=(t.y-t.x)/float(STEPS),j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));float T=1.;vec3 L=vec3(0.);
+        float dt=(t.y-t.x)/float(STEPS),j=.5+JIT*(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5);float T=1.;vec3 L=vec3(0.);
         float mu=max(dot(normalize(vW),uSunDir),0.),ph=.55+1.5*pow(mu,5.);vec3 E=uSky+uSunColor*ph*.55;
         for(int i=0;i<STEPS;i++){vec3 p=vO+d*(t.x+dt*(float(i)+j));bool so;float k=dens(p,so);if(so&&d.y<0.)break;if(k>.002){float A=1.-exp(-k*dt);L+=T*A*E;T*=1.-A;if(T<.03)break;}}
         if(T>.996)discard;gl_FragColor=vec4(L,1.-T);}`});

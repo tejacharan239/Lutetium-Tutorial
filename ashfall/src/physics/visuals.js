@@ -74,5 +74,5 @@ export function createVisuals(ctx,bodies){
         g(0,L*.3,.075+.03*k,26,.86,.62);g(L*.1,L*.65,.13+.05*k,4*k+1.5,.55,.2);g(L*.5,L*1.15,.11+.05*k,1.1*k+.3,.4,.12)}}
     if(warm&&!n){put(mis,0,cam.x,cam.y-5,cam.z,0,0,0,1,FZ,FZ,FZ);n=1}mis.count=n;mis.visible=n>0;if(n){flush(mis.instanceMatrix,n*16);flush(mis.geometry.attributes.aI,n*4)}
     sg.instanceCount=sn;streaks.visible=sn>0||warm>0;if(sn){flush(A,sn*4);flush(B,sn*4);flush(C,sn*3)}
-    if(ctx.renderer?.getDrawingBufferSize)ctx.renderer.getDrawingBufferSize(res)}
+    const rt=ctx.buildings?.pipeline?.rt;if(rt)res.set(rt.width,rt.height);else if(ctx.renderer?.getDrawingBufferSize)ctx.renderer.getDrawingBufferSize(res)}
   return{root,pieces,streak,SEG,update(dt,r,s,f,m){if(!sliced)slice();drawBodies();drawStreaks(dt,r,s,f,m);if(warm)warm--},shift(d){pv.z+=d},reset(){first=true;for(const w of pieces)w.body=-1}}}
