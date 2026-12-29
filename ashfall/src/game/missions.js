@@ -26,7 +26,7 @@ export function createMissions(ctx,R){
   M.reset=()=>{for(const i of M.cur?.items||[])i.target.remove?.();M.cur=null;M.level=M.done=0;M.markers.length=0;order=[];r=rng((Math.random()*1e9)|0);M.wait=3};
   M.update=dt=>{M.markers.length=0;const m=M.cur;
     if(!J().onGround||m){if(!m){if((M.wait-=dt)<=0)begin(M.done===0?'patrol':next())}
-      else{m.t+=dt;let left=0,o=0;for(const i of m.items){if(i.live&&!i.target.alive&&i.ground)ctx.events.emit('targetDestroyed',{target:i.target});i.live=i.target.alive;if(i.target.alive){left++;const p=i.target.position;M.markers.push({X:ctx.absX(p.x),Z:ctx.absZ(p.z),y:p.y,kind:i.ground?'ground':'air',n:++o})}}if(m.items.length)m.got=m.total-left;
+      else{m.t+=dt;let left=0,o=0;for(const i of m.items){if(i.target.alive){left++;const p=i.target.position;M.markers.push({X:ctx.absX(p.x),Z:ctx.absZ(p.z),y:p.y,kind:i.ground?'ground':'air',n:++o})}}if(m.items.length)m.got=m.total-left;
         if(m.type==='run'&&!(m.scan=(m.scan||0)-dt>0)){m.scan=.5;nearGates(m)}
         if(m.type==='run')for(const q of m.near||[])M.markers.push({X:q.X,Z:q.Z,y:q.y,kind:'gate'});
         if(m.got>=m.total){const pts=1000+250*M.level;R.score+=pts;R.addToast('MISSION COMPLETE',pts,true);R.hull=Math.min(1,R.hull+.2);R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(8,R.flares+2);M.level++;M.done++;M.cur=null;M.wait=5;ctx.events.emit('mission',{state:'done',m})}}}

@@ -5,8 +5,11 @@ import {rng} from '../core/rng.js';
 
 const CONC=[.34,.32,.29],REBAR=[.17,.075,.035],STEEL=[.3,.31,.32],DARK=[.05,.05,.055],PAINT=[.42,.13,.05];
 export class Mesher{
-  constructor(){this.P=[];this.N=[];this.C=[];this.M=[]}
-  tri(a,b,c,col,rough,metal,n){const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];let x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;
+  constructor(){this.P=[];this.N=[];this.C=[];this.M=[];this.T=null}
+  // Everything drawn inside fn is placed by position + Euler XYZ rotation (nests).
+  at(x,y,z,rx,ry,rz,fn){const old=this.T,m=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx,ry,rz)).setPosition(x,y,z);this.T=old?old.clone().multiply(m):m;fn();this.T=old}
+  tri(a,b,c,col,rough,metal,n){if(this.T){const v=new THREE.Vector3(),f=p=>v.set(p[0],p[1],p[2]).applyMatrix4(this.T).toArray();a=f(a);b=f(b);c=f(c);if(n)n=n.map(q=>v.set(q[0],q[1],q[2]).transformDirection(this.T).toArray())}
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];let x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;
     for(const[i,p]of[a,b,c].entries()){this.P.push(p[0],p[1],p[2]);if(n)this.N.push(...n[i]);else this.N.push(x,y,z);this.C.push(col[0],col[1],col[2]);this.M.push(rough,metal)}}
   quad(a,b,c,d,col,r,m){this.tri(a,b,c,col,r,m);this.tri(a,c,d,col,r,m)}
   // Box with optional jitter of its 8 corners, optional rotation matrix.
@@ -25,6 +28,12 @@ export class Mesher{
   lathe(prof,sides,colf,r,m,x=0,y=0){for(let i=0;i<prof.length-1;i++){const[z0,r0]=prof[i],[z1,r1]=prof[i+1],sl=Math.atan2(r0-r1,z1-z0),cn=Math.cos(sl),sn=Math.sin(sl),col=typeof colf==='function'?colf((z0+z1)/2):colf;
       for(let k=0;k<sides;k++){const a=k/sides*Math.PI*2,b=(k+1)/sides*Math.PI*2,A=[Math.cos(a),Math.sin(a)],B=[Math.cos(b),Math.sin(b)];const p=(c,R,z)=>[x+c[0]*R,y+c[1]*R,z],n=c=>[c[0]*cn,c[1]*cn,sn];
         this.tri(p(A,r0,z0),p(B,r1,z1),p(A,r1,z1),col,r,m,[n(A),n(B),n(A)]);this.tri(p(A,r0,z0),p(B,r0,z0),p(B,r1,z1),col,r,m,[n(A),n(B),n(B)])}}}
+  // Side profile [[z,y],...] (any winding) pulled across x0..x1, edges bevelled by e.
+  slab(prof,x0,x1,col,r=.63,m=.05,e=.04){const V2=prof.map(p=>new THREE.Vector2(p[0],p[1]));if(THREE.ShapeUtils.area(V2)<0){V2.reverse();prof=prof.slice().reverse()}const n=prof.length,f=THREE.ShapeUtils.triangulateShape(V2,[]);
+    const inn=prof.map((p,i)=>{const a=prof[(i+n-1)%n],b=prof[(i+1)%n],l=(u,v)=>{const d=Math.hypot(v[0]-u[0],v[1]-u[1])||1;return[(v[0]-u[0])/d,(v[1]-u[1])/d]},u=l(a,p),v=l(p,b),k=[-(u[1]+v[1]),u[0]+v[0]],h=Math.max(.5,k[0]*k[0]+k[1]*k[1])/2;return[p[0]+k[0]/h*e,p[1]+k[1]/h*e]});
+    const at=(p,x)=>[x,p[1],p[0]];for(const[x,s]of[[x0,-1],[x1,1]]){for(const t of f){const q=t.map(i=>at(inn[i],x));s<0?this.tri(q[0],q[1],q[2],col,r,m):this.tri(q[0],q[2],q[1],col,r,m)}
+      for(let i=0;i<n;i++){const j=(i+1)%n,a=at(inn[i],x),b=at(inn[j],x),c=at(prof[j],x-s*e),d=at(prof[i],x-s*e);s<0?this.quad(a,d,c,b,col,r,m):this.quad(a,b,c,d,col,r,m)}}
+    for(let i=0;i<n;i++){const j=(i+1)%n;this.quad(at(prof[i],x0+e),at(prof[i],x1-e),at(prof[j],x1-e),at(prof[j],x0+e),col,r,m)}}
   build(){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(this.P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(this.N,3));g.setAttribute('color',new THREE.Float32BufferAttribute(this.C,3));g.setAttribute('aRM',new THREE.Float32BufferAttribute(this.M,2));g.computeBoundingSphere();return g}
 }
 

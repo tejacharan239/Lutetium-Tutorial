@@ -11,7 +11,7 @@ export function createVisuals(ctx,bodies){
   const solid=solidMaterial(),glass=glassMaterial(),geo=geometries();
   const inst=(g,mat,cap,name,shadow)=>{const m=new THREE.InstancedMesh(g,mat,cap);m.name='phys-'+name;m.frustumCulled=false;m.castShadow=shadow;m.receiveShadow=true;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const a=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute('aI',a);m.count=0;root.add(m);return m};
-  const mesh=geo.map((g,i)=>inst(g,i===T.GLASS1||i===T.GLASS2?glass:solid,CAP[i],NAMES[i],i!==T.GLASS1&&i!==T.GLASS2&&i!==T.LUMP2));
+  const low=(ctx.q?.detail??1)<1,mesh=geo.map((g,i)=>inst(g,i===T.GLASS1||i===T.GLASS2?glass:solid,CAP[i],NAMES[i],i!==T.GLASS1&&i!==T.GLASS2&&i!==T.LUMP2&&!(low&&i<T.ENGINE)));
   const mis=inst(missileGeometry(),solid,12,'missile',true);
   const cnt=new Int32Array(mesh.length);
   // streaks
@@ -47,32 +47,34 @@ export function createVisuals(ctx,bodies){
       root.add(grp);pieces.push({group:grp,centre:c,half,body:-1,region:r})}
   }
 
+  // Shared with targets.js: upload and show the first n instances (a dot of nothing while shaders warm up).
+  function show(m,n){if(!n&&warm){const P=ctx.camera.position;put(m,0,P.x,P.y-5,P.z,0,0,0,1,FZ,FZ,FZ);n=1}m.count=n;m.visible=n>0;if(n){flush(m.instanceMatrix,n*16);flush(m.geometry.attributes.aI,n*4)}}
   let warm=3;const FZ=1e-5;
   function put(m,i,x,y,z,qx,qy,qz,qw,sx,sy,sz){const e=m.instanceMatrix.array,k=i*16,x2=qx+qx,y2=qy+qy,z2=qz+qz,xx=qx*x2,xy=qx*y2,xz=qx*z2,yy=qy*y2,yz=qy*z2,zz=qz*z2,wx=qw*x2,wy=qw*y2,wz=qw*z2;
     e[k]=(1-yy-zz)*sx;e[k+1]=(xy+wz)*sx;e[k+2]=(xz-wy)*sx;e[k+3]=0;e[k+4]=(xy-wz)*sy;e[k+5]=(1-xx-zz)*sy;e[k+6]=(yz+wx)*sy;e[k+7]=0;e[k+8]=(xz+wy)*sz;e[k+9]=(yz-wx)*sz;e[k+10]=(1-xx-yy)*sz;e[k+11]=0;e[k+12]=x;e[k+13]=y;e[k+14]=z;e[k+15]=1}
 
   function drawBodies(){const b=bodies,P=ctx.camera.position;cnt.fill(0);
-    for(let k=0;k<b.n;k++){const i=b.act[k],t=b.type[i];if(t>=T.WRECK)continue;const c=cnt[t];if(c>=CAP[t])continue;const a=i*3,q=i*4;cnt[t]=c+1;
+    for(let k=0;k<b.n;k++){const i=b.act[k],t=b.type[i];if(t>=T.WRECK)continue;const zz=b.p[i*3+2]-P.z,xx=b.p[i*3]-P.x,far=xx*xx+zz*zz;if(far>640000&&far>b.rad[i]*b.rad[i]*4e6)continue;/* too small to see */const c=cnt[t];if(c>=CAP[t])continue;const a=i*3,q=i*4;cnt[t]=c+1;
       let f=1,sink=0;if(!b.pin[i]){const over=(b.age[i]-b.life[i])/b.fade;if(over>0){f=Math.max(.02,1-over);sink=over*b.rad[i]*.6}const g=b.age[i]/.03;if(g<1)f*=.4+.6*g}
       put(mesh[t],c,b.p[a],b.p[a+1]-sink,b.p[a+2],b.q[q],b.q[q+1],b.q[q+2],b.q[q+3],b.s[a]*f,b.s[a+1]*f,b.s[a+2]*f);
       const e=mesh[t].geometry.attributes.aI.array,j=c*4;e[j]=b.seed[i];e[j+1]=b.heat[i];e[j+2]=b.tint[i];e[j+3]=0}
-    for(let t=0;t<mesh.length;t++){const m=mesh[t];let c=cnt[t];if(warm&&!c){put(m,0,P.x,P.y-5,P.z,0,0,0,1,FZ,FZ,FZ);c=1}m.count=c;m.visible=c>0;if(c){flush(m.instanceMatrix,c*16);flush(m.geometry.attributes.aI,c*4)}}
+    for(let t=0;t<mesh.length;t++){const m=mesh[t];show(m,cnt[t])}
     for(const w of pieces){const i=w.body,on=i>=0&&b.state[i]>0&&b.type[i]===T.WRECK;w.group.visible=on||warm>0;if(on){const a=i*3,q=i*4;w.group.position.set(b.p[a],b.p[a+1],b.p[a+2]);w.group.quaternion.set(b.q[q],b.q[q+1],b.q[q+2],b.q[q+3]);w.group.scale.setScalar(1)}else if(warm){w.group.position.copy(P);w.group.scale.setScalar(FZ)}}}
 
   const cv=new THREE.Vector3(),pv=new THREE.Vector3();let first=true;
-  function drawStreaks(dt,rounds,sparks,flares,missiles){sn=0;const cam=ctx.camera.position;
+  function drawStreaks(dt,rounds,sparks,flares,missiles){const cam=ctx.camera.position;
     // Exposure: streak = motion relative to the camera during a 1/60 s shutter.
     if(first||dt<=0){cv.set(0,0,0);first=false}else{cv.copy(cam).sub(pv).multiplyScalar(1/dt);if(cv.length()>900)cv.set(0,0,0)}pv.copy(cam);const E=1/60,t=ctx.time,ts=ctx.timeScale??1;
     for(let i=0;i<rounds.n;i++){if(!rounds.hot[i])continue;const a=i*3,p=rounds.p,v=rounds.v,e=Math.min(E,rounds.age[i]),s=1-Math.min(1,rounds.age[i]/2.6);if(rounds.age[i]<.004)continue;
       const x=p[a],y=p[a+1],z=p[a+2],X=x-(v[a]*ts-cv.x)*e,Y=y-(v[a+1]*ts-cv.y)*e,Z=z-(v[a+2]*ts-cv.z)*e,h=rounds.own[i]===1;
-      streak(x,y,z,X,Y,Z,.17,90*(.25+.75*s),1,h?.75:.42,h?.3:.1)}
+      streak(x,y,z,X,Y,Z,.17,90*(.25+.75*s),1,h?.24:.42,h?.07:.1)}
     for(let i=0;i<sparks.n;i++){const a=i*3,p=sparks.p,v=sparks.v,f=1-sparks.age[i]/sparks.life[i],e=E*.8;streak(p[a],p[a+1],p[a+2],p[a]-(v[a]*ts-cv.x*.15)*e,p[a+1]-(v[a+1]*ts-cv.y*.15)*e,p[a+2]-(v[a+2]*ts-cv.z*.15)*e,sparks.w[i],22*f*f+1,1,.32+.4*f,.05+.3*f*f)}
     for(const f of flares.a)if(f.on){const p=f.position,v=f.velocity,k=f.heat*(.8+.4*Math.abs(Math.sin(t*61+f.age*37)));streak(p.x,p.y,p.z,p.x-v.x*.004,p.y-v.y*.004,p.z-v.z*.004,.34,70*k,1,.86,.62)}
     let n=0;for(const m of missiles.a)if(m.on){const p=m.position,q=m.quaternion;put(mis,n,p.x,p.y,p.z,q.x,q.y,q.z,q.w,1,1,1);const e=mis.geometry.attributes.aI.array;e[n*4]=.3;e[n*4+1]=e[n*4+2]=0;n++;
       if(m.thrust){const k=m.thrust>9000?1:.5,L=(1.6+2.6*k)*(.85+.3*Math.sin(t*173+n*9));v3.set(0,0,1).applyQuaternion(q);const x=p.x+v3.x*1.95,y=p.y+v3.y*1.95,z=p.z+v3.z*1.95;
         const g=(a,b,w,i,c,d)=>streak(x+v3.x*a,y+v3.y*a,z+v3.z*a,x+v3.x*b,y+v3.y*b,z+v3.z*b,w,i,1,c,d);
         g(0,L*.3,.075+.03*k,26,.86,.62);g(L*.1,L*.65,.13+.05*k,4*k+1.5,.55,.2);g(L*.5,L*1.15,.11+.05*k,1.1*k+.3,.4,.12)}}
-    if(warm&&!n){put(mis,0,cam.x,cam.y-5,cam.z,0,0,0,1,FZ,FZ,FZ);n=1}mis.count=n;mis.visible=n>0;if(n){flush(mis.instanceMatrix,n*16);flush(mis.geometry.attributes.aI,n*4)}
+    show(mis,n);
     sg.instanceCount=sn;streaks.visible=sn>0||warm>0;if(sn){flush(A,sn*4);flush(B,sn*4);flush(C,sn*3)}
     const rt=ctx.buildings?.pipeline?.rt;if(rt)res.set(rt.width,rt.height);else if(ctx.renderer?.getDrawingBufferSize)ctx.renderer.getDrawingBufferSize(res)}
-  return{root,pieces,streak,SEG,update(dt,r,s,f,m){if(!sliced)slice();drawBodies();drawStreaks(dt,r,s,f,m);if(warm)warm--},shift(d){pv.z+=d},reset(){first=true;for(const w of pieces)w.body=-1}}}
+  return{root,pieces,streak,inst,solid,show,SEG,begin(){sn=0},update(dt,r,s,f,m){if(!sliced)slice();drawBodies();drawStreaks(dt,r,s,f,m);if(warm)warm--},shift(dx,dz){pv.x+=dx;pv.z+=dz},reset(){first=true;for(const w of pieces)w.body=-1}}}

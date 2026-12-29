@@ -13,6 +13,7 @@ export class Bodies{
     this.pin=new Uint8Array(max);this.hits=new Uint16Array(max);      // pin: never recycled / expired
     this.free=new Int32Array(max);this.nf=max;for(let i=0;i<max;i++)this.free[i]=max-1-i;
     this.act=new Int32Array(max);this.at=new Int32Array(max);this.n=0;this.rest=new Array(max).fill(null);
+    this.gh=f(1);this.gx=f(1);this.gz=f(1);this.gax=f(1);this.gaz=f(1);this.gk=new Uint8Array(max); // cached terrain plane under the body: height, slope, where sampled, 1 = water, 2 = not sampled
     this.list=[];this.hit=new Hit();this.onHit=null;this.wind={x:0,y:0,z:0};this.fade=1.1}
 
   spawn(o){ // {x,y,z,vx,vy,vz, hx,hy,hz (collision half extents), sx,sy,sz (visual scale), density, type, life, e, mu, heat, tint, pin, spin | wx,wy,wz, qx..qw}
@@ -26,11 +27,15 @@ export class Bodies{
     const k=AIR*1.15*4*im;this.kd[a]=k*hy*hz;this.kd[a+1]=k*hx*hz;this.kd[a+2]=k*hx*hy;this.rad[i]=Math.sqrt(hx*hx+hy*hy+hz*hz);
     let wx=o.wx,wy=o.wy,wz=o.wz;if(wx===undefined){const s=o.spin??6;wx=(R()-.5)*2*s;wy=(R()-.5)*2*s;wz=(R()-.5)*2*s}this.setOmega(i,wx,wy,wz);
     this.e[i]=o.e??.28;this.mu[i]=o.mu??.6;this.age[i]=0;this.life[i]=o.life??12;this.still[i]=0;this.heat[i]=o.heat||0;this.tint[i]=o.tint||0;this.seed[i]=R();
-    this.type[i]=o.type||0;this.state[i]=o.kinematic?3:1;this.pin[i]=o.pin?1:0;this.hits[i]=0;this.rest[i]=null;this.at[i]=this.n;this.act[this.n++]=i;return i}
+    this.type[i]=o.type||0;this.state[i]=o.kinematic?3:1;this.pin[i]=o.pin?1:0;this.hits[i]=0;this.gk[i]=2;this.rest[i]=null;this.at[i]=this.n;this.act[this.n++]=i;return i}
   victim(){let b=-1,s=-1;for(let k=0;k<this.n;k++){const i=this.act[k];if(this.pin[i])continue;const v=this.age[i]/this.life[i]+(this.state[i]===2?.5:0)+(this.rad[i]<.3?.2:0);if(v>s){s=v;b=i}}return b}
   kill(i){if(!this.state[i])return;this.state[i]=0;this.rest[i]=null;const k=this.at[i],l=this.act[--this.n];this.act[k]=l;this.at[l]=k;this.free[this.nf++]=i}
   clear(){while(this.n)this.kill(this.act[this.n-1])}
-  shift(d){for(let k=0;k<this.n;k++)this.p[this.act[k]*3+2]+=d}
+  shift(dx,dz){for(let k=0;k<this.n;k++){const i=this.act[k];this.p[i*3]+=dx;this.p[i*3+2]+=dz;this.gax[i]+=dx;this.gaz[i]+=dz}}
+  // Terrain under the body, sampled again only after it moved: far less often while it is high up.
+  terrain(i){const a=i*3,x=this.p[a],z=this.p[a+2],dx=x-this.gax[i],dz=z-this.gaz[i],up=this.p[a+1]-this.gh[i]-this.rad[i],lim=Math.max(1.2,up*.5);if(this.gk[i]!==2&&dx*dx+dz*dz<lim*lim)return;
+    if(up>12&&this.gk[i]!==2){this.gh[i]=this.w.height(x,z);this.gx[i]=this.gz[i]=0}else{const N=this.w.slope(x,z);this.gh[i]=this.w.g.y;this.gx[i]=-N[0]/N[1];this.gz[i]=-N[2]/N[1]}
+    this.gk[i]=this.w.g.kind==='water'?1:0;this.gax[i]=x;this.gaz[i]=z}
   wake(i){if(this.state[i]===2){this.state[i]=1;this.still[i]=0;this.rest[i]=null}}
 
   // R^T * v, times diag(ii), times R: applies the world inverse inertia. Result in this.tx..tz
@@ -77,22 +82,25 @@ export class Bodies{
     const sp=Math.sqrt(v[a]**2+v[a+1]**2+v[a+2]**2),mv=sp*dt;let n=0,big=0,bx=0,by=0,bz=0,bn=null;
     n=W.gather(p[a]+v[a]*dt*.5,p[a+1]+v[a+1]*dt*.5,p[a+2]+v[a+2]*dt*.5,rad+Math.abs(v[a])*dt*.5,rad+Math.abs(v[a+1])*dt*.5,rad+Math.abs(v[a+2])*dt*.5,this.list,false);
     if(n&&mv>rad*.35){ // fast: continuous test of a core sphere, so nothing passes through a thin deck
-      const c=rad*.3,H=W.cast(this.hit,p[a],p[a+1],p[a+2],v[a]/sp,v[a+1]/sp,v[a+2]/sp,mv,c,this.list,n);
+      const c=rad*.3,H=W.cast(this.hit,p[a],p[a+1],p[a+2],v[a]/sp,v[a+1]/sp,v[a+2]/sp,mv,c,this.list,n,'ground');
       if(H&&!H.inside&&H.box){const t=H.dist/sp,N=H.normal;p[a]+=v[a]*t;p[a+1]+=v[a+1]*t;p[a+2]+=v[a+2]*t;big=this.contact(i,-N.x*c,-N.y*c,-N.z*c,N.x,N.y,N.z);bx=H.point.x;by=H.point.y;bz=H.point.z;bn=H.box;this.cnx=N.x;this.cny=N.y;this.cnz=N.z;
         p[a]+=v[a]*(dt-t);p[a+1]+=v[a+1]*(dt-t);p[a+2]+=v[a+2]*(dt-t)}
       else{p[a]+=v[a]*dt;p[a+1]+=v[a+1]*dt;p[a+2]+=v[a+2]*dt}
     }else{p[a]+=v[a]*dt;p[a+1]+=v[a+1]*dt;p[a+2]+=v[a+2]*dt}
     const wd=1-.08*dt;L[a]*=wd;L[a+1]*=wd;L[a+2]*=wd;this.turn(i,dt);
-    const gnd=p[a+1]<rad;if(!gnd&&!n){this.still[i]=0;if(big)this.report(i,big,bx,by,bz,bn);return}
+    this.terrain(i);const sx0=this.gx[i],sz0=this.gz[i],G0=this.gh[i]+sx0*(p[a]-this.gax[i])+sz0*(p[a+2]-this.gaz[i]),ny0=1/Math.sqrt(1+sx0*sx0+sz0*sz0),gnd=(p[a+1]-G0)*ny0<rad;
+    if(gnd&&this.gk[i]===1){if(p[a+1]<G0-rad*.2){ // into the water: a splash, then it slows and goes down
+        if(this.hits[i]!==60000){this.onSplash?.(i,sp,p[a],G0,p[a+2]);this.hits[i]=60000;this.age[i]=Math.max(this.age[i],this.life[i]-.8)}const k=1-Math.min(.9,4*dt);v[a]*=k;v[a+1]=v[a+1]*k+G*.75*dt;v[a+2]*=k;L[a]*=k;L[a+1]*=k;L[a+2]*=k}return}
+    if(!gnd&&!n){this.still[i]=0;if(big)this.report(i,big,bx,by,bz,bn);return}
     X=Q[b];Y=Q[b+1];Z=Q[b+2];q=Q[b+3];const hx=h[a],hy=h[a+1],hz=h[a+2];
     const ux=(1-2*(Y*Y+Z*Z))*hx,uy=2*(X*Y+q*Z)*hx,uz=2*(X*Z-q*Y)*hx,vx=2*(X*Y-q*Z)*hy,vy=(1-2*(X*X+Z*Z))*hy,vz=2*(Y*Z+q*X)*hy,wx=2*(X*Z+q*Y)*hz,wy=2*(Y*Z-q*X)*hz,wz=(1-2*(X*X+Y*Y))*hz;
     let touch=false,push=0,off=i&7;
-    if(gnd){for(let c0=0;c0<8;c0++){const c=c0^off,sx=c&1?1:-1,sy=c&2?1:-1,sz=c&4?1:-1,ry=uy*sx+vy*sy+wy*sz,d=-(p[a+1]+ry);if(d<=0)continue;
-        const rx=ux*sx+vx*sy+wx*sz,rz=uz*sx+vz*sy+wz*sz,f=this.contact(i,rx,ry,rz,0,1,0);touch=true;if(d>push)push=d;if(f>big){big=f;bx=p[a]+rx;by=0;bz=p[a+2]+rz;bn=null;this.cnx=this.cnz=0;this.cny=1}}
-      if(push>.004)p[a+1]+=push-.004}
-    for(let k=0;k<n;k++){const B=this.list[k],zf=p[a+2]-W.oz;
-      const cx=p[a]-B.x,cy=p[a+1]-B.y,cz=zf-B.z,lx=cx*B.ux+cy*B.uy+cz*B.uz,ly=cx*B.vx+cy*B.vy+cz*B.vz,lz=cx*B.wx+cy*B.wy+cz*B.wz; // body centre in box space
-      if(sdBox(B,p[a],p[a+1],zf)>rad)continue;
+    if(gnd){for(let c0=0;c0<8;c0++){const c=c0^off,sx=c&1?1:-1,sy=c&2?1:-1,sz=c&4?1:-1,rx=ux*sx+vx*sy+wx*sz,ry=uy*sx+vy*sy+wy*sz,rz=uz*sx+vz*sy+wz*sz,d=(G0+sx0*rx+sz0*rz-p[a+1]-ry)*ny0;if(d<=0)continue;
+        const f=this.contact(i,rx,ry,rz,-sx0*ny0,ny0,-sz0*ny0);touch=true;if(d>push)push=d;if(f>big){big=f;bx=p[a]+rx;by=p[a+1]+ry;bz=p[a+2]+rz;bn=null;this.cnx=-sx0*ny0;this.cnz=-sz0*ny0;this.cny=ny0}}
+      if(push>.004){const m=push-.004;p[a]-=sx0*ny0*m;p[a+1]+=ny0*m;p[a+2]-=sz0*ny0*m}}
+    for(let k=0;k<n;k++){const B=this.list[k],xf=p[a]+W.o.x,zf=p[a+2]+W.o.z;
+      const cx=xf-B.x,cy=p[a+1]-B.y,cz=zf-B.z,lx=cx*B.ux+cy*B.uy+cz*B.uz,ly=cx*B.vx+cy*B.vy+cz*B.vz,lz=cx*B.wx+cy*B.wy+cz*B.wz; // body centre in box space
+      if(sdBox(B,xf,p[a+1],zf)>rad)continue;
       // Push out through the face the body is on, never through the far side of a thin deck.
       const fx=Math.abs(lx)-B.hx,fy=Math.abs(ly)-B.hy,fz=Math.abs(lz)-B.hz;const out=fx>0||fy>0||fz>0;let mx=0,ms=0,mNx=0,mNy=0,mNz=0;
       for(let c0=0;c0<8;c0++){const c=c0^off,sx=c&1?1:-1,sy=c&2?1:-1,sz=c&4?1:-1,rx=ux*sx+vx*sy+wx*sz,ry=uy*sx+vy*sy+wy*sz,rz=uz*sx+vz*sy+wz*sz;
