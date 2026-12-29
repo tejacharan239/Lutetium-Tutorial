@@ -79,7 +79,8 @@ ctx.reset(SPAWN);
 resize();ctx.setMode('home');if(params.has('w'))ctx.weather.set(+params.get('w'));
 window.__game=ctx;
 if(!params.has('dev')){ctx.advance(1/60);ctx.draw()} // compiles shaders behind the loading screen
-document.getElementById('load').hidden=true;
+{ // the smoke's simulated images decode in the background: keep the loading screen until they are there (6 s at most)
+  const el=document.getElementById('load'),t0=performance.now(),done=()=>{if(params.has('dev')||ctx.smoke.stats?.().ready!==false||performance.now()-t0>6000)el.hidden=true;else setTimeout(done,100)};done()}
 if(!params.has('dev')){ // normal play. In dev mode the screenshot tool drives advance()/draw().
   let last=performance.now();
   const loop=t=>{requestAnimationFrame(loop);const ms=t-last;last=t;if(ctx.mode==='pause'||document.hidden){auto.pause();return}
