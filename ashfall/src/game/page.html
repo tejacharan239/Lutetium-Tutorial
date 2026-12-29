@@ -1,8 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>ASHFALL • Jet Survival</title><style>/*CSS*/</style></head><body data-mode="home">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>ASHFALL • Jet Survival</title><meta name="claude:search" content="Ashfall, a 3D fighter jet game. Fly at low level down the avenues of a burning city at dusk, through gaps in bridges, cranes and fallen towers, shoot down drones and dodge missiles. Keyboard or touch. Realistic lighting, volumetric smoke and fire. A flight action, arcade survival, endless runner game in WebGL."><style>/*CSS*/</style></head><body data-mode="home">
 <canvas id="view"></canvas><canvas id="hud"></canvas><div id="shade"></div>
 <div id="ui"></div>
 <div id="load"><svg viewBox="0 0 52 32"><path d="M0 3h18l8 11 8-11h18L41 10h-5L26 26 16 10h-5zM9 14h6l9 15zM43 14h-6l-9 15z"/></svg><p id="loadMsg">BUILDING THE CITY</p></div>
-<script>const boot=()=>{/*JS*/};
+<script>try{localStorage.getItem('a')}catch{Object.defineProperty(window,'localStorage',{value:{}})} // storage can be blocked in embedded pages
+const boot=()=>{/*JS*/};
 requestAnimationFrame(()=>setTimeout(()=>{const say=t=>{document.getElementById('load').hidden=false;document.getElementById('loadMsg').textContent=t};
 if(!document.createElement('canvas').getContext('webgl2')){say('THIS GAME NEEDS WEBGL 2. TRY A CURRENT CHROME, EDGE, FIREFOX OR SAFARI WITH HARDWARE ACCELERATION ON.');return}
 try{boot()}catch(e){console.error(e);say('COULD NOT START: '+e.message)}},30));</script></body></html>
