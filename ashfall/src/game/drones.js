@@ -1,7 +1,7 @@
 // Hostile drones: patrol a circuit over the city, climb over whatever is in the way, break when attacked, turn and shoot now and then.
 import * as THREE from 'three';
 import {clamp,damp} from '../core/rng.js';
-import {HALF} from '../core/map.js';
+import {HALF,inAirport} from '../core/map.js';
 const V=()=>new THREE.Vector3(),a=V(),b=V(),UP=new THREE.Vector3(0,1,0),e=new THREE.Euler(0,0,0,'YXZ'),qx=new THREE.Quaternion();
 export function createDrones(ctx,R){const pool=[];
   const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
@@ -15,7 +15,8 @@ export function createDrones(ctx,R){const pool=[];
         d.position.set(ctx.sceneX(X+Math.cos(k)*d.rad),260+i*35,ctx.sceneZ(Z+Math.sin(k)*d.rad));d.object.visible=true;ctx.physics.targets.push(d);out.push(d)}return out},
     update(dt){if(!dt)return;const j=ctx.jet.state,lv=R.missions.level;
       // one drone at a time hunts the player, the others keep to their circuit
-      let hunter=null;if(j.alive&&!j.onGround&&R.time>20)for(const d of pool)if(d.alive&&!d.hurt&&(!hunter||d.position.distanceToSquared(j.position)<hunter.position.distanceToSquared(j.position)*.7))hunter=d;
+      const safe=j.phase==='land'||j.position.y<220&&inAirport(ctx.absX(j.position.x),ctx.absZ(j.position.z),900); // nobody attacks a jet that is landing or rearming
+      let hunter=null;if(!safe&&j.alive&&!j.onGround&&R.time>20)for(const d of pool)if(d.alive&&!d.hurt&&(!hunter||d.position.distanceToSquared(j.position)<hunter.position.distanceToSquared(j.position)*.7))hunter=d;
       for(const d of pool){if(!d.alive)continue;const p=d.position,X=ctx.absX(p.x),Z=ctx.absZ(p.z);d.hurt=Math.max(0,d.hurt-dt);
       // where to: along the circuit, or a hard break when shot at / followed closely
       const an=Math.atan2(Z-d.cZ,X-d.cX)+d.dir*.5;let tx=d.cX+Math.cos(an)*d.rad-X,tz=d.cZ+Math.sin(an)*d.rad-Z,want=Math.atan2(-tx,-tz);a.copy(p).sub(j.position);const dist=a.length(),chased=dist<700&&a.dot(j.velocity)>0;
@@ -29,4 +30,4 @@ export function createDrones(ctx,R){const pool=[];
       d.velocity.set(-Math.sin(d.h)*d.speed,d.climb,-Math.cos(d.h)*d.speed);p.addScaledVector(d.velocity,dt);e.set(clamp(d.climb/d.speed,-.5,.5),d.h,d.bank);d.object.position.copy(p);d.object.quaternion.setFromEuler(e);
       if(dist<4200){d.trail||=ctx.smoke.trail?.({color:0xdfe6ea,width:1.5,life:3.2});d.trail?.emit(b.set(Math.sin(d.h)*5,0,Math.cos(d.h)*5).add(p),d.velocity)}else if(d.trail){d.trail.stop?.();d.trail=null}
       // a missile now and then when the player is ahead of it
-      if((d.shot-=dt)<0){d.shot=1;if(j.alive&&!j.onGround&&dist<2400&&dist>400&&a.negate().normalize().dot(b.set(-Math.sin(d.h),0,-Math.cos(d.h)))>.86){d.shot=Math.max(9,19-lv*1.5)+Math.random()*5;qx.setFromUnitVectors(new THREE.Vector3(0,0,-1),a);R.hostileShot(p.clone().addScaledVector(UP,-1.5),d.velocity.clone(),qx.clone())}}}}}}
+      if((d.shot-=dt)<0){d.shot=1;if(!safe&&j.alive&&!j.onGround&&dist<2400&&dist>400&&a.negate().normalize().dot(b.set(-Math.sin(d.h),0,-Math.cos(d.h)))>.86){d.shot=Math.max(9,19-lv*1.5)+Math.random()*5;qx.setFromUnitVectors(new THREE.Vector3(0,0,-1),a);R.hostileShot(p.clone().addScaledVector(UP,-1.5),d.velocity.clone(),qx.clone())}}}}}}

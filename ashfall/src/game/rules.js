@@ -18,7 +18,7 @@ export function createRules(ctx){
   ctx.events.on('nearMiss',e=>{if(!fly()||jet().onGround)return;R.combo++;const p=50*Math.min(R.combo,10);R.score+=p;R.nearT=R.time;R.addToast(`NEAR MISS  ${e.dist.toFixed(1)} M`,p)});
   ctx.events.on('jetHit',e=>hurt(clamp((e.damage||0)*.8,.03,.6),e.kind==='flak'?'ANTI-AIRCRAFT FIRE':e.owner==='hostile'?'SHOT DOWN BY A MISSILE':'CAUGHT IN A BLAST'));
   ctx.events.on('takeoff',()=>{if(!fly())return;if(!R.air){R.air=true;R.addToast('AIRBORNE',0,true)}});
-  ctx.events.on('touchdown',e=>{if(fly()&&R.air){R.landed++;R.score+=1000;R.addToast((e?.sink??3)<2?'PERFECT LANDING':'LANDED',1000,true)}});
+  ctx.events.on('touchdown',e=>{ctx.input.throttle=0;if(fly()&&R.air){R.landed++;R.score+=1000;R.addToast((e?.sink??3)<2?'PERFECT LANDING':'LANDED',1000,true)}});
   ctx.events.on('impact',e=>{if(e.target&&fly()){if(R.time-(R.hitT??-9)>.07)ctx.events.emit('hit',{});R.hitT=R.time}});
   // seen from a kilometre away a kill must still read as a kill: larger fireball, for the eye only
   ctx.events.on('targetDestroyed',e=>{if(e.pos)ctx.events.emit('explosion',{pos:e.pos.clone().setY(e.pos.y+4),size:24,kind:'vehicle',power:0,owner:'player',visual:true});R.killT=R.time;
@@ -28,13 +28,15 @@ export function createRules(ctx){
   R.saveBest=()=>{if(R.score>R.best){R.best=R.score;try{localStorage.ashBest2=R.best}catch{}}};R.bestBefore=R.best;
   ctx.events.on('mode',m=>{if(m.mode==='pause')R.saveBest()});addEventListener('pagehide',R.saveBest);
   R.hostileShot=(pos,vel,quat)=>{ctx.physics.fireMissile?.({pos,vel,quat,target:null,owner:'hostile'});ctx.events.emit('missileLaunch',{owner:'hostile',pos});R.addToast('MISSILE LAUNCH',0)};
-  R.reset=s=>{R.saveBest();R.bestBefore=R.best;for(const t of R.guns)t.remove?.();R.guns.length=0;Object.assign(R,{score:0,combo:0,hull:1,missiles:R.maxMissiles,flares:8,distance:0,kills:0,time:0,toast:null,lock:null,lockT:0,warn:0,radar:0,cause:'',newBest:false,hurtT:-9,hitT:-9,killT:-9,prompt:'',air:!s.ground,landed:0});lastBarrel=-9;rearm=0;ctx.timeScale=1;R.drones.reset();for(const d of R.drones.pool)d.losT=-1;R.missions.reset()};
+  R.reset=s=>{ctx.input.throttle=s.ground?0:.6;ctx.input.autoThrottle=false;R.saveBest();R.bestBefore=R.best;for(const t of R.guns)t.remove?.();R.guns.length=0;Object.assign(R,{score:0,combo:0,hull:1,missiles:R.maxMissiles,flares:8,distance:0,kills:0,time:0,toast:null,lock:null,lockT:0,warn:0,radar:0,cause:'',newBest:false,hurtT:-9,hitT:-9,killT:-9,prompt:'',air:!s.ground,landed:0});lastBarrel=-9;rearm=0;ctx.timeScale=1;R.drones.reset();for(const d of R.drones.pool)d.losT=-1;R.missions.reset()};
   R.shift=(dx,dz)=>R.drones.shift(dx,dz);
   R.update=dt=>{const f=fx(),j=jet();f.damage=Math.max(0,(f.damage||0)-dt*.8,R.hull<.35&&fly()?.22:0);f.boost=j.onGround?0:j.boost;f.flash=Math.max(0,(f.flash||0)-dt*3);
     if(ctx.mode==='dead'){deadT+=dt;if(deadT>1.2)ctx.timeScale=Math.min(1,ctx.timeScale+dt);R.drones.update(dt);return}
     if(!fly())return;R.time+=dt;R.distance+=j.speed*dt;if(R.combo&&R.time-(R.nearT||0)>7)R.combo=0;
+    // Boost on the ground pushes the lever forward; once climbed out it eases back to cruise unless the pilot has moved it.
+    {const I=ctx.input;if(I.boost&&j.onGround&&I.throttle<1){I.throttle=1;I.autoThrottle=true}if(I.autoThrottle&&!j.onGround&&j.phase==='fly'){I.throttle=.6;I.autoThrottle=false}}
     // take-off coaching
-    R.prompt=j.onGround?(j.speed<8&&!(j.boost>.1)?'throttle':j.speed>70?'pull':'roll'):'';
+    R.prompt=j.onGround?(j.speed<8&&!(j.boost>.1)&&ctx.input.throttle<.13?'throttle':j.speed>70?'pull':'roll'):'';
     weapons(dt);threats(dt);R.missions.update(dt);R.drones.update(dt);service(dt)};
   // Line of sight, checked five times a second per target: no lock through buildings.
   const los=new THREE.Vector3();function sees(t,d){if((t.losT??-1)>R.time)return t.los;t.losT=R.time+.2;los.copy(t.position).sub(jet().position).multiplyScalar(1/d);const h=ctx.physics.raycast?.(jet().position,los,Math.max(1,d-14));return t.los=!h||h.dist>=d-14}

@@ -9,8 +9,8 @@ export function createUI(ctx){
   $('ui').innerHTML=`<header>${LOGO}<span>SECTOR 07</span><button id="bPause" title="Pause" aria-label="Pause">II</button><button id="bSet" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/></svg></button><button id="bSound" title="Sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="wave"/></svg></button><button id="bFull" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></header>
   <main id="menu"><div id="tag"></div><h1 id="title"></h1><div id="sum"></div><div id="acts"><button id="go"></button><button id="air">START IN THE AIR</button></div></main>
   <section id="settings" hidden><h2>SETTINGS</h2><label>GRAPHICS<select id="sQ"><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high">HIGH</option><option value="ultra">ULTRA</option></select></label><p>Changing graphics restarts the game.</p><label>FLIGHT CONTROL<select id="sA"><option value="1">ASSISTED</option><option value="0">DIRECT</option></select></label><p>Assisted turns where you steer and holds your line when you let go. Direct gives you raw roll and pull.</p><label>PITCH<select id="sI"><option value="0">UP = CLIMB</option><option value="1">UP = DIVE</option></select></label><label class="touchOnly">BUTTONS<select id="sH"><option value="left">LEFT HAND</option><option value="right">RIGHT HAND</option></select></label><button id="sX">DONE</button></section>
-  <footer><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> FLY</span><span><kbd>SHIFT</kbd> BOOST</span><span><kbd>Q</kbd><kbd>E</kbd> ROLL</span><span><kbd>SPACE</kbd> GUN</span><span><kbd>F</kbd> MISSILE</span><span><kbd>R</kbd> FLARES</span></footer>
-  <div id="pads"><div id="stick" hidden><i></i></div><button id="tBoost">BOOST</button><button id="tGun">GUN</button><button id="tMsl">MSL</button><button id="tFlr">FLR</button><button id="tRoll">ROLL</button><button id="tBrake">BRAKE</button></div>`;
+  <footer><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> FLY</span><span><kbd>Z</kbd><kbd>X</kbd> THROTTLE</span><span><kbd>SHIFT</kbd> BOOST</span><span><kbd>Q</kbd><kbd>E</kbd> ROLL</span><span><kbd>SPACE</kbd> GUN</span><span><kbd>F</kbd> MISSILE</span><span><kbd>R</kbd> FLARES</span></footer>
+  <div id="pads"><div id="stick" hidden><i></i></div><button id="tBoost">BOOST</button><button id="tGun">GUN</button><button id="tMsl">MSL</button><button id="tFlr">FLR</button><button id="tRoll">ROLL</button><div id="thr" role="slider" aria-label="Throttle"><i></i><b></b><span>THROTTLE</span></div></div>`;
   const R=ctx.rules,A=()=>ctx.audio,cv=$('hud'),g=cv.getContext('2d'),I=ctx.input;let W=1,H=1,pr=1;
   const go=()=>{A().unlock();if(ctx.mode==='pause')ctx.setMode('fly');else if(ctx.mode!=='fly')ctx.start()};
   const pause=()=>{if(ctx.mode==='fly')ctx.setMode('pause')};
@@ -26,12 +26,16 @@ export function createUI(ctx){
   for(const b of $('ui').querySelectorAll('button'))b.addEventListener('click',()=>b.blur());
   ctx.events.on('key',c=>{if(c==='Escape'||c==='KeyP'){if(!$('settings').hidden)settings(false);else if(ctx.mode==='pause')go();else pause()}if((c==='Enter'||c==='Space')&&ctx.mode!=='fly'&&$('settings').hidden&&!(ctx.mode==='dead'&&dead<1.1))go();if(c==='KeyT')setTimeout(()=>{$('sA').value=ctx.jet.state.assist===false?'0':'1'})});
   document.addEventListener('visibilitychange',()=>document.hidden&&pause());addEventListener('blur',()=>{if(!ctx.params.has('dev'))pause()});
+  // throttle lever: drag it, or tap where it should go; it stays there
+  {const t=$('thr');let id=null;const put=e=>{const b=t.getBoundingClientRect();I.throttle=clamp(1-(e.clientY-b.top-14)/(b.height-28));if(I.throttle<.05)I.throttle=0;if(I.throttle>.96)I.throttle=1;I.autoThrottle=false};
+   t.onpointerdown=e=>{e.preventDefault();e.stopPropagation();id=e.pointerId;t.setPointerCapture(id);put(e)};t.onpointermove=e=>{if(e.pointerId===id)put(e)};t.onpointerup=t.onpointercancel=()=>{id=null}}
   // touch: drag anywhere on the side without buttons to steer
   let st=null;const hold=(id,k)=>{const b=$(id);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);I.touch[k]=true;b.classList.add('on')};b.onpointerup=b.onpointercancel=()=>{I.touch[k]=false;b.classList.remove('on')}},tap=(id,c)=>{$(id).onpointerdown=e=>{e.preventDefault();I.press(c)}};
-  hold('tBoost','boost');hold('tGun','gun');hold('tBrake','brake');tap('tMsl','KeyF');tap('tFlr','KeyR');tap('tRoll','KeyE');
-  addEventListener('pointerdown',e=>{if(ctx.mode!=='fly'||e.pointerType==='mouse'||st||e.target.closest('button')||(document.body.dataset.hand==='left'?e.clientX<W*.38:e.clientX>W*.62))return;st={id:e.pointerId,x:e.clientX,y:e.clientY};const k=$('stick');k.hidden=false;k.style.left=st.x+'px';k.style.top=st.y+'px'});
-  addEventListener('pointermove',e=>{if(!st||st.id!==e.pointerId)return;const n=44,dx=e.clientX-st.x,dy=e.clientY-st.y,l=Math.hypot(dx,dy);if(l>n){st.x+=dx*(1-n/l);st.y+=dy*(1-n/l);const k=$('stick');k.style.left=st.x+'px';k.style.top=st.y+'px'}
-    const f=v=>Math.sign(v)*clamp((Math.abs(v)-2.5)/(n*.86-2.5))**1.15,x=f(e.clientX-st.x),y=f(e.clientY-st.y);I.touch.x=x;I.touch.y=-y*(I.invert?-1:1);$('stick').firstChild.style.transform=`translate(${x*30}px,${y*30}px)`});
+  hold('tBoost','boost');hold('tGun','gun');tap('tMsl','KeyF');tap('tFlr','KeyR');tap('tRoll','KeyE');
+  addEventListener('pointerdown',e=>{if(ctx.mode!=='fly'||e.pointerType==='mouse'||st||e.target.closest('button,#thr')||(document.body.dataset.hand==='left'?e.clientX<W*.38:e.clientX>W*.62))return;st={id:e.pointerId,x:e.clientX,y:e.clientY};const k=$('stick');k.hidden=false;k.style.left=st.x+'px';k.style.top=st.y+'px'});
+  addEventListener('pointermove',e=>{if(!st||st.id!==e.pointerId)return;const n=66,dx=e.clientX-st.x,dy=e.clientY-st.y,l=Math.hypot(dx,dy);if(l>n){st.x+=dx*(1-n/l);st.y+=dy*(1-n/l);const k=$('stick');k.style.left=st.x+'px';k.style.top=st.y+'px'}
+    // fine near the centre, full only near the rim; a mostly sideways push does not climb or dive by accident, and the other way round
+    const f=v=>{const u=clamp((Math.abs(v)-5)/(n*.92-5));return Math.sign(v)*(.38*u+.62*u**2.4)},X=e.clientX-st.x,Y=e.clientY-st.y,ax=Math.abs(X),ay=Math.abs(Y),soft=(a,b)=>clamp((a-b*.22)/(b*.33+1)),x=f(X)*(ax<ay?soft(ax,ay):1),y=f(Y)*(ay<ax?soft(ay,ax):1),kx=clamp(X/n,-1,1),ky=clamp(Y/n,-1,1);I.touch.x=x;I.touch.y=-y*(I.invert?-1:1);$('stick').firstChild.style.transform=`translate(${kx*46}px,${ky*46}px)`});
   const up=e=>{if(st?.id===e.pointerId){st=null;I.touch.x=I.touch.y=0;$('stick').hidden=true;$('stick').firstChild.style.transform=''}};addEventListener('pointerup',up);addEventListener('pointercancel',up);
 
   const SA={l:0,r:0,t:0,b:0},probe=document.createElement('div');probe.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';document.body.append(probe);
@@ -61,7 +65,9 @@ export function createUI(ctx){
     g.strokeStyle='#fff3dc70';g.lineWidth=1;g.beginPath();g.arc(x,y,r,0,7);g.stroke();
     for(const q of R.missions.markers){let dx=(q.X-X)*S,dz=(q.Z-Z)*S;const l=Math.hypot(dx,dz);if(l>r-4){dx*=(r-4)/l;dz*=(r-4)/l}const a=Math.cos(h),b=Math.sin(h),px=x+dx*a-dz*b,py=y+dx*b+dz*a;g.fillStyle=q.kind==='base'?GOOD:q.kind==='gate'||q.kind==='lineup'?'#ffd9a0':OR;g.beginPath();g.arc(px,py,3.4*u,0,7);g.fill()}
     g.fillStyle=C;g.beginPath();g.moveTo(x,y-7*u);g.lineTo(x+5*u,y+6*u);g.lineTo(x,y+3*u);g.lineTo(x-5*u,y+6*u);g.fill();g.restore();g.shadowBlur=5}
-  function hud(){const j=ctx.jet.state,u=clamp(Math.min(W/1280,H/720),.62,1.5),cx=W/2,cy=H*.46,m=Math.max(18,W*.04),small=W<760,t=R.time||0;g.setTransform(pr,0,0,pr,0,0);g.clearRect(0,0,W,H);g.shadowColor='#000a';g.shadowBlur=5;g.lineWidth=1.5*u;g.strokeStyle=C;
+  const thr=$('thr'),tf=thr.children[0],tb=thr.children[1];let tv=-1;
+  function hud(){if(tv!==I.throttle){tv=I.throttle;tf.style.height=tv*100+'%';tb.style.bottom=`calc(${tv} * (100% - 28px))`;tb.textContent=Math.round(tv*100)}
+    const j=ctx.jet.state,u=clamp(Math.min(W/1280,H/720),.62,1.5),cx=W/2,cy=H*.46,m=Math.max(18,W*.04),small=W<760,t=R.time||0;g.setTransform(pr,0,0,pr,0,0);g.clearRect(0,0,W,H);g.shadowColor='#000a';g.shadowBlur=5;g.lineWidth=1.5*u;g.strokeStyle=C;
     // score and hull
     const mx=Math.max(m,SA.l+8),mr=Math.max(m,SA.r+8);txt(String(R.score).padStart(6,'0'),mx,m+24*u,36*u);txt((R.distance/1000).toFixed(2)+' KM'+(R.combo>1?'   ×'+R.combo:''),mx,m+46*u,12*u,'left',R.combo>1?OR:C,'m');
     // speed / altitude either side of the aiming mark
@@ -78,9 +84,9 @@ export function createUI(ctx){
     {const h=t-(R.hitT??-9),k=t-(R.killT??-9);if(h<.16||k<.55){const K=k<.55,a=K?1-k/.55:1-h/.16,r0=(K?13:9)*u,r1=(K?26:17)*u,q=R.lock?.alive?proj(R.lock.position):null,x=K||!q?cx:q.x,y=K||!q?cy:q.y;g.globalAlpha=a;g.strokeStyle=K?OR:'#fff';g.lineWidth=(K?3.4:2.2)*u;g.beginPath();for(const s of[-1,1])for(const w of[-1,1]){g.moveTo(x+s*r0,y+w*r0);g.lineTo(x+s*r1,y+w*r1)}g.stroke();g.globalAlpha=1;g.lineWidth=1.5*u}}
     // message line: missile warning beats obstacle hint beats score toast
     const my=Math.max(m+30*u,H*.15);let msg='',col=C,bg='#0a1016a0';const ta=R.toast?t-R.toast.t:9,M=R.missions.cur;
-    const steer=COARSE?'DRAG':'PRESS',boost=COARSE?'HOLD BOOST':'HOLD SHIFT';
+    
     if(R.warn>0&&(t*6%1<.65)){msg='MISSILE   FLARES '+(COARSE?'FLR':'[R]');col='#fff';bg='#c22412d0'}
-    else if(R.prompt==='throttle'){msg=boost+' TO TAKE OFF'}
+    else if(R.prompt==='throttle'){msg=COARSE?'PUSH THE THROTTLE UP':'HOLD SHIFT TO TAKE OFF'}
     else if(R.prompt==='pull'){msg=COARSE?(I.invert?'DRAG DOWN TO CLIMB':'DRAG UP TO CLIMB'):(I.invert?'PRESS S':'PRESS W')+' TO CLIMB';col=GOOD}
     else if(R.edge){msg='EDGE OF THE SECTOR   TURN BACK';col='#ffc58a'}
     else if(R.radar>.12&&!R.low){msg=R.radar>=1?'RADAR LOCK   GET BELOW 100 M':'RADAR SEES YOU   GET LOW';col=R.radar>=1?'#fff':'#ffc58a';if(R.radar>=1)bg='#c22412d0'}
@@ -92,7 +98,7 @@ export function createUI(ctx){
     minimap(u,mr,small,m);
     // bottom row: hull, boost, stores
     const top=small||COARSE,by=top?m+84*u:H-m-6*u,bw=top?110*u:170*u,bar=(x,y,val,lab,c)=>{g.shadowBlur=4;txt(lab,x,y-7*u,10*u,'left',C,'m');g.fillStyle='#fff3dc38';g.fillRect(x,y,bw,4*u);g.fillStyle=c;g.fillRect(x,y,bw*clamp(val),4*u)};
-    bar(mx,by,R.hull,'HULL',R.hull<.35?WARN:C);if(!top)bar(mx+bw+26*u,by,j.fuel,'BOOST',OR);else bar(mx,by+24*u,j.fuel,'BOOST',OR);
+    bar(mx,by,R.hull,'HULL',R.hull<.35?WARN:C);if(!top)bar(mx+bw+26*u,by,j.fuel,'BOOST',OR);else bar(mx,by+24*u,j.fuel,'BOOST',OR);if(!COARSE)bar(mx+(top?0:2*(bw+26*u)),by+(top?48*u:0),I.throttle,'THROTTLE  '+Math.round(I.throttle*100),GOOD);
     if(!COARSE){const mq=small?0:158*u;txt('MISSILES '+R.missiles+'   FLARES '+R.flares,W-mr-mq,small?Math.max(by+2*u,196):by+2*u,12*u,'right',R.flares||R.missiles?C:WARN,'m')}else{$('tMsl').textContent='MSL '+R.missiles;$('tFlr').textContent='FLR '+R.flares;$('tMsl').style.opacity=R.lock&&R.lockT>=1?1:.5}
     if(j.assist===false)txt('DIRECT CONTROL',cx,H-m,11*u,'center','#fff3dcb0','m');g.shadowBlur=0}
   return U}

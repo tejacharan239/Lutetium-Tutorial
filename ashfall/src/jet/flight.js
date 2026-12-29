@@ -15,10 +15,10 @@ export const AC={m:16000,Ixx:31000,Iyy:168000,Izz:190000,Ixz:-2600,S:46,b:13,c:3
   dMax:[.42,.44,.52]};              // full aileron, stabilator, rudder travel, rad
 // Where playability overrides realism. Every number here is a deliberate cheat; assist=false turns all of them off except the g limits.
 export const ASSIST={rollAuthority:1.6,maxRoll:6.2,gMax:9,gMin:-3,pitchAuthority:1.3,boostThrust:2.4,brakeDrag:.34,
-  vCruise:190,vBoost:320,vBrake:110,vLand:78,
+  vMin:95,vMax:250,vCruise:190,vBoost:320,vBrake:110,vLand:78,
   // Path control: the stick commands turn rate and climb angle. The wing does what it can, `aug` (direct force, m/s2) supplies the rest,
   // so the jet goes where it is pointed and stops turning when the stick is released. bank = what full stick looks like.
-  turn:.4538,aTurn:96,bank:1.135,vClimb:70,steep:.87,kGam:6.5,aPitch:115,aug:150};
+  turn:.4538,aTurn:96,bank:1.135,vClimb:54,steep:.60,kGam:6.5,aPitch:115,aug:150};
 // Undercarriage. y = wheel contact with the strut fully extended; k N/m, c N s/m.
 export const GEAR=[{x:0,y:-2.30,z:-4.9,k:167e3,c:15e3,steer:1},{x:-1.75,y:-2.33,z:.95,k:366e3,c:46e3},{x:1.75,y:-2.33,z:.95,k:366e3,c:46e3}];
 export const VR=78,VAUTO=95; // rotation speed with the stick back, and by itself
@@ -67,6 +67,7 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
   /** cmd: {pitch,roll,boost,brake}
    *  env: {ceiling, wind{x,y,z}?, gust?, ox,oz (scene -> absolute), edge? (map half size), ground?(X,Z)->{y,kind}, strip?{X,Z0,Z1,width,heading} } */
   function step(dt,cmd,env){
+    const lever=cmd.throttle; // 0..1, or undefined (tests, title): then the cruise setting
     t+=dt;const A=S.assist?ASSIST:DIRECT,P=S.position,Q=S.quaternion,W=S.velocity,O=S.omega,U=S.controls;
     // ---- frame
     const {x,y,z,w}=Q;
@@ -86,10 +87,10 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     pIn+=(clamp(cmd.pitch||0,-1,1)-pIn)*(1-exp(-dt*26));rIn+=(clamp(cmd.roll||0,-1,1)-rIn)*(1-exp(-dt*30));
     const ground=S.onGround,flySide=S.phase==='climb'||S.phase==='land';
     // On the ground the boost button (or a pull on the stick) commits to the take-off; the brake takes it back.
-    if(ground){const go=(cmd.boost||(cmd.pitch||0)>.3)&&S.phase!=='roll'&&S.phase!=='rollout'||S.phase==='rollout'&&cmd.boost;
-      if(go&&!cmd.brake&&S.phase!=='go'){S.phase='go';commit=true;hist=0}if(cmd.brake&&S.phase==='go'){S.phase='stop';commit=false}
+    if(ground){const lv=lever??0,go=lever===undefined?(cmd.boost||(cmd.pitch||0)>.3)&&S.phase!=='rollout'||S.phase==='rollout'&&cmd.boost:cmd.boost||lv>.12&&(S.phase!=='rollout'||lv>.5);
+      if(go&&!cmd.brake&&S.phase!=='go'){S.phase='go';commit=true;hist=0}if((cmd.brake||lever!==undefined&&!cmd.boost&&lv<=.12)&&S.phase==='go'){S.phase='stop';commit=false}
       if((S.phase==='rollout'||S.phase==='stop')&&gv<.4)S.phase='park'}
-    else if(S.phase==='climb'&&(cmd.brake||gv>172))commit=false;
+    else if(S.phase==='climb'&&(cmd.brake||gv>172||lever!==undefined&&lever<.55))commit=false;
     // reheat tank: free during the take-off, then drains while the button is held and refills when it is not
     if(S.fuel<=0)boostLock=true;else if(S.fuel>.15||!cmd.boost)boostLock=false;
     const free=commit||ground,boosting=commit||!ground&&!!cmd.boost&&!boostLock&&S.fuel>0;S.fuel=sat(S.fuel+(boosting&&!free?-dt/BOOST.drain:dt/BOOST.fill));
@@ -109,13 +110,13 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     if(ground){ // heavy at first, then pulling hard; fades with speed like a real take-off roll
       const go=S.phase==='go',hold=go&&hist<.55;if(go)hist+=dt;
       const creep=S.phase==='park'&&abs(rIn)>.15?clamp((7-gv)*1.5,0,2.2):0; // steer while parked: taxi slowly round
-      want=go?hold?abT*.9:Df+AC.m*max(5.6,13-.104*gv)+3e3:creep?AC.m*creep+3e3:milT*.12;
+      const pw=lever===undefined||cmd.boost?1:sat((lever-.08)/.72);want=go?hold?abT*.9*pw:Df*(pw>.3?1:pw/.3)+(AC.m*max(5.6,13-.104*gv)+3e3)*pw:creep?AC.m*creep+3e3:milT*.12;
       U.airbrake+=(((S.phase==='rollout'||S.phase==='stop')&&gv>25?1:0)-U.airbrake)*(1-exp(-dt*3));
     }else if(S.assist||env.autoThrottle){
-      const land=S.phase==='land',vt=boosting?ASSIST.vBoost:land?ASSIST.vLand:braking?ASSIST.vBrake:ASSIST.vCruise,dragNow=Df+AC.m*G*(W.y/Vg);
+      const land=S.phase==='land',vt=boosting?ASSIST.vBoost:land?ASSIST.vLand:braking?ASSIST.vBrake:lever===undefined?ASSIST.vCruise:ASSIST.vMin+(ASSIST.vMax-ASSIST.vMin)*lever,dragNow=Df+AC.m*G*(W.y/Vg);
       want=dragNow+AC.m*clamp((vt-gv)*(boosting?1.1:.6),-30,boosting?48:30);
       if(!boosting)want=min(want,milT*(1.3+3*smooth(28,75,vt-gv))); // light reheat holds speed in hard turns, full reheat after a big loss
-      const over=gv-vt;U.airbrake+=(sat(braking||land&&over>4?over*.1+.5:over>15?(over-15)*.02:0)-U.airbrake)*(1-exp(-dt*6));
+      const over=gv-vt;U.airbrake+=(sat(braking||land&&over>4?over*.1+.5:over>8?(over-8)*.03:0)-U.airbrake)*(1-exp(-dt*6));
     }else{ // direct: throttle follows cruise setting, full reheat on boost, idle on brake
       want=boosting?abT:braking&&gv>85?milT*.05:milT*.55+AC.m*clamp(((S.phase==='land'?82:190)-gv)*.3,-5,4);
       U.airbrake+=((braking?1:0)-U.airbrake)*(1-exp(-dt*5));
@@ -147,8 +148,9 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
           const offX=(AX-strip.X)*cos(axis)-(AZ-(strip.Z0+strip.Z1)/2)*sin(axis);if(abs(offX)<90)holdC=axis+clamp(offX*(land?.012:.004),-.10,.10)}
         const e=wrap(chi-holdC);if(abs(e)>.09&&!land&&!climb)holdC=undefined;else w+=clamp(e*(land?1.6:4),-.16,.16)}
       // ---- climb: stick = flight path angle; held hard it steepens; centred it levels off and holds the height
-      const push=abs(pIn)>.8;tHold=push?tHold+dt:0;const vyM=ASSIST.vClimb*min(1.25,Vg/190),g1=Math.asin(min(.8,vyM/Vg));
-      let gc=pIn*g1;if(push)gc=sign(pIn)*lerp(g1,ASSIST.steep,smooth(.45,2.2,tHold))*abs(pIn);
+      const push=abs(pIn)>.92&&!climb&&!land;tHold=push?tHold+dt:0; // only a stick held hard at its stop steepens the climb, slowly
+     const vyM=ASSIST.vClimb*min(1.25,Vg/190),g1=Math.asin(min(.8,vyM/Vg));
+      let gc=pIn*g1;if(push)gc=sign(pIn)*lerp(g1,ASSIST.steep,smooth(.9,3.2,tHold))*abs(pIn);
       if(abs(pIn)>.02||abs(P.y-holdH)>6)holdH=undefined;
       if(abs(pIn)<=.02){const h=S.height;
         if(climb){if(h>115)S.phase='fly';gc=.18*smooth(-1,6,h)*sat((gv-70)/25)+.02}
@@ -158,7 +160,9 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
       else if(climb&&(S.height>115||S.height>30&&pIn<-.1))S.phase='fly';else if(climb)gc=max(gc,.10*sat((gv-70)/25));
       if(land&&pIn<0)gc=max(gc,-.16);if(land)gc=max(gc,-(1.15+.24*max(0,S.height))/Vg); // flare
       gc=min(gc,(env.ceiling-25-P.y)*.9/Vg);gc=min(gc,.03+.9*sat((gv-72)/70)); // no zoom into a stall
-      gT+=(gc-gT)*(1-exp(-dt*24));
+      if(climb)gc=clamp(gc,-.02,.21); // take-off: 12 degrees at most until 115 m, whatever the thumb does
+      // the flight path bends smoothly: limited rate, softer still just after lift-off
+      {const lim=climb?.16:land?.5:.55,want=(gc-gT)*(climb?3:9);gT+=clamp(want,-lim,lim)*dt}
       const gam=Math.asin(clamp(hy,-1,1)),cg=cos(gam);
       wantR=Vh*w;wantU=Vg*clamp(ASSIST.kGam*(gT-gam),-ASSIST.aPitch/Vg,ASSIST.aPitch/Vg);
       pathOn=true;pnx=cos(chi);pnz=-sin(chi);mx=sin(chi)*hy;my=cg;mz=cos(chi)*hy; // right, and up across the path
@@ -171,7 +175,7 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
       const Rx=r2x*rl,Ry=r2y*rl,Rz=r2z*rl,Lx=Ry*hz-Rz*hy,Ly=Rz*hx-Rx*hz,Lz=Rx*hy-Ry*hx; // right, lift direction
       const du=ox*Lx+oy*Ly+oz*Lz,dr=ox*Rx+oy*Ry+oz*Rz;phi=atan2(dr,du);
       const mag=aLat*(pnx*Lx+pnz*Lz)+lift*(mx*Lx+my*Ly+mz*Lz); // what the wing should pull right now, in its present attitude
-      nCmd=min(mag/G,4.3+2*smooth(.5,1,abs(pIn)),nAvail*.62); // moderate alpha in level turns: less nose-in, so nothing swings back on release
+      nCmd=min(mag/G,climb||land?1.6:3.3+.5*smooth(.5,1,abs(pIn)),nAvail*.62); // moderate alpha in level turns: less nose-in, so nothing swings back on release
      
       // roll demand: proportional near the target, square-root braking far from it
       const e=phi,ae=abs(e);pCmd=sign(e)*min(11*ae,sqrt(2*44*ae),A.maxRoll);
