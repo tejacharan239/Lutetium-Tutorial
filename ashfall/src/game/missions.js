@@ -8,9 +8,9 @@ export function createMissions(ctx,R){
   const TYPES={patrol:['AIR PATROL','SHOOT DOWN THE DRONES'],strike:['SAM STRIKE','STAY LOW, DESTROY THE LAUNCHERS'],run:['LOW RUN','FLY THROUGH THE GATES'],convoy:['CONVOY','STOP THE CONVOY']};
   // a clear spot on a street or square, away from the airport
   const towers=(x,z)=>Math.hypot(x,z)<1500; // ground targets between skyscrapers cannot be attacked fairly
-  function spot(X,Z,rad){for(let i=0;i<90;i++){const a=r()*6.283,d=Math.sqrt(r())*rad*(1+i/45),x=X+Math.cos(a)*d,z=Z+Math.sin(a)*d;if(Math.abs(x)>HALF-600||Math.abs(z)>HALF-600||inAirport(x,z,500)||towers(x,z))continue;ctx.world.ground(x,z,g);if(!/road|plaza|park|grass|sand|field|asphalt/.test(g.kind))continue;
-      // all around it must be open too: vehicles are 8 m long
-      let ok=true;for(let k=0;k<4;k++){ctx.world.ground(x+Math.cos(k*1.571)*8,z+Math.sin(k*1.571)*8,g);if(/building|water/.test(g.kind))ok=false}if(ok)return{X:x,Z:z}}return null}
+  function spot(X,Z,rad){for(let i=0;i<110;i++){const a=r()*6.283,d=Math.sqrt(r())*rad*(1+i/30),x=X+Math.cos(a)*d,z=Z+Math.sin(a)*d;if(Math.abs(x)>HALF-600||Math.abs(z)>HALF-600||inAirport(x,z,500)||towers(x,z))continue;ctx.world.ground(x,z,g);if(!/road|plaza|park|grass|sand|field|asphalt/.test(g.kind))continue;
+      // open ground: nothing built within 30 m, little within 65 m, so it can be hit from a normal dive
+      const need=i<50?2:i<75?4:7;let near=0,far=0;for(let k=0;k<12;k++){const a=k*.5236;ctx.world.ground(x+Math.cos(a)*30,z+Math.sin(a)*30,g);if(/building|water/.test(g.kind))near++;ctx.world.ground(x+Math.cos(a)*65,z+Math.sin(a)*65,g);if(/building/.test(g.kind))far++}if(near<=(i<75?0:2)&&far<=need)return{X:x,Z:z}}return null}
   function centre(min,max,open){const L=ctx.world.landmarks||[],x=jx(),z=jz(),c=L.filter(l=>{if(open&&towers(l.X,l.Z))return false;const d=Math.hypot(l.X-x,l.Z-z);return d>min&&d<max&&!inAirport(l.X,l.Z,900)&&Math.abs(l.X)<HALF-900&&Math.abs(l.Z)<HALF-900});if(c.length)return r.pick(c);
     for(let i=0;i<40;i++){const a=r()*6.283,d=r.range(min,max),X=x+Math.cos(a)*d,Z=z+Math.sin(a)*d;if(Math.abs(X)<HALF-1500&&Math.abs(Z)<HALF-1500&&!inAirport(X,Z,900)&&!(open&&towers(X,Z)))return{X,Z,name:ctx.world.district(X,Z)?.name||'the city'}}return{X:0,Z:0,name:'Downtown'}}
   function begin(type,again){const lv=M.level,m={type,title:TYPES[type][0],hint:TYPES[type][1],items:[],t:0,total:0,got:0};
@@ -23,14 +23,20 @@ export function createMissions(ctx,R){
     if(type!=='run'){m.total=m.items.length;if(!m.total){if(again){M.wait=4;return}begin(type==='patrol'?'run':'patrol',true);return}}
     M.cur=m;R.addToast(m.title,0,true);ctx.events.emit('mission',{state:'start',m})}
   const next=()=>{if(!order.length){order=['strike','run','patrol','convoy'];for(let i=3;i>0;i--){const j=Math.floor(r()*(i+1));[order[i],order[j]]=[order[j],order[i]]}}return order.pop()};
-  ctx.events.on('gate',()=>{const m=M.cur;if(ctx.mode!=='fly')return;R.score+=150;R.addToast('GATE',150);if(m?.type==='run')m.got++});
+  ctx.events.on('gate',()=>{const m=M.cur;if(ctx.mode!=='fly')return;R.score+=150;R.addToast('GATE',150);if(m?.type==='run'){m.got++;(m.seen||(m.seen=new Set())).add(m.gate);m.gate=null}});
   M.reset=()=>{for(const i of M.cur?.items||[])i.target.remove?.();M.cur=null;M.level=M.done=0;M.markers.length=0;order=[];r=rng((Math.random()*1e9)|0);M.wait=3};
   M.update=dt=>{M.markers.length=0;const m=M.cur;
     if(!J().onGround||m){if(!m){if((M.wait-=dt)<=0)begin(M.done===0?'patrol':next())}
       else{m.t+=dt;let left=0,o=0;for(const i of m.items){if(i.target.alive){left++;const p=i.target.position;M.markers.push({X:ctx.absX(p.x),Z:ctx.absZ(p.z),y:p.y,kind:i.ground?'ground':'air',n:++o})}}if(m.items.length)m.got=m.total-left;
-        if(m.type==='run'&&!(m.scan=(m.scan||0)-dt>0)){m.scan=.5;nearGates(m)}
-        if(m.type==='run')for(const q of m.near||[])M.markers.push({X:q.X,Z:q.Z,y:q.y,kind:'gate'});
+        if(m.type==='run'&&!m.gate){nearGates(m);m.gate=m.near[0];m.leg=0}
+        if(m.type==='run')guide(m);
         if(m.got>=m.total){const pts=1000+250*M.level;R.score+=pts;R.addToast('MISSION COMPLETE',pts,true);R.hull=Math.min(1,R.hull+.2);R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(8,R.flares+2);M.level++;M.done++;M.cur=null;M.wait=5;ctx.events.emit('mission',{state:'done',m})}}}
     M.markers.push({X:RUNWAY.X,Z:(RUNWAY.Z0+RUNWAY.Z1)/2,y:20,kind:'base'})};
-  function nearGates(m){const x=jx(),z=jz(),l=[];for(const t of ctx.world.tiles.values())for(const q of t.gates||[]){const d=Math.hypot(q.X-x,q.Z-z);if(d>150)l.push([d,q])}l.sort((a,b)=>a[0]-b[0]);m.near=l.slice(0,3).map(a=>a[1])}
+  // One gate at a time: first to a point on its axis with room to line up, then through it.
+  function guide(m){const q=m.gate;if(!q)return;const x=jx(),z=jz();if(!m.leg){const f=k=>({X:q.X+Math.sin(q.heading)*k*1500,Z:q.Z+Math.cos(q.heading)*k*1500,k}),a=f(1),b=f(-1),da=Math.hypot(a.X-x,a.Z-z),db=Math.hypot(b.X-x,b.Z-z),ok=p=>Math.abs(p.X)<HALF-400&&Math.abs(p.Z)<HALF-400;m.from=(da<db&&ok(a))||!ok(b)?a:b;m.leg=1}
+    const p=m.from,fx=-Math.sin(q.heading)*p.k,fz=-Math.cos(q.heading)*p.k,al=(q.X-x)*fx+(q.Z-z)*fz,side=(x-q.X)*-fz+(z-q.Z)*fx,v=J().velocity,on=(v.x*fx+v.z*fz)/Math.max(1,Math.hypot(v.x,v.z));
+    if(m.leg===1&&al>700&&(Math.hypot(p.X-x,p.Z-z)<450||(Math.abs(side)<120+al*.2&&on>.8)))m.leg=2; // near the point, or already on the axis: show the gate
+    if(m.leg===2&&(al<-60||(al<450&&(Math.abs(side)>140||on<.6))||al>2600)){m.gate=al<-60?null:q;m.leg=0;return}  // missed or turned away: line up again
+    if(m.leg===1)M.markers.push({X:p.X,Z:p.Z,y:200,kind:'lineup',heading:q.heading+(p.k<0?Math.PI:0)});else M.markers.push({X:q.X,Z:q.Z,y:q.y,kind:'gate',heading:q.heading+(p.k<0?Math.PI:0),w:q.w,h:q.h})}
+  function nearGates(m){const x=jx(),z=jz(),l=[];for(const q of ctx.world.gates||[]){const d=Math.hypot(q.X-x,q.Z-z);if(d>900&&!towers(q.X,q.Z)&&!(m.seen||(m.seen=new Set())).has(q))l.push([d,q])}l.sort((a,b)=>a[0]-b[0]);m.near=l.slice(0,3).map(a=>a[1])}
   return M}

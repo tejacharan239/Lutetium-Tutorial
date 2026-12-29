@@ -9,7 +9,7 @@ float rise(float H,float w,float tau){return H*(1.-exp(-pow(tau*w/H,.80)));}
 vec3 base(float tau,vec4 B,vec4 D,float r0,out float y,out float R){float H=B.x;y=rise(H,D.z,tau);float h=y/H;
  R=(r0*1.05+(.21*y+.55*pow(tau,.72)*h*h)*D.w);float dr=tau-7.*(1.-exp(-tau/7.));vec2 x=uWindS.xz*dr*(.62+.62*h);return vec3(x.x,y,x.y);}
 // slow swings across the path: whole puffs were released a little off centre and keep that offset as they travel
-vec2 sway(float tau,float R,float seed){float b=uTime-tau,s=seed*61.;vec2 m=vec2(0.);for(int i=0;i<4;i++){float P=6.*pow(2.4,float(i)),k=tau/P;float a=R*.34*smoothstep(.3,1.1,k)*(1.-smoothstep(2.4,4.2,k));float q=b*6.2832/P+s*float(i+1);m+=a*vec2(sin(q)+.35*sin(q*1.7+1.),cos(q*.83+s));}return m;}`;
+vec2 sway(float tau,float R,float seed){float b=uTime-tau,s=seed*61.;vec2 m=vec2(0.);for(int i=0;i<4;i++){float P=6.*pow(2.4,float(i)),k=tau/P;float a=R*.17*smoothstep(.3,1.1,k)*(1.-smoothstep(2.4,4.2,k));float q=b*6.2832/P+s*float(i+1);m+=a*vec2(sin(q)+.35*sin(q*1.7+1.),cos(q*.83+s));}return m;}`;
 export function createPlumes(ctx,cu,sheets,max){
   const SEG=ctx.q.detail?34:26,pos=[],idx=[];for(let i=0;i<=SEG;i++)pos.push(-1,i/SEG,0,1,i/SEG,0);for(let i=0;i<SEG;i++){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}
   const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));g.setIndex(idx);
@@ -25,9 +25,9 @@ export function createPlumes(ctx,cu,sheets,max){
      float tl=6.4*R/speed;vU=vec2(position.x,-(uTime-tau));vL=vec2(log2(tl),0.);
      vS=vec3(dot(uSunDir,S),dot(uSunDir,T),dot(uSunDir,F));vMu=max(-dot(uSunDir,v),0.);
      float a=iB.z*smoothstep(0.,.012,s)*smoothstep(1.,.55,s)*smoothstep(tau-3.,tau+3.+tau*.1,iD.y);
-     a*=smoothstep(.06,.30,sl)*smoothstep(R*.55,R*1.9,dc);
-     float glow=iD.x*exp(-y/(iA.w*4.));vF=vec4(a,glow,R,iC.w*mix(1.35,.55,smoothstep(.15,1.,s)));vI=vec4(iB.y,0.,0.,0.);vC=vec4(iC.rgb,0.);
-     haze(q);gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`,
+     vec3 S2=normalize(cross(normalize(base(tau*1.10+.6,iB,iD,iA.w,y2,R2)-n),uCam-iA.xyz-n)+1e-5);float turn=length(S2-S)/max(tau*.08*speed+speed*.48,1.)*W;a*=(1.-smoothstep(.9,1.6,turn))*smoothstep(.50,.80,sl)*smoothstep(R*.55,R*1.9,dc);
+     float glow=iD.x*exp(-y/(iA.w*2.6));vF=vec4(a,glow,R,iC.w*mix(1.35,.55,smoothstep(.15,1.,s)));vI=vec4(iB.y,0.,0.,0.);vC=vec4(iC.rgb,0.);
+     haze(q);hzA*=.20;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`,
     fragmentShader:'precision highp int;\n'+COMMON+FRAG+/*glsl*/`
     in vec2 vU;in vec4 vF;in vec3 vS;flat in vec4 vI;flat in vec4 vC;in vec2 vL;in float vMu;out vec4 o;
     uniform sampler2D tA,tB,tM;uniform float uGap;const float NF=16.;
@@ -41,14 +41,15 @@ export function createPlumes(ctx,cu,sheets,max){
     void main(){if(vF.x<.004)discard;vec2 gx=dFdx(vU),gy=dFdy(vU);float n=floor(vL.x),f=vL.x-n;float w=smoothstep(.30,.70,f);vec4 a,c,a2,c2;
      if(w<.999)lay(n,gx,gy,a,c);if(w>.001){lay(n+1.,gx,gy,a2,c2);if(w<.999){a=mix(a,a2,w);c=mix(c,c2,w);}else{a=a2;c=c2;}}
      float al=1.-pow(max(1.-a.w,0.),vF.w);al*=vF.x*clamp((sceneZ()-viewZ())/(vF.z*.6+1.),0.,1.);if(al<.004)discard;
-     vec3 L=sixway(a.xyz,c.xyz,normalize(vS),vMu,vC.rgb,vF.y);
+     {float mg=clamp(-.4-log2(max(length(gx),length(gy))*140.),0.,1.);if(mg>.01){vec2 q=vec2(vU.x*5.5+vI.x*7.,vU.y/exp2(n+w)*4.);q=vec2((.32+.36*abs(fract(q.x*.5)*2.-1.)+floor(vI.x*15.9))/NF,q.y);vec4 e=texture(tA,q);float m=dot(e.xyz,vec3(.33));a.xyz*=mix(1.,.45+1.6*m,mg);c.xyz*=mix(1.,.45+1.6*m,mg);a.w=clamp(a.w-(1.-a.w)*mg*(1.2-2.*m),0.,1.);al=min(al,(1.-pow(1.-a.w,vF.w))*vF.x);}}
+     a.xyz=mix(vec3(.25),a.xyz,vF.x);c.xyz=mix(vec3(.25),c.xyz,vF.x);vec3 L=sixway(a.xyz,c.xyz,normalize(vS),vMu,vC.rgb,vF.y);
      o=vec4((L*hzT+hzA)*al,al);}`});
   const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.renderOrder=1;
   return{mesh,at,set(n){g.instanceCount=n;mesh.visible=n>0;if(n)for(const k in at){at[k].clearUpdateRanges();at[k].addUpdateRange(0,n*4);at[k].needsUpdate=true}}}}
 // The same path on the CPU (for puffs near the camera and for sorting)
 const st=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
 export function plumePoint(o,p,tau,wind,time){const f=t=>{const y=p.H*(1-Math.exp(-Math.pow(t*p.w/p.H,.8))),h=y/p.H,k=(t-7*(1-Math.exp(-t/7)))*(.62+.62*h);f.x=wind.x*k;f.y=y;f.z=wind.z*k;f.h=h};
-  f(tau*1.02+.12);let tx=f.x,ty=f.y,tz=f.z;f(tau);const x=f.x,y=f.y,z=f.z,h=f.h,R=p.r0*1.05+(.21*y+.55*Math.pow(tau,.72)*h*h)*p.spread;tx-=x;ty-=y;tz-=z;let l=1/Math.hypot(tx,ty,tz);tx*=l;ty*=l;tz*=l;
-  let ax=ty*.95-tz*.05,ay=tz*.31-tx*.95,az=tx*.05-ty*.31;l=1/Math.hypot(ax,ay,az);ax*=l;ay*=l;az*=l;const bx=ty*az-tz*ay,by=tz*ax-tx*az,bz=tx*ay-ty*ax;
-  let u=0,v=0;const b=time-tau,s=p.seed*61;for(let i=0;i<4;i++){const P=6*Math.pow(2.4,i),k=tau/P,a=R*.34*st(.3,1.1,k)*(1-st(2.4,4.2,k)),q=b*6.2832/P+s*(i+1);u+=a*(Math.sin(q)+.35*Math.sin(q*1.7+1));v+=a*Math.cos(q*.83+s)}
+  f(tau*1.02+.12);let tx=f.x,ty=f.y,tz=f.z;f(tau);const x=f.x,y=f.y,z=f.z,h=f.h,R=p.r0*1.05+(.21*y+.55*Math.pow(tau,.72)*h*h)*p.spread;tx-=x;ty-=y;tz-=z;let l=1/Math.hypot(tx,ty,tz);o.sp=Math.max(1,1/(l*(tau*.02+.12)));tx*=l;ty*=l;tz*=l;
+  let ax=ty*.95-tz*.05,ay=tz*.31-tx*.95,az=tx*.05-ty*.31;l=1/Math.hypot(ax,ay,az);ax*=l;ay*=l;az*=l;o.tx=tx;o.ty=ty;o.tz=tz;const bx=ty*az-tz*ay,by=tz*ax-tx*az,bz=tx*ay-ty*ax;
+  let u=0,v=0;const b=time-tau,s=p.seed*61;for(let i=0;i<4;i++){const P=6*Math.pow(2.4,i),k=tau/P,a=R*.17*st(.3,1.1,k)*(1-st(2.4,4.2,k)),q=b*6.2832/P+s*(i+1);u+=a*(Math.sin(q)+.35*Math.sin(q*1.7+1));v+=a*Math.cos(q*.83+s)}
   o.x=p.x+x+ax*u+bx*v;o.y=p.y+y+ay*u+by*v;o.z=p.z+z+az*u+bz*v;o.R=R;return o}

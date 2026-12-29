@@ -14,7 +14,7 @@ export function createCards(ctx,cu,sheets,MAX){
     void main(){vec3 X=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),Y=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);vec3 v=normalize(uCam-iP.xyz);
      bool fl=iQ.z>1.5;if(fl){Y=vec3(0.,1.,0.);X=normalize(cross(Y,v)+vec3(1e-5,0.,0.));Y=normalize(mix(Y,cross(v,X),.35));}else{X=normalize(cross(Y,v));Y=cross(v,X);}
      float mir=iQ.w<0.?-1.:1.;float c=cos(iQ.x),s=sin(iQ.x);vec3 A=(X*c+Y*s),B=(-X*s+Y*c);vec2 q=position.xy;vec3 p=iP.xyz+(A*q.x*mir+B*q.y*abs(iQ.w))*iP.w;
-     vU=vec2(q.x,q.y)*.5+.5;vS=vec3(dot(uSunDir,A)*mir,dot(uSunDir,B),dot(uSunDir,v));vMu=max(-dot(uSunDir,v),0.);vQ=iQ;vR=iR;vE=iS;vZ=vec2(iP.w,length(uCam-iP.xyz));haze(p);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+     vU=vec2(q.x,q.y)*.5+.5;vS=vec3(dot(uSunDir,A)*mir,dot(uSunDir,B),dot(uSunDir,v));vMu=max(-dot(uSunDir,v),0.);vQ=iQ;vR=iR;vE=iS;vZ=vec2(iP.w,length(uCam-iP.xyz));haze(p);if(iQ.z<.5)hzA*=.45;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader:COMMON+FRAG+/*glsl*/`in vec2 vU;flat in vec4 vQ,vR,vE;flat in vec3 vS;flat in vec2 vZ;in float vMu;out vec4 o;uniform sampler2D pA,pB,pM,bA,bB,bM,fA;
     vec2 cell(vec2 u,float f,vec4 L){return(vec2(mod(f,L.x),floor(f/L.x+1e-4))+clamp(u,.004,.996))/L.xy;}
     void book(sampler2D A,sampler2D B,sampler2D M,vec4 L,float fr,vec2 gx,vec2 gy,out vec4 a,out vec4 c){float f0=floor(fr),k=fr-f0,f1=min(f0+1.,L.z-1.);
@@ -22,10 +22,11 @@ export function createCards(ctx,cu,sheets,MAX){
      a=mix(textureGrad(A,x0,gx,gy),textureGrad(A,x1,gx,gy),k);c=mix(textureGrad(B,x0,gx,gy),textureGrad(B,x1,gx,gy),k);}
     void main(){vec2 gx=dFdx(vU),gy=dFdy(vU);float z=viewZ(),sz=sceneZ();float near=smoothstep(.4,2.+vZ.x*.35,z);
      if(vQ.z>1.5){vec4 L=${L('flame')};float f0=floor(vQ.y),k=vQ.y-f0,f1=mod(f0+1.,L.z);gx/=L.xy;gy/=L.xy;vec2 e=mix(textureGrad(fA,cell(vU,f0,L),gx,gy).rg,textureGrad(fA,cell(vU,f1,L),gx,gy).rg,k);
-      float al=e.r*vE.y*clamp((sz-z)/(vZ.x*.25+.3)+.0,0.,1.)*near;if(al<.004)discard;vec3 C=bb(e.g*vE.x);o=vec4(C*hzT*al,al*.45);return;}
+      float bx=vU.x*2.-1.;float al=e.r*smoothstep(.03,.20,vU.y-.13*bx*bx+.10*e.g)*vE.y*clamp((sz-z)/(vZ.x*.25+.3)+.0,0.,1.)*near;if(al<.004)discard;vec3 C=bb(e.g*vE.x);o=vec4(C*hzT*al,al*.45);return;}
      vec4 a,c;if(vQ.z>.5)book(bA,bB,bM,${L('blast')},vQ.y,gx,gy,a,c);else book(pA,pB,pM,${L('puff')},vQ.y,gx,gy,a,c);
+     float mg=clamp(-.3-log2(max(length(gx),length(gy))*256.),0.,1.);if(mg>.01){vec2 q=vU*3.4+vR.w*3.,q2=vU*8.3+q.yx*.2;q=.27+.46*abs(fract(q*.5)*2.-1.);q2=.27+.46*abs(fract(q2*.5)*2.-1.);float fd=mod(floor(vQ.y)+7.,16.);float m=dot(texture(pA,cell(q,fd,${L('puff')})).xyz,vec3(.22))+dot(texture(pA,cell(q2,fd,${L('puff')})).xyz,vec3(.12));float k=mix(1.,.40+1.5*m,mg);a.xyz*=k;c.xyz*=k;c.w*=mix(1.,min(k,1.),.9);a.w=clamp(a.w-(1.-a.w)*mg*(1.5-2.2*m),0.,1.);}
      float al=1.-pow(max(1.-a.w,0.),vR.w);al*=vE.y*clamp((sz-z)/(vZ.x*vE.z+.3)+.0,0.,1.)*near;if(al<.004)discard;
-     vec3 C=sixway(a.xyz,c.xyz,normalize(vS),vMu,vR.rgb,vE.w);if(vE.x>0.)C+=bb(c.w*vE.x);
+     float af=min(vE.y*near,1.);a.xyz=mix(vec3(.25),a.xyz,af);c.xyz=mix(vec3(.25),c.xyz,af);vec3 C=sixway(a.xyz,c.xyz,normalize(vS),vMu,vR.rgb,vE.w);if(vE.x>0.)C+=bb(c.w*vE.x);
      o=vec4((C*hzT+hzA)*al,al);}`});
   const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.renderOrder=2;let n=0,cx=0,cy=0,cz=0,fx=0,fy=0,fz=0;const by=(a,b)=>key[b]-key[a];
   return{mesh,MAX,begin(c,f){n=0;cx=c.x;cy=c.y;cz=c.z;fx=f.x;fy=f.y;fz=f.z},get count(){return n},

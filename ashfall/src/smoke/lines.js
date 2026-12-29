@@ -15,7 +15,7 @@ export function createRibbons(ctx,cu,sheets){
      float a=max(uTime-p.w,0.);vec3 P=p.xyz+uWindS*a*.6;float tw=min(a*.8,1.)*c.w*.8*(1.+a*.9);P+=vec3(sin(q.w*.09+a*.6),cos(q.w*.067-a*.4),sin(q.w*.055+2.))*tw;
      float w=c.w*(1.+e.z*(1.-exp(-a*1.6))*3.2+e.z*a*.45);vec3 T=normalize(q.xyz),v=uCam-P;float dc=length(v);v/=dc;vec3 s=cross(T,v);float l=length(s);s=l>1e-4?s/l:vec3(1.,0.,0.);vec3 F=cross(s,T);
      vec3 vP=P+s*position.y*w*1.35;vS=vec3(dot(uSunDir,s),dot(uSunDir,T),dot(uSunDir,F));vMu=max(-dot(uSunDir,v),0.);
-     vK=vec4(position.y,a/max(e.x,.01),q.w/max(c.w*13.,1.),smoothstep(w*.4,w*2.2+1.,dc)*smoothstep(0.,.10,a)*smoothstep(.04,.2,l));vC=c.rgb;vSeed=e.w;haze(vP);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`,
+     vK=vec4(position.y,a/max(e.x,.01),q.w/max(c.w*(1.+e.z*2.6)*6.5,1.),smoothstep(w*.4,w*2.2+1.,dc)*smoothstep(0.,.10,a)*smoothstep(.38,.75,l));vC=c.rgb;vSeed=e.w;haze(vP);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`,
     fragmentShader:COMMON+FRAG+/*glsl*/`in vec4 vK;in vec3 vC,vS;in float vMu;flat in float vSeed;out vec4 o;uniform sampler2D tA,tB;
     void main(){float a=vK.y;float fr=floor(vSeed*16.);vec2 u=vec2((fr+clamp(.5+.5*vK.x,.004,.996))/16.,vK.z+vSeed*7.);vec4 p=texture(tA,u),c=texture(tB,u);
      float al=1.-pow(max(1.-p.w,0.),mix(1.6,.18,pow(a,.6)));al*=(1.-a)*(1.-a*.4)*vK.w*clamp((sceneZ()-viewZ())*.7,0.,1.);if(al<.004)discard;

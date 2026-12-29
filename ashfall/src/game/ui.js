@@ -45,9 +45,9 @@ export function createUI(ctx){
   const m3=new THREE.Vector3();
   /** Objective markers: on the target when it is in view, on an ellipse around the aiming mark when it is not. */
   function markers(cx,cy,u){const j=ctx.jet.state,cam=ctx.camera;if(j.onGround&&!R.air)return;for(const k of R.missions.markers){const x=ctx.sceneX(k.X),z=ctx.sceneZ(k.Z),d=Math.hypot(x-j.position.x,z-j.position.z);if(k.kind==='base'&&d<1200)continue;
-      m3.set(x,k.y??20,z).applyMatrix4(cam.matrixWorldInverse);const front=m3.z<0;v.set(x,k.y??20,z).project(cam);let px=(v.x*.5+.5)*W,py=(-v.y*.5+.5)*H;const c=k.kind==='base'?GOOD:k.kind==='gate'?'#ffd9a0':OR,rx=Math.min(W*.42,300*u),ry=Math.min(H*.26,190*u);
+      m3.set(x,k.y??20,z).applyMatrix4(cam.matrixWorldInverse);const front=m3.z<0;v.set(x,k.y??20,z).project(cam);let px=(v.x*.5+.5)*W,py=(-v.y*.5+.5)*H;const c=k.kind==='base'?GOOD:k.kind==='gate'||k.kind==='lineup'?'#ffd9a0':OR,rx=Math.min(W*.42,300*u),ry=Math.min(H*.26,190*u);
       const inside=front&&((px-cx)/rx)**2+((py-cy)/ry)**2<1;g.strokeStyle=g.fillStyle=c;g.globalAlpha=k.kind==='base'?.65:1;const lab=d<950?Math.round(d/10)*10+' M':(d/1000).toFixed(1)+' KM';
-      if(inside){const q=7*u;g.beginPath();if(k.kind==='gate'){g.rect(px-q,py-q,q*2,q*2)}else{g.moveTo(px,py-q);g.lineTo(px+q,py);g.lineTo(px,py+q);g.lineTo(px-q,py);g.closePath()}g.stroke();txt(k.kind==='base'?'BASE '+lab:lab,px,py-13*u,10*u,'center',c,'m')}
+      if(inside){const q=7*u;g.beginPath();if(k.kind==='gate'){const F=H/(2*Math.tan(cam.fov*Math.PI/360))/Math.max(30,d),a=Math.max(q,Math.min(k.w,60)*F/2),b=Math.max(q,Math.min(k.h,45)*F/2);g.rect(px-a,py-b,a*2,b*2)}else{g.moveTo(px,py-q);g.lineTo(px+q,py);g.lineTo(px,py+q);g.lineTo(px-q,py);g.closePath()}g.stroke();txt(k.kind==='base'?'BASE '+lab:k.kind==='lineup'?'LINE UP '+lab:k.kind==='gate'?'GATE '+lab:lab,px,py-13*u,10*u,'center',c,'m')}
       else{const a=front?Math.atan2((py-cy)/ry,(px-cx)/rx):Math.atan2(.35,m3.x>0?1:-1);px=cx+Math.cos(a)*rx;py=cy+Math.sin(a)*ry;const q=9*u;g.beginPath();g.moveTo(px+Math.cos(a)*q,py+Math.sin(a)*q);g.lineTo(px+Math.cos(a+2.4)*q,py+Math.sin(a+2.4)*q);g.lineTo(px+Math.cos(a-2.4)*q,py+Math.sin(a-2.4)*q);g.closePath();g.fill();txt(lab,px-Math.cos(a)*26*u,py-Math.sin(a)*16*u+4*u,10*u,'center',c,'m')}
       g.globalAlpha=1}}
   let map=null;
@@ -56,7 +56,7 @@ export function createUI(ctx){
     g.globalAlpha=1;g.fillStyle='#a6f0da';g.fillRect((RUNWAY.X-26-X)*S,(RUNWAY.Z1-Z)*S,Math.max(2,52*S),(RUNWAY.Z0-RUNWAY.Z1)*S);
     for(const T of ctx.physics.targets){if(!T.alive||T.friendly)continue;g.fillStyle=WARN;g.beginPath();g.arc((ctx.absX(T.position.x)-X)*S,(ctx.absZ(T.position.z)-Z)*S,2.6*u,0,7);g.fill()}g.restore();
     g.strokeStyle='#fff3dc70';g.lineWidth=1;g.beginPath();g.arc(x,y,r,0,7);g.stroke();
-    for(const q of R.missions.markers){let dx=(q.X-X)*S,dz=(q.Z-Z)*S;const l=Math.hypot(dx,dz);if(l>r-4){dx*=(r-4)/l;dz*=(r-4)/l}const a=Math.cos(h),b=Math.sin(h),px=x+dx*a-dz*b,py=y+dx*b+dz*a;g.fillStyle=q.kind==='base'?GOOD:q.kind==='gate'?'#ffd9a0':OR;g.beginPath();g.arc(px,py,3.4*u,0,7);g.fill()}
+    for(const q of R.missions.markers){let dx=(q.X-X)*S,dz=(q.Z-Z)*S;const l=Math.hypot(dx,dz);if(l>r-4){dx*=(r-4)/l;dz*=(r-4)/l}const a=Math.cos(h),b=Math.sin(h),px=x+dx*a-dz*b,py=y+dx*b+dz*a;g.fillStyle=q.kind==='base'?GOOD:q.kind==='gate'||q.kind==='lineup'?'#ffd9a0':OR;g.beginPath();g.arc(px,py,3.4*u,0,7);g.fill()}
     g.fillStyle=C;g.beginPath();g.moveTo(x,y-7*u);g.lineTo(x+5*u,y+6*u);g.lineTo(x,y+3*u);g.lineTo(x-5*u,y+6*u);g.fill();g.restore();g.shadowBlur=5}
   function hud(){const j=ctx.jet.state,u=clamp(Math.min(W/1280,H/720),.62,1.5),cx=W/2,cy=H*.46,m=Math.max(18,W*.04),small=W<760,t=R.time||0;g.setTransform(pr,0,0,pr,0,0);g.clearRect(0,0,W,H);g.shadowColor='#000a';g.shadowBlur=5;g.lineWidth=1.5*u;g.strokeStyle=C;
     // score and hull

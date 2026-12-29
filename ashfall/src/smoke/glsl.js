@@ -19,8 +19,8 @@ float sceneZ(){float z=textureLod(uDepth,gl_FragCoord.xy/uFull,0.).r*2.-1.;retur
 float viewZ(){return 1./gl_FragCoord.w;}
 // Six-way light. a = light from right,left,top ; c = from bottom,front,back. s = sun direction in the card's own axes (right,up,front).
 vec3 sixway(vec3 a,vec3 c,vec3 s,float mu,vec3 alb,float glow){
- vec3 w=s*s;float d=w.x*(s.x>0.?a.x:a.y)+w.y*(s.y>0.?a.z:c.x)+w.z*(s.z>0.?c.y:c.z*(1.+2.6*mu*mu*mu*mu));
+ vec3 w=s*s;float d=w.x*(s.x>0.?a.x:a.y)+w.y*(s.y>0.?a.z:c.x)+w.z*(s.z>0.?c.y:c.z*(.5+.6*mu*mu*mu*mu));d*=mix(.35,1.1,min(d,1.));
  float side=(a.x+a.y+c.y+c.z)*.25;
- vec3 amb=uSkyT*a.z*.55+uSkyS*side*.75+uSkyB*c.x*.35;
+ vec3 amb=uSkyT*a.z*(.25+a.z)*1.25+uSkyS*side*(.2+side)*1.7+uSkyB*c.x*.5;
  return alb*(uSunL*d+amb+uFlashC*(a.z*.7+c.y*.35)+vec3(1.,.30,.055)*glow*(c.x*1.3+c.y*.25+side*.2));}
 `;
