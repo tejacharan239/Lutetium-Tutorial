@@ -30,6 +30,8 @@ export function createMissions(ctx,R){
       else{m.t+=dt;let left=0,o=0;for(const i of m.items){if(i.target.alive){left++;const p=i.target.position;M.markers.push({X:ctx.absX(p.x),Z:ctx.absZ(p.z),y:p.y,kind:i.ground?'ground':'air',n:++o})}}if(m.items.length)m.got=m.total-left;
         if(m.type==='run'&&!m.gate){nearGates(m);m.gate=m.near[0];m.leg=0}
         if(m.type==='run')guide(m);
+        if(m.got<m.total&&m.t>240&&(m.last??0)<m.t-90){for(const i of m.items)i.target.remove?.();if(m.type==='patrol')R.drones.reset();M.cur=null;M.wait=2;R.addToast('NEW ORDERS',0,true);return} // never stranded on one objective
+        if(m.got!==m.seenGot){m.seenGot=m.got;m.last=m.t}
         if(m.got>=m.total){const pts=1000+250*M.level;R.score+=pts;R.addToast('MISSION COMPLETE',pts,true);R.hull=Math.min(1,R.hull+.2);R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(8,R.flares+2);M.level++;M.done++;M.cur=null;M.wait=5;ctx.events.emit('mission',{state:'done',m})}}}
     M.markers.push({X:RUNWAY.X,Z:(RUNWAY.Z0+RUNWAY.Z1)/2,y:20,kind:'base'})};
   // One gate at a time: first to a point on its axis with room to line up, then through it.
