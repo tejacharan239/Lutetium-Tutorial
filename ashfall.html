@@ -4400,7 +4400,9 @@ if(uA[3].z>.02){vec3 aw=ashWorldPos(-vViewPosition);ashWetSurface(aw,length(vVie
   float ta=max(gCity.x-ashWP.y,0.)/55.,see=smoothstep(ta*.25,ta*1.1+.02,rv.y/max(length(rv.xz),.02));
   radiance=mix(radiance*mix(uA[0].w*.8,1.,max(ashSky(ashWP.y),see*(1.-material.roughness))),radiance*see+uA[7].xyz*.10*(1.-see)+uA[0].xyz*.5*(1.-see),gCity.y*(1.-smoothstep(.15,.5,material.roughness)));}
 #endif
-`+n.lights_fragment_end,s.detail>0&&(n.opaque_fragment+=`
+`+n.lights_fragment_end,n.opaque_fragment+=`
+{ vec3 oq=gl_FragColor.rgb; gl_FragColor.rgb=vec3(oq.r>0.?min(oq.r,300.):0.,oq.g>0.?min(oq.g,300.):0.,oq.b>0.?min(oq.b,300.):0.); }
+`,s.detail>0&&(n.opaque_fragment+=`
 #if defined( OPAQUE ) && defined( STANDARD )
 gl_FragColor.a=1.-min(gWetF,1.)*.98;
 #endif

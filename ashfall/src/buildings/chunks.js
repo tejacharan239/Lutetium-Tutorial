@@ -149,4 +149,6 @@ if(uA[3].z>.02){vec3 aw=ashWorldPos(-vViewPosition);ashWetSurface(aw,length(vVie
   radiance=mix(radiance*mix(uA[0].w*.8,1.,max(ashSky(ashWP.y),see*(1.-material.roughness))),radiance*see+uA[7].xyz*.10*(1.-see)+uA[0].xyz*.5*(1.-see),gCity.y*(1.-smoothstep(.15,.5,material.roughness)));}
 #endif
 `+C.lights_fragment_end;
+  // No lit material may write NaN, negative or absurd values (varyings extrapolate at MSAA edges): one such pixel, spread by bloom, blacks out part of the picture.
+  C.opaque_fragment+='\n{ vec3 oq=gl_FragColor.rgb; gl_FragColor.rgb=vec3(oq.r>0.?min(oq.r,300.):0.,oq.g>0.?min(oq.g,300.):0.,oq.b>0.?min(oq.b,300.):0.); }\n';
   if(q.detail>0)C.opaque_fragment+='\n#if defined( OPAQUE ) && defined( STANDARD )\ngl_FragColor.a=1.-min(gWetF,1.)*.98;\n#endif\n'}
