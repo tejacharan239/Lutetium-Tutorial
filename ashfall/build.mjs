@@ -15,5 +15,5 @@ export async function bundle(out,{real=MODULES,minify=true}={}){
   fs.writeFileSync(out,html);return html.length;
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
-  const out=path.resolve(root,'..','ashfall.html');console.log('wrote',out,((await bundle(out))/1024|0)+' KB');
+  const i=process.argv.indexOf('--real'),out=path.resolve(process.argv[2]?.endsWith('.html')?process.argv[2]:path.resolve(root,'..','ashfall.html'));console.log('wrote',out,((await bundle(out,i<0?{}:{real:(process.argv[i+1]||'').split(',').filter(Boolean)}))/1024|0)+' KB');
 }
