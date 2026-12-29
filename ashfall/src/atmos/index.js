@@ -78,7 +78,7 @@ export function createAtmos(ctx){
     for(let i=0;i<order.length;i++){const f=order[i],tgt=i<want?1:0;f.w=snap?tgt:clamp(f.w+(tgt>f.w?dt*1.4:-dt*2.2),0,1);f.rank=i}
     let used=0;for(let i=0;i<order.length&&used<room;i++){const f=order[i];if(f.w<=.01)continue;const j=n*4;n++;used++;
       const age=f.born>=0?now-f.born:1e3,r0=Math.max(2.6,f.size*.58)*(f.keep?clamp(.4+age*.4,0,1):1),H=Math.min(clamp(110+f.size*26,150,460),12+age*(17-Math.min(9,age*.35))),gr=.165;
-      V[j].set(f.wx,f.wy+f.size*.75,f.wz,0);V[j+1].set(r0,gr,H,.95/Math.pow(r0,.45)*Math.min(1,f.w*f.fade*1.5));V[j+2].set(W.x*.085+(f.seed-.5)*.12,W.z*.085+(f.seed*7%1-.5)*.12,f.seed,2.4);V[j+3].set(now*.40+f.seed*9,0,.065+.040*(f.seed*13%1),.06+(1-f.w*f.fade)*.9)}
+      V[j].set(f.wx,f.wy+f.size*.75,f.wz,.4*(1-Math.min(1,f.w*f.fade*1.5)));V[j+1].set(r0,gr,H,.95/Math.pow(r0,.45));V[j+2].set(W.x*.085+(f.seed-.5)*.12,W.z*.085+(f.seed*7%1-.5)*.12,f.seed,2.4);V[j+3].set(now*.40+f.seed*9,0,.065+.040*(f.seed*13%1),.06+(1-f.w*f.fade)*.9)}
     vu.uN.value=n;snap=false}
 
   return{_vu:vu,_vol:vol,envTexture:()=>sky.env,skyColors:sky.colors,noise3D:noise,skyMap:sky.sky,stats:()=>({volumes:vu.uN.value,maxVolumes:vol.N,steps:vu.uSteps.value,flames:flames.mesh.geometry.instanceCount,fires:fires.length}),

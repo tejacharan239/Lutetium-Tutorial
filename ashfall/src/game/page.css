@@ -22,3 +22,4 @@ footer{position:absolute;left:max(6%,env(safe-area-inset-left));right:4%;bottom:
 @media(max-aspect-ratio:1){h1{font-size:23vw}#shade{background:linear-gradient(#070b10a0,transparent 40%,#070b10b0)}}
 @media(max-height:480px){main{top:54%}#sum:not(:empty){margin-bottom:12px}h1{font-size:19vh}footer{bottom:3%;font-size:10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#load{position:absolute;inset:0;z-index:9;background:#0b0d10;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px}#load svg{width:92px;height:58px;fill:#ff621d;stroke:none;animation:pulse 1.4s ease-in-out infinite alternate}#load p{letter-spacing:4px;max-width:44ch}@keyframes pulse{from{opacity:.45}}

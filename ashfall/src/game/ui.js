@@ -30,7 +30,7 @@ export function createUI(ctx){
   addEventListener('pointermove',e=>{if(!st||st.id!==e.pointerId)return;const n=48,f=v=>Math.sign(v)*clamp((Math.abs(v)-3)/(n-3))**1.25,x=f(e.clientX-st.x),y=f(e.clientY-st.y);I.touch.x=x;I.touch.y=-y*(I.invert?-1:1);$('stick').firstChild.style.transform=`translate(${x*30}px,${y*30}px)`});
   const up=e=>{if(st?.id===e.pointerId){st=null;I.touch.x=I.touch.y=0;$('stick').hidden=true;$('stick').firstChild.style.transform=''}};addEventListener('pointerup',up);addEventListener('pointercancel',up);
 
-  let dead=0;const v=new THREE.Vector3(),e=new THREE.Euler();
+  let dead=0;const v=new THREE.Vector3(),v2=new THREE.Vector3(),e=new THREE.Euler();
   const U={resize(w,h){W=w;H=h;pr=Math.min(2,devicePixelRatio);cv.width=w*pr;cv.height=h*pr},
     setMode(m){dead=0;const M={home:['JET SURVIVAL','ASHFALL','START FLIGHT'],pause:['FLIGHT ON HOLD','PAUSED','RESUME'],dead:[R.cause||'JET LOST','JET DOWN','FLY AGAIN']}[m];if(M){$('tag').textContent=M[0];$('title').textContent=M[1];$('go').innerHTML=M[2]+' <b>»</b>'}
       $('sum').innerHTML=m==='dead'?`<div><b>${R.score.toLocaleString('en-US')}</b>SCORE</div><div><b>${(R.distance/1000).toFixed(1)} KM</b>FLOWN</div><div><b>${R.kills}</b>DRONES</div><div><b>${R.best.toLocaleString('en-US')}</b>${R.newBest?'NEW BEST':'BEST'}</div>`:m==='home'&&R.best?`<div><b>${R.best.toLocaleString('en-US')}</b>BEST SCORE</div>`:'';if(m==='fly')$('settings').hidden=true;g.clearRect(0,0,cv.width,cv.height)},
@@ -50,15 +50,18 @@ export function createUI(ctx){
     v.copy(j.velocity).multiplyScalar(2.2).add(j.position);const f=proj(v);if(f&&f.y<H*.9){g.strokeStyle=C;g.beginPath();g.arc(f.x,f.y,6*u,0,7);g.moveTo(f.x-6*u,f.y);g.lineTo(f.x-14*u,f.y);g.moveTo(f.x+6*u,f.y);g.lineTo(f.x+14*u,f.y);g.moveTo(f.x,f.y-6*u);g.lineTo(f.x,f.y-11*u);g.stroke()}
     // targets
     for(const T of ctx.physics.targets||[]){if(!T.alive||T.friendly)continue;const p=proj(T.position);if(!p)continue;const L=T===R.lock,k=(L?22-7*R.lockT:12)*u;g.strokeStyle=L&&R.lockT>=1?WARN:OR;g.beginPath();for(const a of[-1,1])for(const b of[-1,1]){g.moveTo(p.x+a*k,p.y+b*k*.45);g.lineTo(p.x+a*k,p.y+b*k);g.lineTo(p.x+a*k*.45,p.y+b*k)}g.stroke();if(L){txt(Math.round(T.position.distanceTo(j.position))+' M',p.x+k+6*u,p.y+4*u,11*u,'left',C,'m');if(R.lockT>=1)txt('LOCK',p.x,p.y-k-6*u,12*u,'center',WARN,'m')}}
+    // the way through the next obstacle
+    const gp=R.next?.o.gap;if(gp&&R.next.dist<700&&R.next.dist>25){const o=R.next.o,z=ctx.world.sToZ(o.s)+(gp.dz||0),q=proj(v2.set(gp.x,gp.y,z));if(q){const D=ctx.camera.position.distanceTo(v2.set(gp.x,gp.y,z)),f2=H/(2*Math.tan(ctx.camera.fov*Math.PI/360))/D,hx=Math.max(9,Math.min(gp.w,60)*f2/2),hy=Math.max(7,Math.min(gp.h,45)*f2/2),c=7*u;g.strokeStyle='#a6f0da';g.globalAlpha=.75*clamp((700-R.next.dist)/150);g.beginPath();for(const a of[-1,1])for(const b of[-1,1]){g.moveTo(q.x+a*hx,q.y+b*(hy-c));g.lineTo(q.x+a*hx,q.y+b*hy);g.lineTo(q.x+a*(hx-c),q.y+b*hy)}g.stroke();g.globalAlpha=1}}
     // message line: missile warning beats obstacle hint beats score toast
     const N=R.next,my=Math.max(m+30*u,H*.15);let msg='',col=C,bg='#0a1016a0';const ta=R.toast?t-R.toast.t:9;
     if(R.warn>0&&(t*6%1<.65)){msg='MISSILE   FLARES '+(COARSE?'FLR':'[R]');col='#fff';bg='#c22412d0'}
+    else if(R.exposed>.15&&R.out){msg=R.exposed>=1?'RADAR LOCK   DROP INTO THE AVENUE':'EXPOSED   DROP INTO THE AVENUE';col=R.exposed>=1?'#fff':'#ffc58a';if(R.exposed>=1)bg='#c22412d0'}
     else if(ta<1.1&&R.toast.pts){msg=R.toast.text+'   +'+R.toast.pts;col='#16181b';bg='#ff7a35e8'}
-    else if(N&&N.dist<j.speed*3.2){const A={climb:'▲  CLIMB',dive:'▼  STAY LOW',left:'◀  BANK LEFT',right:'BANK RIGHT  ▶',roll:'↻  ROLL'};msg=(A[N.hint]||'OBSTACLE')+'   '+Math.round(N.dist/10)*10+' M';col='#ffc58a'}
+    else if(N&&N.dist<j.speed*3.2){const A={climb:'▲  CLIMB',dive:'▼  DIVE',left:'◀  BANK LEFT',right:'BANK RIGHT  ▶',roll:'NARROW GAP',hold:'ON LINE'};msg=(A[N.hint]||'OBSTACLE')+'   '+Math.round(N.dist/10)*10+' M';col=N.hint==='hold'?GOOD:'#ffc58a'}
     else if(ta<1.4&&R.toast)msg=R.toast.text;else if(t<4)msg='FOLLOW THE AVENUE';
     if(msg){g.font=`${20*u}px Ash,sans-serif`;const w=g.measureText(msg).width/2+22*u;g.shadowBlur=0;g.fillStyle=bg;g.beginPath();g.moveTo(cx-w,my-17*u);g.lineTo(cx+w-8*u,my-17*u);g.lineTo(cx+w,my+15*u);g.lineTo(cx-w+8*u,my+15*u);g.fill();txt(msg,cx,my+7*u,20*u,'center',col)}
     // bottom row: hull, boost, stores
-    const by=small?m+66*u:H-m-6*u,bw=small?110*u:170*u,bar=(x,y,val,lab,c)=>{g.shadowBlur=4;txt(lab,x,y-7*u,10*u,'left',C,'m');g.fillStyle='#fff3dc38';g.fillRect(x,y,bw,4*u);g.fillStyle=c;g.fillRect(x,y,bw*clamp(val),4*u)};
+    const by=small?m+84*u:H-m-6*u,bw=small?110*u:170*u,bar=(x,y,val,lab,c)=>{g.shadowBlur=4;txt(lab,x,y-7*u,10*u,'left',C,'m');g.fillStyle='#fff3dc38';g.fillRect(x,y,bw,4*u);g.fillStyle=c;g.fillRect(x,y,bw*clamp(val),4*u)};
     bar(m,by,R.hull,'HULL',R.hull<.35?WARN:C);if(!small)bar(m+bw+26*u,by,j.fuel,'BOOST',OR);else bar(m,by+24*u,j.fuel,'BOOST',OR);
     if(!COARSE){txt('MISSILES '+R.missiles+'   FLARES '+R.flares,W-m,by+2*u,12*u,'right',R.flares||R.missiles?C:WARN,'m')}else{$('tMsl').textContent='MSL '+R.missiles;$('tFlr').textContent='FLR '+R.flares}
     if(j.assist===false)txt('DIRECT CONTROL',cx,H-m,11*u,'center','#fff3dcb0','m');g.shadowBlur=0}

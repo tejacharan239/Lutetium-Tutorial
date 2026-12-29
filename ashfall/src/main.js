@@ -59,6 +59,8 @@ ctx.setScale=s=>{scale=s;resize()};
 for(const m of mods)m.reset?.(0);
 resize();ctx.setMode('home');
 window.__game=ctx;
+if(!params.has('dev')){ctx.advance(1/60);ctx.draw()} // compiles shaders behind the loading screen
+document.getElementById('load').hidden=true;
 if(!params.has('dev')){ // normal play. In dev mode the screenshot tool drives advance()/draw().
   let last=performance.now(),sum=0,n=0;
   const loop=t=>{requestAnimationFrame(loop);const ms=t-last;last=t;if(ctx.mode==='pause'||document.hidden)return;

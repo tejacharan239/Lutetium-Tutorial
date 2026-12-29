@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {fsPass} from './util.js';import {HAZE,BB} from './glsl.js';
 // Volume record = 4 vec4 (see index.js `gather`)
-//  0: x y z, type (0 plume, 1 puff/fireball/dust, 2 haze bank, 3 ground ring)
+//  0: x y z, type (0 plume, up to .4 while fading out: opacity = 1-2.5*type, 1 puff/fireball/dust, 2 haze bank, 3 ground ring)
 //  1: plume r0 growth height sigma | puff R squash roll sigma | bank Rx Ry Rz sigma | ring R r - sigma
 //  2: lean.x lean.z seed glow      | - - seed glow
 //  3: phase heat albedo erosion
@@ -88,7 +88,7 @@ void main(){
     if(a.w<.5)L+=vec3(1.,.30,.06)*c.w*exp(-hh/(b.x*1.7))*ao*2.4;
     vec3 S=L*d.z*mix(vec3(1.,.95,.92),vec3(1.),smoothstep(.1,.35,d.z));
     if(d.y>.001){float te=d.y*(mix(-.42,.70,d.y*d.y)+1.5*smoothstep(.34,.74,I.y))*(a.w>.5?1.:exp(-hh/b.x))-(1.-smoothstep(-.05,.5,I.x))*.12*(1.-d.y);S+=bb(te)*.75;S*=1.;}
-    float st=min(dt,iv[k].y-t+dt*.5),al=1.-exp(-ex*st);C+=T*al*S;T*=1.-al;tw+=al*T+al;ta+=(al*T+al)*t;}
+    float st=min(dt,iv[k].y-t+dt*.5),al=1.-exp(-ex*(a.w<.5?1.-a.w*2.5:1.)*st);C+=T*al*S;T*=1.-al;tw+=al*T+al;ta+=(al*T+al)*t;}
    // sphere-trace-ish skipping while clearly outside the turbulent shell
    float sk=near>.55?2.6:near>.25?1.7:1.;t+=dt*sk;if(t>tm)break;}
  }

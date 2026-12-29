@@ -114,15 +114,15 @@ export function bakeSkin(renderer,size,planform){
       vec3 q=vec3(p.x,p.y,p.z);float big=fbm2(q.zx*.55+vec2(9.,q.y*.8));
       // two greys with a soft irregular edge; undersides stay light
       float dark=smoothstep(.42,.56,vn2(q.zx*vec2(.42,.55)+vec2(3.2,1.+q.y*.4))*.8+big*.35+(r==0?.0:r==3?-.13:-.10)-(r==1?.5:0.));
-      vec3 c=mix(vec3(.142,.172,.202),vec3(.066,.085,.106),dark);
+      vec3 c=mix(vec3(.275,.300,.325),vec3(.165,.185,.208),dark);
       c*=1.+(k.b-.5)*.62;
       float fine=fbm2(a*.09),streak=fbm2(vec2(q.z*.75+q.x*3.,(r==2?q.y:q.x)*9.+3.)),dirt=fbm2(q.zx*vec2(1.4,3.)+q.y*2.+20.);
       c*=.90+.22*fine;
       // slipstream-dragged grime, stronger aft, and oil from hinges and vents
       float aft=smoothstep(-5.,7.,q.z);float gr=smoothstep(.42,.75,streak)*(.25+.55*aft)*(r==1?1.35:1.)+smoothstep(.5,.8,dirt)*.35;
-      c=mix(c,vec3(.030,.029,.029),clamp(gr*.5,0.,.65));
-      float oil=smoothstep(.62,.8,fbm2(vec2(q.z*.35+7.,(r==2?q.y:q.x)*16.)))*step(r==0?0.:-1.,q.z)*(r==1?.8:.35);c=mix(c,vec3(.022,.017,.013),oil*.7);
-      float rough=.50+.14*(fine-.5)+.16*gr+(k.b-.5)*.22-oil*.18,met=.26;
+      c=mix(c,vec3(.060,.060,.062),clamp(gr*.24,0.,.4));
+      float oil=smoothstep(.62,.8,fbm2(vec2(q.z*.35+7.,(r==2?q.y:q.x)*16.)))*step(r==0?0.:-1.,q.z)*(r==1?.8:.35);c=mix(c,vec3(.022,.017,.013),oil*.38);
+      float rough=.56+.14*(fine-.5)+.16*gr+(k.b-.5)*.22-oil*.18,met=.08;
       // radome: smoother, no metal
       if(r<3&&q.z<-7.3){c=mix(c,vec3(.12,.128,.13)*(.92+.16*fine),.75);met=.0;rough=.42;}
       // markings
