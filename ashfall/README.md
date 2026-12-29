@@ -1,12 +1,15 @@
 # Ashfall
 
-Fly a fighter jet down the avenues of a burning city. The finished game is `../ashfall.html`: one offline file, open it in a browser.
+An open-world fighter jet game: take off from a ruined airport in the rain and fly anywhere over a burning city. The finished game is `../ashfall.html`: one offline file, open it in a browser.
 
     npm install                # once
     node build.mjs             # src/ -> ../ashfall.html
     node dev/play.mjs          # plays the built file: clicks, keys, pause, crash, restart
-    node dev/bot.mjs 15 0      # autopilot flies 15 km from course distance 0
-    node dev/shot.mjs --real all --s 3000 --t 4 --q high --out /tmp/shots
+    node dev/bot.mjs 300       # autopilot flies missions for 300 s (--air skips the take-off)
+    node dev/gates.mjs         # flies through every gate, both ways
+    node dev/phone.mjs /tmp/shots  # touch controls and phone pictures
+    node dev/hitch.mjs         # finds slow frames
+    node dev/shot.mjs --real all --at 0,3000,200,10 --w 150 --t 3 --q high --out /tmp/shots
     node src/world/selftest.mjs 60 ; node src/physics/selftest.mjs ; node src/jet/selftest.mjs
 
-`CONTRACT.md` describes how the modules fit together: `world` (route, streets, obstacles), `buildings` (facades, lighting, render pipeline), `physics` (collision, debris, weapons), `jet` (flight model, aircraft, camera), `atmos` (sky, smoke, fire). `src/game` holds the rules, HUD, sound and input.
+`CONTRACT.md` describes how the modules fit together: `world` (map, streets, gates), `airport`, `buildings` (facades, lighting, render pipeline), `physics` (collision, debris, weapons), `jet` (flight model, aircraft, camera), `atmos` (sky, weather, light rays), `smoke` (simulated smoke, fire, explosions). `src/game` holds the rules, HUD, sound and input.

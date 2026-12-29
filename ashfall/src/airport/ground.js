@@ -12,7 +12,7 @@ export function craterY(c,x,z){const dx=x-c[0],dz=z-c[1],a=Math.atan2(dz,dx),n=n
   let y=d<1?-c[3]*Math.pow(1-d*d,.75):0;const rim=.17*c[3]*Math.exp(-(((d-1.12)/.27)**2))*(.5+n),cl=(fbm3(x*1.3,z*1.3,5)-.5)*.5*smooth(2,1.1,d);y+=rim+cl*(d<1?.9:.45);y*=smooth(2.15,1.7,d);
   const w=-c[3]*.55;return{y:Math.max(y,w),d,pool:y<=w+.02?1:0,dirt:smooth(1.75,.92,d+(noise3(x*.9,z*.9,1)-.5)*.9)}}
 
-function buildMesh(q){const xs=new Set(),zs=new Set(),holes=[],e=q.detail>0?1:.62;
+function buildMesh(q){const xs=new Set(),zs=new Set(),holes=[],e=q.detail>0?1:.46;
   for(let x=B.x0;x<=B.x1;x+=100)xs.add(x);for(let z=B.z0;z<=B.z1;z+=100)zs.add(z);
   for(const c of CRATERS){const s=c[2]*2.2,h=[c[0]-s,c[0]+s,c[1]-s,c[1]+s,c];holes.push(h);xs.add(h[0]).add(h[1]);zs.add(h[2]).add(h[3])}
   const X=[...xs].sort((a,b)=>a-b),Z=[...zs].sort((a,b)=>a-b),P=[],N=[],K=[],I=[],put=(x,y,z,n,k)=>{P.push(x-PIV.X,y,z-PIV.Z);N.push(n[0]*127,n[1]*127,n[2]*127,0);K.push(...k)},up=[0,1,0],k0=[0,0,0,0];
@@ -56,10 +56,12 @@ export function createGround(ctx,U,scorch){const{ground,lines}=buildMesh(ctx.q),
      float gRo,gPud,gAO,gFilm;vec3 gN,gLit;
      float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
      vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
+     float vN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
      float ln(float d,float w,float f){return clamp((w-d)/f+.5,0.,1.)*min(1.,2.*w/f);} // line of half width w, box filtered over footprint f
      float bx(float d,float f){return clamp(.5-d/f,0.,1.);} // inside where d<0
      vec2 rip(vec2 p,float t){vec2 n=vec2(0.);for(int i=0;i<${low?2:3};i++){vec2 q=p*(3.1+float(i)*1.3)+float(i)*17.3,c=floor(q);vec2 h=h22(c+floor(t*1.6+h21(c+float(i))));float a=fract(t*1.6+h21(c+float(i)));vec2 d=fract(q)-.3-.4*h;float r=length(d),k=r-a*.33;n+=d/(r+.02)*sin(k*62.)*exp(-k*k*420.)*(1.-a)*(1.-a);}return n;}`)
      .replace('#include <map_fragment>',FRAG(low)).replace('#include <roughnessmap_fragment>','float roughnessFactor=gRo;')
+     .replace('#include <opaque_fragment>','outgoingLight=vec3(outgoingLight.r>0.?min(outgoingLight.r,300.):0.,outgoingLight.g>0.?min(outgoingLight.g,300.):0.,outgoingLight.b>0.?min(outgoingLight.b,300.):0.);\n#include <opaque_fragment>')
      .replace('#include <normal_fragment_maps>','normal=normalize((viewMatrix*vec4(gN,0.)).xyz);')
      .replace('#include <lights_fragment_maps>',`#include <lights_fragment_maps>
       irradiance*=gAO;iblIrradiance*=gAO;irradiance+=gLit;
@@ -85,6 +87,8 @@ const FRAG=low=>/*glsl*/`
  vec4 S=texture2D(uSurf,vec2((P.x+${PIV.X-B.x0}.)/${BW}.,(P.y+${PIV.Z-B.z0}.)/${BD}.));vec4 LM=texture2D(uLM,vec2((P.x+${PIV.X-B.x0}.)/${BW}.,(P.y+${PIV.Z-B.z0}.)/${BD}.));
  vec4 a=texture2D(uD0,P/1.7),n1=texture2D(uD1,P/1.7);
  mat2 rt=mat2(.8,.6,-.6,.8);vec4 b=texture2D(uD0,rt*P/11.3);float lo=texture2D(uD0,P.yx/67.+.21).g;vec4 c=texture2D(uD0,rt*P/29.+.4);
+ // seen from afar the tiling textures give way to noise that never repeats
+ float fk=smoothstep(.12,.55,min(fx,fz)),N1=vN(P/97.+3.1),N2=vN(rt*P/41.+7.7);lo=mix(lo,N1*.8+.1,max(fk,.35));c.g=mix(c.g,N2*.55+vN(rt*P/13.)*.45,fk);b.g=mix(b.g,.5,fk*.75);b.b*=1.-fk;
  float big=lo*.5+c.g*.5;
  // ---- which surface
  float edge=(b.g-.5)*1.3+(a.g-.5)*.5;
@@ -129,7 +133,7 @@ const FRAG=low=>/*glsl*/`
  float mudE=smoothstep(-3.6,.2,sd+(c.g-.5)*5.)*(1.-inR)*smoothstep(.3,.7,b.g+.25);
  vec3 mud=mix(vec3(.105,.082,.058),vec3(.060,.047,.034),b.g)*(.7+.5*a.g);
  // ---- grass
- vec4 n2=texture2D(uD1,rt*P/5.3+.17);float gh=n1.b*.55+n2.b*.45;
+ vec4 n2=texture2D(uD1,rt*P/5.3+.17);n1.ba=mix(n1.ba,vec2(.45),fk);n2.ba=mix(n2.ba,vec2(.45),fk);float gh=n1.b*.55+n2.b*.45;
  float bare=smoothstep(.52,.72,c.g*.62+lo*.38+(b.g-.5)*.3);vec3 gr=mix(vec3(.052,.060,.022),vec3(.135,.115,.055),smoothstep(.25,.8,n1.a*.45+c.g*.55));gr=mix(gr,vec3(.040,.052,.016),smoothstep(.6,.9,lo));gr*=.30+1.35*gh;
  float ruts=0.;{float q=texture2D(uD0,P/vec2(47.,190.)).g;float t=abs(fract(P.x/17.+q*2.2)-.5)*17.;ruts=(ln(abs(t-.9),.24,fm)+.0)*smoothstep(.5,.62,lo+.1*c.g)*.9;}
  vec3 soil=mix(gr,mud*1.1,max(bare*(.75+.25*smoothstep(.6,.2,gh)),ruts));
@@ -139,7 +143,7 @@ const FRAG=low=>/*glsl*/`
  float so=clamp(S.a*1.25*(.7+.5*b.g),0.,1.);col=mix(col,vec3(.018,.017,.016)*(.5+1.2*grain),so*.86);
  // ---- water: fills the low ground first and leaves it last
  // height of the slabs: long hollows down the lanes and along joints, broken only slightly by fine detail
- float hA=texture2D(uD0,P/vec2(26.,118.)+.13).g,hB=texture2D(uD0,P/vec2(61.,230.)+.57).g;
+ float hA=texture2D(uD0,P/vec2(26.,118.)+.13).g,hB=texture2D(uD0,P/vec2(61.,230.)+.57).g;hA=mix(hA,vN(P/vec2(17.,70.)+.4)*.8+.1,fk);hB=mix(hB,vN(P/vec2(43.,160.)+5.)*.8+.1,max(fk,.3));
  float H=mix(lo*.62+c.g*.38,hA*.56+hB*.34+c.g*.10,pav)+(b.g-.5)*.07;H+=inR*(.05*smoothstep(26.,2.,ax)-.04*rub)+(st.x-.5)*.05*con-.045*jsoft-.05*cr-.12*mc-ruts*.16;
  float lv=.27+uWet*.185;float wetK=smoothstep(.02,.35,uWet);float pud=smoothstep(lv+.014,lv-.030,H)*wetK,mar=smoothstep(lv+.125,lv-.01,H)*wetK;
  float gk=smoothstep(.62,.25,gh)*mix(smoothstep(.40,.30,lo),1.,ruts)*.85;pud*=mix(gk,1.,pav);mar*=mix(gk,1.,pav);pud=max(pud*(1.-cd),vK.y);mar=max(mar*(1.-cd),pud);

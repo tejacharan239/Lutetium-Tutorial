@@ -14,10 +14,11 @@ export function createPropMaterial(ctx,U){U.uObj={value:objectTextures(ctx)};
      varying vec4 vC;varying vec3 vM;flat varying float vLy;varying vec2 vT;varying vec3 vWN,vWP,vL;uniform mediump sampler2DArray uObj;uniform sampler2D uLM,uLD;uniform vec3 uLC[3],uSkyF;uniform float uWet,uEm;vec4 gT;vec3 gLit;`)
      .replace('#include <map_fragment>',`gT=texture(uObj,vec3(vT,vLy));{float l=gT.b*2.;vec3 c=vC.rgb*l;c=mix(c,vec3(.165,.072,.032)*(.35+l*.65),gT.a*(vLy>2.5&&vLy<3.5?.35:.85));
       float sp=smoothstep(.75,.02,vWP.y+(gT.b-.5)*.5);c=mix(c,vec3(.060,.050,.038)*(.6+.4*l),sp*.62);diffuseColor.rgb=c;}`)
+     .replace('#include <opaque_fragment>','outgoingLight=vec3(outgoingLight.r>0.?min(outgoingLight.r,300.):0.,outgoingLight.g>0.?min(outgoingLight.g,300.):0.,outgoingLight.b>0.?min(outgoingLight.b,300.):0.);\n#include <opaque_fragment>')
      .replace('#include <roughnessmap_fragment>','float win=vLy<.5?smoothstep(.17,.13,gT.b):0.;float roughnessFactor=clamp(mix(vM.x+(gT.b-.5)*-.25+gT.a*.35,.08,win),.05,1.);')
      .replace('#include <metalnessmap_fragment>','float metalnessFactor=vM.y*(1.-gT.a)*(1.-win);')
      .replace('#include <normal_fragment_maps>',`{ // tangent frame from derivatives
-      vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(vT),s1=dFdy(vT);vec3 Nn=normal,q1p=cross(q1,Nn),q0p=cross(Nn,q0),Tt=q1p*s0.x+q0p*s1.x,Bt=q1p*s0.y+q0p*s1.y;float dm=max(dot(Tt,Tt),dot(Bt,Bt));float sc=dm==0.?0.:inversesqrt(dm);vec2 nt=(gT.rg-.5)*1.7;normal=normalize(Nn+Tt*(nt.x*sc)+Bt*(nt.y*sc));}`)
+      vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(vT),s1=dFdy(vT);vec3 Nn=normal,q1p=cross(q1,Nn),q0p=cross(Nn,q0),Tt=q1p*s0.x+q0p*s1.x,Bt=q1p*s0.y+q0p*s1.y;float dm=max(dot(Tt,Tt),dot(Bt,Bt));float sc=dm>1e-16?inversesqrt(dm):0.;vec2 nt=(gT.rg-.5)*1.7;normal=normalize(Nn+Tt*(nt.x*sc)+Bt*(nt.y*sc));}`)
      .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vC.rgb*vM.z*uEm;')
      .replace('#include <lights_fragment_maps>',`#include <lights_fragment_maps>
       {vec3 wn=inverseTransformDirection(geometryNormal,viewMatrix);vec2 u=(vL.xz+wn.xz*1.7+vec2(${PIV.X-B.x0}.,${PIV.Z-B.z0}.))/vec2(${BW}.,${BD}.);vec4 lm=texture2D(uLM,u),ld=texture2D(uLD,u);

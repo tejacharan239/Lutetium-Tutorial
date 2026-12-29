@@ -50,7 +50,7 @@ vec4 surf(vec2 p,int k){float h=.5,l=.5,ru=0.,dr=0.;
   float tie=smoothstep(.007,.004,length((fract(p*vec2(4.,4.))-.5)/4.));l=.5+(a-.5)*.4+(b-.5)*.22-s*.13-st*.36-sp*.08-tie*.2;ru=st*.25*sp;h=b*.5+a*.6-s*.25-sp*1.1-tie*.5;dr=(a-.5)*.2;l-=crack(p,3.,.012)*.25*smoothstep(.45,.6,F(p+.6,3.));
  }else if(k==4){ // corrugated sheet, 2 m, ribs along v
   float x=fract(p.x*10.),r=smoothstep(.08,.24,x)*smoothstep(.92,.76,x);float lap=line(fract(p.x*2.)-.5,.004)+line(fract(p.y)-.5,.003);float str=V2(p+vec2(F(p,8.)*.02,0.),vec2(80.,2.)),a=F(p,5.);
-  ru=clamp(smoothstep(.42,.75,str*a*2.+(1.-r)*.12)+smoothstep(.02,.0,abs(p.y-.5))*.35*str,0.,1.);l=.5+(a-.5)*.3-lap*.2-(1.-r)*.10-str*.12;h=r*2.4-lap*.3+a*.3;dr=(a-.5)*.3;
+  ru=.7*clamp(smoothstep(.62,.95,str*a*2.+(1.-r)*.08)+smoothstep(.02,.0,abs(p.y-.5))*.35*str,0.,1.);l=.5+(a-.5)*.3-lap*.2-(1.-r)*.10-str*.12;h=r*2.4-lap*.3+a*.3;dr=(a-.5)*.3;
  }else if(k==5){ // dirty, crazed glass
   float a=F(p,6.),c=crack(p,4.,.02)*smoothstep(.5,.6,F(p+.3,3.)),str=V2(p,vec2(50.,2.))*a;l=.42+(a-.5)*.3+c*.4+str*.25;h=.5+c*.3+(a-.5)*.15;dr=c*.4+str*.5+smoothstep(.5,.8,a)*.25;
  }else if(k==6){ // cloth, sandbags, tarpaulin

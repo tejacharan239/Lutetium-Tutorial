@@ -8,13 +8,22 @@ import {barrier,sandbags,bagsRow,hedgehog,cone,barrel,crate,pallet,scrap,rubble,
 import {terminal,jetBridge,tower,hangar,tank,berm,radar,fence} from './structures.js';
 const WHITE=[1,.93,.80],RED=[1,.10,.04],GREEN=[.1,1,.45],WARM=[1,.72,.38],BLUE=[.10,.25,1];
 
-export function buildScene(ctx){const det=ctx.q.detail>1?1:ctx.q.detail>0?.8:.45,low=ctx.q.detail<1,sectors=[],colliders=[],fires=[],lights=[],lamps=[],scorch=[],near=[];
-  const sec=(name,far)=>{const b=new Batch(low?4000:9000);b.q=low?(name==='threshold'?.75:.55):1;b.bev=!low||name==='threshold';b.at(-PIV.X,0,-PIV.Z);sectors.push({name,batch:b,far});return b};
-  const A=sec('threshold'),Ac=sec('threshold-clutter',800),B=sec('mid'),Bc=sec('mid-clutter',800),C=sec('far'),T=sec('terminal'),Tp=sec('apron'),Tc=sec('apron-clutter',low?900:1500),H=sec('hangars'),F=sec('fuel');
+/** Boxes for whatever stands above 2.5 m and has none yet: 6 m columns between the lowest and highest geometry in them, merged along z. */
+function fitColliders(sectors,out){const S=6,NX=267,NZ=567,LO=new Float32Array(NX*NZ).fill(1e9),HI=new Float32Array(NX*NZ),own=out.map(c=>({x:c.x,z:c.z,hx:c.hx+1.2,hz:c.hz+1.2,k:Math.cos(c.yaw),s:Math.sin(c.yaw),t:c.y+c.hy+1.5,b:c.y-c.hy-1.5}));
+  const add=(x,y,z)=>{const k=((x+1000)/S|0)*NZ+((z-3400)/S|0);if(y<LO[k])LO[k]=y;if(y>HI[k])HI[k]=y};
+  for(const s of sectors){if(!/^(threshold|mid|terminal|apron|hangars|fuel)$/.test(s.name))continue;const{P,I,i:n}=s.batch;for(let i=0;i<n;i+=3){const a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3;const y=(P[a+1]+P[b+1]+P[c+1])/3;if(y<2.5)continue;add((P[a]+P[b]+P[c])/3+PIV.X,y,(P[a+2]+P[b+2]+P[c+2])/3+PIV.Z);if(P[a+1]>2.5)add(P[a]+PIV.X,P[a+1],P[a+2]+PIV.Z)}}
+  let run=null;const flush=()=>{if(!run)return;const{ix,z0,z1,lo,hi}=run;out.push({x:(ix+.5)*S-1000,y:(lo+hi)/2,z:(z0+z1+1)/2*S+3400,hx:S/2,hy:Math.max(.4,(hi-lo)/2),hz:(z1-z0+1)/2*S,yaw:0,kind:hi>12?'building':'obstacle',ref:null});run=null};
+  for(let k=0;k<NX*NZ;k++){const hi=HI[k];if(!hi)continue;let lo=LO[k];const ix=k/NZ|0,iz=k%NZ,x=(ix+.5)*S-1000,z=(iz+.5)*S+3400;if(lo<4)lo=0;
+    if(Math.abs(x)<S/2+13||own.some(c=>{const dx=x-c.x,dz=z-c.z;return Math.abs(dx*c.k-dz*c.s)<c.hx&&Math.abs(dx*c.s+dz*c.k)<c.hz&&hi<c.t&&lo>=c.b})){flush();continue}
+    if(run&&run.ix===ix&&run.z1===iz-1&&Math.abs(run.hi-hi)<2.5&&Math.abs(run.lo-lo)<2.5){run.z1=iz;run.hi=Math.max(run.hi,hi);run.lo=Math.min(run.lo,lo)}else{flush();run={ix,z0:iz,z1:iz,lo,hi}}}flush()}
+
+export function buildScene(ctx){const det=ctx.q.detail>1?1:ctx.q.detail>0?.8:.4,low=ctx.q.detail<1,sectors=[],colliders=[],fires=[],lights=[],lamps=[],scorch=[],near=[];
+  const sec=(name,far)=>{const b=new Batch(low?4000:9000);b.q=low?(name==='threshold'?.6:.5):1;b.bev=!low;b.at(-PIV.X,0,-PIV.Z);sectors.push({name,batch:b,far});return b};
+  const A=sec('threshold'),Ac=sec('threshold-clutter',low?500:800),B=sec('mid'),Bc=sec('mid-clutter',low?500:800),C=sec('far'),T=sec('terminal'),Tp=sec('apron'),Tc=sec('apron-clutter',low?420:1500),H=sec('hangars'),F=sec('fuel');
   const box=(x,y,z,hx,hy,hz,yaw=0,kind='obstacle',o)=>colliders.push({x,y,z,hx,hy,hz,yaw,kind,ref:null,...o});
   const put=(b,x,y,z,ry,rx,rz,f)=>{b.push().at(x,y,z,ry,rx||0,rz||0);f(b);b.pop()};
   const lane=(X,Z)=>Math.abs(X)>13.2;
-  const fire=(x,y,z,size,smoke=true,o={})=>{fires.push({x,y,z,size,smoke});if(o.light!==0)lights.push({x,y:y+size*.45+.6,z,I:170*Math.pow(size/6,1.5)*(o.light||1),radius:38+size*10,kind:0,size:size*.4});if(o.scorch!==0)scorch.push([x,z,o.scorch||size*1.5+2,.95])};
+  const fire=(x,y,z,size,smoke=true,o={})=>{fires.push({x,y,z,size,smoke:smoke&&size>=11});if(o.light!==0)lights.push({x,y:y+size*.45+.6,z,I:170*Math.pow(size/6,1.5)*(o.light||1),radius:38+size*10,kind:0,size:size*.4});if(o.scorch!==0)scorch.push([x,z,o.scorch||size*1.5+2,.95])};
   const flare=(x,z)=>{lamps.push({x,y:.10,z,r:.05,c:RED,I:120,flick:1,halo:1.2});lights.push({x,y:.35,z,I:9,radius:16,kind:2,size:.5});A.mat(L.CLOTH,.7).col(.3,.03,.02);A.box(x+.1,.0,z,.24,.035,.035)};
   const flood=(b,x,z,ry,o={})=>{const heads=lightTower(b,x,z,ry,o.h,o),c=[-Math.sin(ry),-.42,-Math.cos(ry)];for(const h of heads)lamps.push({x:h[0],y:h[1],z:h[2],r:.17,c:o.c||WHITE,I:o.off?0:95,halo:1.0,dir:[c[0],c[2]],flick:o.flick});if(!o.off)lights.push({x:heads[1][0],y:heads[1][1],z:heads[1][2],I:(o.I||900),radius:90,kind:1,size:1,dx:c[0],dy:c[1],dz:c[2],cone:.42});box(x,4,z,1.2,4,1.6,ry);if(!o.off)near.push({x:heads[1][0],y:heads[1][1],z:heads[1][2],light:{color:0xffeccc,intensity:(o.I||900)*.55,radius:70}})};
 
@@ -34,7 +43,7 @@ export function buildScene(ctx){const det=ctx.q.detail>1?1:ctx.q.detail>0?.8:.45
   put(A,53,2.55,6042,-.66,.0,-.10,b=>freighter(b,{det,parts:[.52,1],burn:[{t:.52,a:0,s:.13,w:2.6,k:1.15},{t:.70,a:.8,s:.08,w:.9,k:.9}],seed:4}));
   put(A,63,2.1,6008,-1.02,.035,.16,b=>freighter(b,{det,parts:[0,.50],burn:[{t:.5,a:.2,s:.15,w:2.4,k:1.2},{t:.26,a:-.7,s:.07,w:1,k:.95},{t:.04,a:1.2,s:.05,w:1.2,k:.7}],seed:6,wings:[{to:.44,dead:1,bend:-.25,seed:5},{to:1,dead:1,bend:-.32}]}));
   box(55.5,3.2,6039,2.8,3.2,10.5,-.66);box(61,8,6030,.6,6.5,5,-.66);box(64,3,6007,2.9,3,11,-1.02);box(74,3.6,6018,10,1.2,3.4,.55);
-  put(A,38.5,.9,6016,.5,.0,1.2,b=>wing(b.mat(L.PANEL,.5,.05).col(.20,.215,.22),0,0,0,1,{span:21.5,cr:5.4,ct:2.3,sweep:1.6,th:1.35,det,from:.46,to:.9,seed:9}));
+  put(A,34,.55,6020,.75,.05,.16,b=>{b.at(-10,0,0);wing(b.mat(L.PANEL,.5,.05).col(.20,.215,.22),0,0,0,1,{span:21.5,cr:5.4,ct:2.3,sweep:1.6,th:1.35,det,from:.46,to:.9,seed:9})});box(37.5,1.1,6016,5,1.1,2.2,.75);
   fire(55,1.2,6024,12,true,{scorch:21,light:1.25});fire(47,.3,6014,4.5,false);fire(68,1.5,6002,4.5,true,{scorch:10});fire(41,.1,6033,2,false,{light:.7});
   debris(Ac,52,6028,34,150*det|0,3,lane,{c:[.22,.235,.24]});debris(Ac,30,6050,26,70*det|0,8,lane,{c:[.22,.235,.24],s:1.3});scorch.push([36,6048,9,.5],[28,6062,5,.35]);
 
@@ -71,8 +80,7 @@ export function buildScene(ctx){const det=ctx.q.detail>1?1:ctx.q.detail>0?.8:.45
   function tower2(b,x,z){put(b,x,0,z,-.5,0,.012,b=>tower(b,{det,a:-1.6}));box(x,20,z,3.4,20,3.4,0,'building');box(x,42,z,6,3,6,0,'building');box(x+9,2.6,z-1,8,2.7,11,-.5,'building');lamps.push({x:x-1,y:44,z:z+1,r:.9,c:WARM,I:7,halo:.5,flick:1});lights.push({x:x-3,y:9,z:z+9,I:260,radius:46,kind:1,size:1});lamps.push({x:x-3,y:6.5,z:z+8.6,r:.12,c:WHITE,I:60});lamps.push({x,y:49.5,z,r:.12,c:RED,I:50,flick:0})}
 
   // ---------- terminal and apron
-  put(T,-430,0,5790,0,0,0,b=>terminal(b,{len:low?720:900,det:low?.5:.8,shock:.40,blast:[{z:-170,r:52,x:16,k:1.1},{z:-430,r:36,x:30,k:.95},{z:-655,r:64,x:8,k:1.15}],sign:{z:-262,w:[[[[0,.9],[0,.1],[1,.1],[1,.9]]],[[[0,.0],[1,.5],[0,1]],[[.4,.2],[.4,.8]]],[[[0,.5],[1,.5]]],[[[0,0],[1,0],[1,.8],[.5,.8],[.5,0],[0,.9]]]]}}));
-  for(const[z,h,hy]of[[5745,45,9],[5500,45,9],[5290,38,9]])box(-458,hy,z,28,hy,h,0,'building');box(-458,3,5620,24,3,80,0,'building');box(-458,3,5355,24,3,30,0,'building');if(!low)box(-458,9,5000,28,9,95,0,'building');
+  put(T,-430,0,5790,0,0,0,b=>terminal(b,{len:low?720:900,det:low?.3:.8,shock:.40,blast:[{z:-170,r:52,x:16,k:1.1},{z:-430,r:36,x:30,k:.95},{z:-655,r:64,x:8,k:1.15}],sign:{z:-262,w:[[[[0,.9],[0,.1],[1,.1],[1,.9]]],[[[0,.0],[1,.5],[0,1]],[[.4,.2],[.4,.8]]],[[[0,.5],[1,.5]]],[[[0,0],[1,0],[1,.8],[.5,.8],[.5,0],[0,.9]]]]}}));
   fire(-452,4,5622,13,true,{scorch:24});fire(-462,8,5365,8,true,{scorch:12});fire(-440,2,5140,16,true,{scorch:28});for(const z of[5760,5700,5560,5480,5250])lights.push({x:-436,y:5,z,I:z===5560?700:260,radius:46,kind:z%100?1:0,size:2});for(const[z,y]of[[5712,9],[5486,4],[5474,4]])lamps.push({x:-428,y,z,r:.35,c:WARM,I:5,halo:.4,flick:z===5486?2:0});
   [[5700,26],[5560,24,1],[5420,26],[5300,26,0,1],[5180,26,1],[5040,26]].forEach(([z,l,drop,burn])=>{put(Tp,-429,0,z+18,0,0,0,b=>jetBridge(b,{len:l,drop,burn}));box(-411,drop?2.5:5.4,z+18,17,drop?2.5:2,2,0)});
   const jet=(x,z,ry,o,rx=0,rz=0,y)=>{put(Tp,x,y??3.62,z,ry,rx,rz,b=>airliner(b,{det:det*.8,...o}));box(x,3.6,z,2.2,2.2,19,ry)};
@@ -85,8 +93,8 @@ export function buildScene(ctx){const det=ctx.q.detail>1?1:ctx.q.detail>0?.8:.45
   debris(Tc,-415,5622,48,120*det|0,31,null,{s:1.6,dir:0,spread:1.4});debris(Tc,-415,5140,56,120*det|0,32,null,{s:1.6,dir:0,spread:1.4});
 
   // ---------- hangars, right side; doors face the runway
-  put(H,352,0,5215,0,0,0,b=>hangar(b,{det,lit:1,seed:1,doors:[0,.35,5]}));for(const[x,z,r]of[[374,5203,.0],[377,5226,.12]])put(H,x,0,z,1.571+r,0,0,b=>fighter(b));put(H,328,0,5226,1.75,0,0,b=>fighter(b));
-  put(H,350,0,5395,0,0,0,b=>hangar(b,{det,seed:2,c:[.34,.31,.26],blast:[{x:22,z:6,r:17,k:1.3}],doors:[.2,1.3,4.4],fall:1.3}));put(H,374,0,5398,1.4,0,.1,b=>fighter(b,{burn:1}));put(H,352,0,5560,0,0,0,b=>hangar(b,{det,seed:3,c:[.24,.27,.24],doors:[0,1,2,.4,4,5]}));
+  put(H,352,0,5215,0,0,0,b=>hangar(b,{det:low?.2:det,lit:1,seed:1,doors:[0,.35,5]}));for(const[x,z,r]of[[374,5203,.0],[377,5226,.12]])put(H,x,0,z,1.571+r,0,0,b=>fighter(b));put(H,328,0,5226,1.75,0,0,b=>fighter(b));
+  put(H,350,0,5395,0,0,0,b=>hangar(b,{det:low?.2:det,seed:2,c:[.34,.31,.26],blast:[{x:22,z:6,r:17,k:1.3}],doors:[.2,1.3,4.4],fall:1.3}));put(H,374,0,5398,1.4,0,.1,b=>fighter(b,{burn:1}));put(H,352,0,5560,0,0,0,b=>hangar(b,{det:low?.2:det,seed:3,c:[.24,.27,.24],doors:[0,1,2,.4,4,5]}));
   for(const z of[5215,5395,5560])for(const s of[-1,1])box(377,6,z+s*29,26,6,1.5,0,'building');for(const z of[5215,5560])box(377,14,z,26,3,28,0,'building');box(402,8,5395,1,8,29,0,'building');
   lights.push({x:366,y:11,z:5205,I:1500,radius:70,kind:1,size:3},{x:345,y:6,z:5220,I:600,radius:60,kind:1,size:3});for(const z of[5196,5210,5226])lamps.push({x:374,y:12,z,r:.35,c:WARM,I:14,halo:.3,only:0});fire(374,1.5,5400,9,true,{scorch:16});
   put(H,250,0,5480,2.3,0,0,b=>fighter(b,{burn:1}));fire(250,1,5481,2.6,true,{scorch:8});put(H,216,0,5340,.4,0,0,b=>armour(b,{det}));put(H,205,0,5395,1.2,0,0,b=>truck(b,{kind:'tarp',c:[.1,.105,.07],det}));put(H,196,0,5600,.8,0,0,b=>truck(b,{burn:1,det,seed:3}));put(H,260,0,5700,2,0,0,b=>truck(b,{kind:'fuel',det,c:[.10,.105,.07],t:[.10,.11,.07]}));
@@ -110,12 +118,15 @@ export function buildScene(ctx){const det=ctx.q.detail>1?1:ctx.q.detail>0?.8:.45
   sign(A,-36.5,6362,0,[.55,.04,.03],1);sign(A,36,6362,0,[.55,.04,.03],0,.2);sign(B,-37,5668,0,[.50,.36,.03],1);sign(B,38,5668,.3,[.50,.36,.03],0);sign(B,-37,5205,0,[.5,.36,.03],1);
   // windsock mast
   metal(A,.4);A.beam([-46,0,6146],[-46,7,6146],.12,.12,{n:7});
+  A.push().at(-46,6.8,6146,-1.18,Math.PI/2+.32);for(let i=0;i<5;i++){A.mat(L.CLOTH,.9).col(...(i%2?[.5,.5,.48]:[.50,.13,.03]));A.cyl(0,i*.62,0,.42-i*.05,.37-i*.05,.62,{n:10,cap:0});A.at(0,0,0,0,.05)}A.pop();
   // ---------- fence and things along it
-  fence(C,[[-985,6786],[586,6786],[586,3414],[-985,3414],[-985,6786]],low?9:4.5,3,null);
+  const Fe=sec('fence',2500);sectors[sectors.length-1].cast=false;fence(Fe,[[-985,6786],[586,6786],[586,3414],[-985,3414],[-985,6786]],low?16:4.5,3,null);
   // people came this way: cars left on the forecourt behind the terminal
   if(!low){const R=rng(77);for(let i=0;i<70;i++){const row=i%7,x=-570-row*22,z=5110+Math.floor(i/7)*44+R.range(-9,9);if(R()<.3)continue;put(Tp,x,0,z,1.57+(R()<.5?3.14:0)+R.range(-.06,.06),0,0,b=>car(b,{det:.3,burn:R()<.4,seed:i,van:R()<.2,c:R.pick([[.3,.3,.31],[.05,.05,.055],[.45,.45,.44],[.22,.03,.025],[.04,.07,.14]])}))}}
 
   // ---------- grass standing up along the edges of the concrete
   {const G=sec('grass',260),R=rng(99),n=low?1500:4200;for(let i=0;i<n;i++){const s=R()<.5?-1:1,z=6460-Math.pow(R(),1.35)*1500,x=s*(33+Math.pow(R(),2.2)*34);const t=surface(x,z);if(t!=='grass')continue;const c=noise3(x*.12,z*.12,4),h=R.range(.16,.50)*(.6+c);if(c<.35&&R()<.7)continue;const g=R.range(.7,1.3);G.mat(L.CLOTH,.95).col(.115*g,.100*g,.045*g);const w=R.range(.25,.6),a=R()*3.14,ca=Math.cos(a),sa=Math.sin(a);G.need(15,15);for(let k=0;k<5;k++){const o=(k/5-.4)*w+R.range(-.05,.05),l=R.range(-.15,.15)+.08,hh=h*R.range(.6,1.1),v=G.v,q=R.range(-.1,.1);G.vert(x+ca*(o-.018)-sa*q,0,z+sa*(o-.018)+ca*q,-sa*.4,1,ca*.4,0,0,.35,.6);G.vert(x+ca*(o+.018)-sa*q,0,z+sa*(o+.018)+ca*q,-sa*.4,1,ca*.4,.05,0,.35,.6);G.vert(x+ca*(o+l)-sa*(q+l),hh,z+sa*(o+l)+ca*(q+l),-sa*.4,1,ca*.4,.02,hh,1,1.2);G.tri(v,v+1,v+2)}}sectors[sectors.length-1].cast=false}
-  const views=[{name:'low by the sandbags',X:-9,Z:6277,y:1.7,tx:3,tz:6200,ty:3.2}];
+  fitColliders(sectors,colliders);
+  // title screen cameras: absolute position and target, vertical fov for landscape
+  const views=[{name:'behind the left wing',X:-15,Z:6272,y:1.5,tx:4,tz:6215,ty:3.4,fov:50},{name:'nose, floodlit',X:13,Z:6231,y:1.2,tx:-3,tz:6262,ty:4,fov:50}];
   return{sectors:sectors.filter(s=>s.batch.i),colliders,fires,lights,lamps,scorch,near:near.slice(0,4),gain:1,views}}
