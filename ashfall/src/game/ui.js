@@ -30,7 +30,7 @@ export function createUI(ctx){
   addEventListener('pointermove',e=>{if(!st||st.id!==e.pointerId)return;const n=48,f=v=>Math.sign(v)*clamp((Math.abs(v)-3)/(n-3))**1.25,x=f(e.clientX-st.x),y=f(e.clientY-st.y);I.touch.x=x;I.touch.y=-y*(I.invert?-1:1);$('stick').firstChild.style.transform=`translate(${x*30}px,${y*30}px)`});
   const up=e=>{if(st?.id===e.pointerId){st=null;I.touch.x=I.touch.y=0;$('stick').hidden=true;$('stick').firstChild.style.transform=''}};addEventListener('pointerup',up);addEventListener('pointercancel',up);
 
-  let dead=0;const v=new THREE.Vector3(),v2=new THREE.Vector3(),e=new THREE.Euler();
+  let dead=0;const v=new THREE.Vector3(),v2=new THREE.Vector3(),e=new THREE.Euler(),e2=new THREE.Euler();
   const U={resize(w,h){W=w;H=h;pr=Math.min(2,devicePixelRatio);cv.width=w*pr;cv.height=h*pr},
     setMode(m){dead=0;const M={home:['JET SURVIVAL','ASHFALL','START FLIGHT'],pause:['FLIGHT ON HOLD','PAUSED','RESUME'],dead:[R.cause||'JET LOST','JET DOWN','FLY AGAIN']}[m];if(M){$('tag').textContent=M[0];$('title').textContent=M[1];$('go').innerHTML=M[2]+' <b>»</b>'}
       $('sum').innerHTML=m==='dead'?`<div><b>${R.score.toLocaleString('en-US')}</b>SCORE</div><div><b>${(R.distance/1000).toFixed(1)} KM</b>FLOWN</div><div><b>${R.kills}</b>DRONES</div><div><b>${R.best.toLocaleString('en-US')}</b>${R.newBest?'NEW BEST':'BEST'}</div>`:m==='home'&&R.best?`<div><b>${R.best.toLocaleString('en-US')}</b>BEST SCORE</div>`:'';if(m==='fly')$('settings').hidden=true;g.clearRect(0,0,cv.width,cv.height)},
@@ -46,7 +46,7 @@ export function createUI(ctx){
     gx(cx-dx,1,String(Math.round(j.speed*3.6)),'KM/H','right');gx(cx+dx,1,String(Math.round(j.position.y)),'ALT M','left');
     if(!small){txt('G '+j.g.toFixed(1),cx-dx-9*u,cy+36*u,12*u,'right',j.g>7?WARN:C,'m');txt('M '+j.mach.toFixed(2),cx+dx+9*u,cy+36*u,12*u,'left',C,'m')}
     // horizon bar and flight-path marker
-    e.setFromQuaternion(j.quaternion,'YXZ');g.strokeStyle='#fff3dc90';g.save();g.translate(cx,cy);g.rotate(e.z);for(const s of[-1,1]){g.beginPath();g.moveTo(s*70*u,0);g.lineTo(s*118*u,0);g.lineTo(s*118*u,5*u);g.stroke()}g.restore();
+    e.setFromQuaternion(j.quaternion,'YXZ');g.strokeStyle='#fff3dc90';g.save();g.translate(cx,cy);g.rotate(-e.z+e2.setFromQuaternion(ctx.camera.quaternion,'YXZ').z);for(const s of[-1,1]){g.beginPath();g.moveTo(s*70*u,0);g.lineTo(s*118*u,0);g.lineTo(s*118*u,5*u);g.stroke()}g.restore();
     v.copy(j.velocity).multiplyScalar(2.2).add(j.position);const f=proj(v);if(f&&f.y<H*.9){g.strokeStyle=C;g.beginPath();g.arc(f.x,f.y,6*u,0,7);g.moveTo(f.x-6*u,f.y);g.lineTo(f.x-14*u,f.y);g.moveTo(f.x+6*u,f.y);g.lineTo(f.x+14*u,f.y);g.moveTo(f.x,f.y-6*u);g.lineTo(f.x,f.y-11*u);g.stroke()}
     // targets
     for(const T of ctx.physics.targets||[]){if(!T.alive||T.friendly)continue;const p=proj(T.position);if(!p)continue;const L=T===R.lock,k=(L?22-7*R.lockT:12)*u;g.strokeStyle=L&&R.lockT>=1?WARN:OR;g.beginPath();for(const a of[-1,1])for(const b of[-1,1]){g.moveTo(p.x+a*k,p.y+b*k*.45);g.lineTo(p.x+a*k,p.y+b*k);g.lineTo(p.x+a*k*.45,p.y+b*k)}g.stroke();if(L){txt(Math.round(T.position.distanceTo(j.position))+' M',p.x+k+6*u,p.y+4*u,11*u,'left',C,'m');if(R.lockT>=1)txt('LOCK',p.x,p.y-k-6*u,12*u,'center',WARN,'m')}}

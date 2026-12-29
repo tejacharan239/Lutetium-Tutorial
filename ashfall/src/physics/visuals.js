@@ -65,7 +65,7 @@ export function createVisuals(ctx,bodies){
     if(first||dt<=0){cv.set(0,0,0);first=false}else{cv.copy(cam).sub(pv).multiplyScalar(1/dt);if(cv.length()>900)cv.set(0,0,0)}pv.copy(cam);const E=1/60,t=ctx.time,ts=ctx.timeScale??1;
     for(let i=0;i<rounds.n;i++){if(!rounds.hot[i])continue;const a=i*3,p=rounds.p,v=rounds.v,e=Math.min(E,rounds.age[i]),s=1-Math.min(1,rounds.age[i]/2.6);if(rounds.age[i]<.004)continue;
       const x=p[a],y=p[a+1],z=p[a+2],X=x-(v[a]*ts-cv.x)*e,Y=y-(v[a+1]*ts-cv.y)*e,Z=z-(v[a+2]*ts-cv.z)*e,h=rounds.own[i]===1;
-      streak(x,y,z,X,Y,Z,.085,48*(.25+.75*s),1,h?.75:.42,h?.3:.1)}
+      streak(x,y,z,X,Y,Z,.17,90*(.25+.75*s),1,h?.75:.42,h?.3:.1)}
     for(let i=0;i<sparks.n;i++){const a=i*3,p=sparks.p,v=sparks.v,f=1-sparks.age[i]/sparks.life[i],e=E*.8;streak(p[a],p[a+1],p[a+2],p[a]-(v[a]*ts-cv.x*.15)*e,p[a+1]-(v[a+1]*ts-cv.y*.15)*e,p[a+2]-(v[a+2]*ts-cv.z*.15)*e,sparks.w[i],22*f*f+1,1,.32+.4*f,.05+.3*f*f)}
     for(const f of flares.a)if(f.on){const p=f.position,v=f.velocity,k=f.heat*(.8+.4*Math.abs(Math.sin(t*61+f.age*37)));streak(p.x,p.y,p.z,p.x-v.x*.004,p.y-v.y*.004,p.z-v.z*.004,.34,70*k,1,.86,.62)}
     let n=0;for(const m of missiles.a)if(m.on){const p=m.position,q=m.quaternion;put(mis,n,p.x,p.y,p.z,q.x,q.y,q.z,q.w,1,1,1);const e=mis.geometry.attributes.aI.array;e[n*4]=.3;e[n*4+1]=e[n*4+2]=0;n++;

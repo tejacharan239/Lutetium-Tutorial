@@ -6,7 +6,7 @@ button{font:inherit;color:inherit;letter-spacing:inherit;background:#12161ab8;bo
 header{position:absolute;display:flex;align-items:center;gap:10px;left:max(4%,env(safe-area-inset-left));right:max(4%,env(safe-area-inset-right));top:max(3.500%,env(safe-area-inset-top))}header span{margin-right:auto}header button{width:42px;height:42px}
 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2}.logo{width:50px;height:34px;fill:#ff621d;stroke:none}
 [data-mode=fly] .logo,[data-mode=fly] header span,[data-mode=fly] #bSet,[data-mode=fly] #bFull{display:none}[data-mode=fly] header{justify-content:flex-end;left:auto}body:not([data-mode=fly]) #bPause{display:none}
-main{position:absolute;left:max(6%,env(safe-area-inset-left));top:50%;transform:translateY(-52%);max-width:88%}[data-mode=fly] main,[data-mode=fly] footer{display:none}
+main{position:absolute;left:max(6%,env(safe-area-inset-left));top:50%;transform:translateY(-52%);max-width:88%}[data-mode=fly] main,[data-mode=fly] footer,[data-mode=dead] footer{display:none}
 [data-mode=dead] main{opacity:0;pointer-events:none}[data-mode=dead].late main{opacity:1;pointer-events:auto;transition:opacity .5s}
 #tag{color:#ff8b4c;display:flex;align-items:center;gap:10px;letter-spacing:4px}#tag:before{content:'';width:28px;height:14px;background:repeating-linear-gradient(110deg,#ff631c 0 5px,transparent 5px 8px)}
 h1{font:400 min(13vw,21vh)/.94 Ash,Impact,sans-serif;letter-spacing:-.02em;margin:.04em 0 .1em -.025em;padding-right:.05em;background:linear-gradient(#fff9e9,#e6d7c0);background-clip:text;-webkit-background-clip:text;color:transparent}
@@ -23,3 +23,4 @@ footer{position:absolute;left:max(6%,env(safe-area-inset-left));right:4%;bottom:
 @media(max-height:480px){main{top:54%}#sum:not(:empty){margin-bottom:12px}h1{font-size:19vh}footer{bottom:3%;font-size:10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #load{position:absolute;inset:0;z-index:9;background:#0b0d10;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px}#load svg{width:92px;height:58px;fill:#ff621d;stroke:none;animation:pulse 1.4s ease-in-out infinite alternate}#load p{letter-spacing:4px;max-width:44ch}@keyframes pulse{from{opacity:.45}}
+footer{pointer-events:none}main{z-index:1}@media(max-height:360px){footer{display:none}}

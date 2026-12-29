@@ -62,9 +62,11 @@ window.__game=ctx;
 if(!params.has('dev')){ctx.advance(1/60);ctx.draw()} // compiles shaders behind the loading screen
 document.getElementById('load').hidden=true;
 if(!params.has('dev')){ // normal play. In dev mode the screenshot tool drives advance()/draw().
-  let last=performance.now(),sum=0,n=0;
+  let last=performance.now(),sum=0,n=0,slow=0;
   const loop=t=>{requestAnimationFrame(loop);const ms=t-last;last=t;if(ctx.mode==='pause'||document.hidden)return;
-    if(ms<250){sum+=ms;if(++n===60){const avg=sum/60;sum=n=0;const s=avg>21?Math.max(.55,scale-.1):avg<15?Math.min(1,scale+.05):scale;if(s!==scale)ctx.setScale(s)}}
+    if(ms<250){sum+=ms;if(++n===60){const avg=sum/60;sum=n=0;const s=avg>21?Math.max(.55,scale-.1):avg<15?Math.min(1,scale+.05):scale;if(s!==scale)ctx.setScale(s);
+      // still slow at the smallest resolution: start one tier lower next time and say so
+      if(scale<=.56&&avg>30&&++slow===3&&!localStorage.ashQuality){const o=['low','medium','high','ultra'],i=o.indexOf(q.name);if(i>0){localStorage.ashAuto=o[i-1];ctx.rules.addToast('RUNNING SLOW   LOWER GRAPHICS IN SETTINGS',0)}}}}
     ctx.advance(Math.min(.05,ms/1000));ctx.draw()};
   requestAnimationFrame(loop);
 }
