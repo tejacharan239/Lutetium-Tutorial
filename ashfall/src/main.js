@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import {emitter} from './core/events.js';
 import {pickTier,renderRatio,outputRatio} from './core/quality.js';
 import {createAutoscale} from './core/autoscale.js';
+import {createWeather} from './core/weather.js';
+import {SPAWN,AIR_SPAWN,TILE} from './core/map.js';
 import {createWorld} from '#world';
+import {createAirport} from '#airport';
+import {createSmoke} from '#smoke';
 import {createBuildings} from '#buildings';
 import {createPhysics} from '#physics';
 import {createJet} from '#jet';
@@ -20,36 +24,48 @@ scene.add(camera);
 const q=pickTier();
 export const ctx={THREE,renderer,scene,camera,q,params,events:emitter(),mode:'home',time:0,dt:0,frame:0,
   // Shared by reference: put these objects straight into your materials' uniforms.
-  uniforms:{uTime:{value:0},uSunDir:{value:new THREE.Vector3(-.42,.16,-.89).normalize()},uSunColor:{value:new THREE.Color(1,.56,.28)},uWind:{value:new THREE.Vector3(5,.6,1.5)}},
-  shiftZ:0};
+  uniforms:{uTime:{value:0},uSunDir:{value:new THREE.Vector3(.4,.05,-.9).normalize()},uSunColor:{value:new THREE.Color(1,.56,.28)},uWind:{value:new THREE.Vector3(5,.6,1.5)},
+    uWet:{value:0},uRain:{value:0},uFlash:{value:0},uOrigin:{value:new THREE.Vector2()}},
+  // Floating origin: absolute map position = scene position + origin (x and z; y is never shifted).
+  origin:new THREE.Vector3(),
+  absX:x=>x+ctx.origin.x,absZ:z=>z+ctx.origin.z,sceneX:X=>X-ctx.origin.x,sceneZ:Z=>Z-ctx.origin.z};
+ctx.weather=createWeather(ctx);
 ctx.input=createInput(ctx);
 // Order matters: later modules may use earlier ones. Chunks are only spawned after everything exists.
 ctx.atmos=createAtmos(ctx);
+ctx.smoke=createSmoke(ctx);
 ctx.buildings=createBuildings(ctx);
 ctx.world=createWorld(ctx);
+ctx.airport=createAirport(ctx);
 ctx.physics=createPhysics(ctx);
 ctx.jet=createJet(ctx);
-const mods=[ctx.world,ctx.buildings,ctx.physics,ctx.jet,ctx.atmos];
-ctx.events.on('chunk:add',c=>{for(const m of mods)m.onChunkAdd?.(c)});
-ctx.events.on('chunk:remove',c=>{for(const m of mods)m.onChunkRemove?.(c)});
+const mods=[ctx.world,ctx.airport,ctx.buildings,ctx.physics,ctx.jet,ctx.atmos,ctx.smoke];
+ctx.events.on('tile:add',c=>{for(const m of mods)m.onTileAdd?.(c)});
+ctx.events.on('tile:remove',c=>{for(const m of mods)m.onTileRemove?.(c)});
+ctx.events.on('tile:lod',e=>{for(const m of mods)m.onTileLod?.(e.tile,e.from)});
 ctx.rules=createRules(ctx);ctx.ui=createUI(ctx);ctx.audio=createAudio(ctx);
 
 ctx.setMode=m=>{const from=ctx.mode;ctx.mode=m;document.body.dataset.mode=m;ctx.ui.setMode(m,from);ctx.events.emit('mode',{mode:m,from})};
-ctx.start=(s=0)=>{ctx.shiftZ=0;for(const m of mods)m.reset?.(s);ctx.rules.reset(s);ctx.setMode('fly')};
+const setOrigin=(X,Z)=>{ctx.origin.set(X,0,Z);ctx.uniforms.uOrigin.value.set(X,Z)};
+/** spawn {X,Z,y,heading,speed,ground}: absolute map position. Default: the start of the ruined runway. */
+ctx.reset=spawn=>{setOrigin(Math.round(spawn.X/TILE)*TILE,Math.round(spawn.Z/TILE)*TILE);for(const m of mods)m.reset?.(spawn);ctx.rules.reset(spawn)};
+ctx.start=(spawn=SPAWN)=>{ctx.weather.time=0;ctx.reset(spawn);ctx.setMode('fly')};ctx.AIR_SPAWN=AIR_SPAWN;
 ctx.events.on('crash',()=>{if(ctx.mode==='fly')ctx.setMode('dead')});
 
 const H=1/120;let acc=0;
 function fixed(dt){ // simulation at 120 Hz, world space metres
   ctx.jet.step(dt);ctx.physics.step(dt);
-  if(ctx.jet.state.position.z<-2048){const d=2048;ctx.shiftZ+=d;for(const m of mods)m.shift?.(d);ctx.rules.shift?.(d);camera.position.z+=d;ctx.events.emit('shift',d)}
+  const p=ctx.jet.state.position;
+  if(Math.abs(p.x)>1600||Math.abs(p.z)>1600){const dx=-Math.round(p.x/TILE)*TILE,dz=-Math.round(p.z/TILE)*TILE; // add to every scene position
+    setOrigin(ctx.origin.x-dx,ctx.origin.z-dz);for(const m of mods)m.shift?.(dx,dz);ctx.rules.shift?.(dx,dz);camera.position.x+=dx;camera.position.z+=dz;ctx.events.emit('shift',{dx,dz})}
 }
 ctx.advance=dt=>{ // one visual frame of simulation, no drawing
-  ctx.dt=dt;ctx.time+=dt;ctx.frame++;ctx.uniforms.uTime.value=ctx.time;ctx.input.update(dt);
+  ctx.dt=dt;ctx.time+=dt;ctx.frame++;ctx.uniforms.uTime.value=ctx.time;ctx.weather.update(dt);ctx.input.update(dt);
   acc+=dt*(ctx.timeScale??1);while(acc>=H){fixed(H);acc-=H}
   const a=acc/H;
-  ctx.jet.update(dt,a);ctx.world.update(dt);ctx.physics.update(dt);
+  ctx.jet.update(dt,a);ctx.world.update(dt);ctx.airport.update?.(dt);ctx.physics.update(dt);
   if(!ctx.freeCam)ctx.jet.updateCamera(camera,dt);
-  camera.updateMatrixWorld();ctx.rules.update(dt);ctx.buildings.update(dt);ctx.atmos.update(dt);ctx.ui.update(dt);ctx.audio.update(dt);
+  camera.updateMatrixWorld();ctx.rules.update(dt);ctx.buildings.update(dt);ctx.atmos.update(dt);ctx.smoke.update(dt);ctx.ui.update(dt);ctx.audio.update(dt);
 };
 ctx.draw=()=>{renderer.info.reset();ctx.buildings.pipeline.render()};
 let scale=1;const auto=createAutoscale();
@@ -59,8 +75,8 @@ function resize(){const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),d=dev
   ctx.buildings.pipeline.setSize(Math.round(w*pr),Math.round(h*pr),Math.floor(w*out),Math.floor(h*out));ctx.ui.resize?.(w,h)}
 addEventListener("resize",()=>{resize();if(ctx.mode==="pause")ctx.draw()});ctx.resize=resize;ctx.auto=auto;
 ctx.setScale=s=>{scale=s;resize()};
-for(const m of mods)m.reset?.(0);
-resize();ctx.setMode('home');
+ctx.reset(SPAWN);
+resize();ctx.setMode('home');if(params.has('w'))ctx.weather.set(+params.get('w'));
 window.__game=ctx;
 if(!params.has('dev')){ctx.advance(1/60);ctx.draw()} // compiles shaders behind the loading screen
 document.getElementById('load').hidden=true;

@@ -1,0 +1,3 @@
+import {weatherAt,PERIOD} from './weather.js';let bad=0;const ok=(n,c)=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n)};let p=weatherAt(0,{}),jump=0,hidden=true,sun=0,rays=0,flashes=0;
+for(let t=.05;t<PERIOD*2;t+=.05){const w=weatherAt(t,{});for(const f of['cloud','rain','fog','wet','sunI','ambient','rays'])jump=Math.max(jump,Math.abs(w[f]-p[f]));if(w.sunElev<p.sunElev-1e-6&&w.sunI>.3&&w.t>450)hidden=false;if(w.phase==='sunrise')sun+=.05;if(w.rays>.7)rays+=.05;if(w.flash>.35&&p.flash<=.35)flashes++;p=w}
+ok('no jumps',jump<.01);ok('sun goes back only behind cloud',hidden);ok('long sunrise with rays',sun>200*1.9&&rays>200);ok('some lightning',flashes>4);process.exit(bad);

@@ -2,11 +2,11 @@
 // Modules listed in `real` come from src/<name>/, the others from src/stubs/<name>.js.
 import {build} from 'esbuild';import fs from 'fs';import path from 'path';import {fileURLToPath} from 'url';
 const root=path.dirname(fileURLToPath(import.meta.url));
-export const MODULES=['world','buildings','physics','jet','atmos'];
+export const MODULES=['world','airport','buildings','physics','jet','atmos','smoke'];
 export async function bundle(out,{real=MODULES,minify=true}={}){
   const r=await build({entryPoints:[root+'/src/main.js'],bundle:true,write:false,minify,format:'iife',target:'es2022',legalComments:'none',
-    loader:{'.glsl':'text'},logLevel:'silent',
-    plugins:[{name:'mods',setup(b){b.onResolve({filter:/^#(world|buildings|physics|jet|atmos)$/},a=>{const n=a.path.slice(1);
+    loader:{'.glsl':'text','.webp':'dataurl','.jpg':'dataurl','.png':'dataurl','.bin':'binary'},logLevel:'silent',
+    plugins:[{name:'mods',setup(b){b.onResolve({filter:/^#(world|airport|buildings|physics|jet|atmos|smoke)$/},a=>{const n=a.path.slice(1);
       return{path:real.includes(n)?`${root}/src/${n}/index.js`:`${root}/src/stubs/${n}.js`}})}}]});
   const rd=f=>fs.readFileSync(root+'/src/game/'+f,'utf8');
   const js=r.outputFiles[0].text.replace(/<\/script/gi,'<\\/script').replace(/<!--/g,'<\\!--');
