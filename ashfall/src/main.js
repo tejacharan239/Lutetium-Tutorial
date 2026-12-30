@@ -49,7 +49,7 @@ ctx.setMode=m=>{const from=ctx.mode;ctx.mode=m;document.body.dataset.mode=m;ctx.
 const setOrigin=(X,Z)=>{ctx.origin.set(X,0,Z);ctx.uniforms.uOrigin.value.set(X,Z)};
 /** spawn {X,Z,y,heading,speed,ground}: absolute map position. Default: the start of the ruined runway. */
 ctx.reset=spawn=>{setOrigin(Math.round(spawn.X/TILE)*TILE,Math.round(spawn.Z/TILE)*TILE);for(const m of mods)m.reset?.(spawn);ctx.rules.reset(spawn)};
-ctx.start=(spawn=SPAWN)=>{if(spawn.ground)ctx.weather.time=0; // the storm opening belongs to the runway; in the air the day goes on
+ctx.start=(spawn=SPAWN)=>{if(ctx.loading)return;if(spawn.ground)ctx.weather.time=0; // the storm opening belongs to the runway; in the air the day goes on
   ctx.reset(spawn);ctx.setMode('fly')};ctx.AIR_SPAWN=AIR_SPAWN;
 ctx.events.on('crash',()=>{if(ctx.mode==='fly')ctx.setMode('dead')});
 
@@ -82,20 +82,23 @@ window.__game=ctx;
 // iOS drops the graphics context of pages in the background now and then: keep the score, say so, start afresh.
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();ctx.rules.saveBest();document.getElementById('loadMsg').textContent='RESTORING GRAPHICS';document.getElementById('load').hidden=false;if(ctx.mode==='fly')ctx.setMode('pause');setTimeout(()=>location.reload(),600)});
 // Behind the loading screen: draw one of everything that can appear in a fight, so that no shader is compiled in the middle of one.
-function warm(){const w0=ctx.weather.time;ctx.reset({X:0,Z:1700,y:110,heading:0,speed:190,ground:false}); // over the city: its materials too
+// ---- start-up. Shaders are the slow part: hand them all to the driver first (it compiles several at a time), draw only when they are done.
+const bar=(f,text)=>{const e=document.getElementById('loadBar'),m=document.getElementById('loadMsg');if(e)e.style.width=Math.round(f*100)+'%';if(text&&m)m.textContent=text};
+const breathe=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
+function compileAll(){ctx.buildings.light?.beforeRender?.(); // the reflection map must exist, or everything is compiled for a scene without one
+  const old=renderer.getRenderTarget();renderer.setRenderTarget(ctx.buildings.pipeline.rt);let p;try{p=renderer.compileAsync(scene,camera)}catch{p=null}renderer.setRenderTarget(old);return Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,12000))])}
+// One of everything that can appear in a fight, so that no shader is compiled in the middle of one.
+function warmA(){ctx.reset({X:0,Z:1700,y:110,heading:0,speed:190,ground:false}); // over the city: its materials too
   const j=ctx.jet.state,P=ctx.physics,at=(x,y,z)=>new THREE.Vector3(j.position.x+x,y,j.position.z+z),f=new THREE.Vector3(0,0,-1);
   try{const X=ctx.absX(j.position.x),Z=ctx.absZ(j.position.z),d=P.createDrone();d.object.position.copy(at(-12,14,-70));d.position.copy(d.object.position);['sam','radar','aaa','convoy','tank'].forEach((kind,i)=>P.createTarget({kind,X:X-24+i*12,Z:Z-80}));
     P.fireGun(at(0,4,-20),f,new THREE.Vector3());P.fireFlak?.({pos:at(8,4,-40),dir:f});P.fireMissile({pos:at(6,8,-30),vel:new THREE.Vector3(0,0,-90),quat:new THREE.Quaternion(),target:null,owner:'player'});P.addFlare({pos:at(-6,9,-40),vel:new THREE.Vector3(0,0,-20)});
     for(const m of['concrete','metal','glass'])P.spawnDebris({pos:at(4,6,-35),vel:new THREE.Vector3(),count:4,size:1,material:m});P.explode({pos:at(20,9,-90),size:12,power:0,kind:'air',owner:'player'});
-    for(const n of[1,2]){ctx.advance(1/30);ctx.draw()}
-    ctx.events.emit('crash',{pos:at(0,5,-60),vel:new THREE.Vector3(0,0,-60),hit:null});for(const n of[1,2]){ctx.advance(1/30);ctx.draw()}d.remove()}catch(e){console.warn('warm-up skipped:',e.message)}
-  ctx.weather.time=w0;ctx.timeScale=1;ctx.reset(SPAWN)}
-ctx.warm=warm;
-if(!params.has('dev')){ctx.advance(1/60);ctx.draw();warm();ctx.advance(1/60);ctx.draw()}
-{ // the smoke's simulated images decode in the background: keep the loading screen until they are there (6 s at most)
-  const el=document.getElementById('load'),t0=performance.now(),done=()=>{if(params.has('dev')||ctx.smoke.stats?.().ready!==false||performance.now()-t0>6000)el.hidden=true;else setTimeout(done,100)};done()}
-if(!params.has('dev')){ // normal play. In dev mode the screenshot tool drives advance()/draw().
-  let last=performance.now();
+    ctx.advance(1/30);return()=>d.remove()}catch(e){console.warn('warm-up skipped:',e.message);return()=>{}}}
+const warmB=()=>{const j=ctx.jet.state;ctx.events.emit('crash',{pos:new THREE.Vector3(j.position.x,5,j.position.z-60),vel:new THREE.Vector3(0,0,-60),hit:null});ctx.advance(1/30)};
+const warmEnd=t=>{ctx.weather.time=t;ctx.timeScale=1;ctx.reset(SPAWN)};
+/** The same without waiting, for tests. */
+ctx.warm=()=>{const t=ctx.weather.time,x=warmA();ctx.draw();ctx.advance(1/30);ctx.draw();warmB();ctx.draw();ctx.advance(1/30);ctx.draw();x();warmEnd(t)};
+function run(){let last=performance.now();
   const loop=t=>{requestAnimationFrame(loop);const ms=t-last;last=t;if(ctx.mode==='pause'||document.hidden){auto.pause();return}
     const to=auto.frame(ms);if(to!==null)ctx.setScale(to);
     // still slow at the smallest resolution: start one tier lower next time and say so
@@ -103,4 +106,12 @@ if(!params.has('dev')){ // normal play. In dev mode the screenshot tool drives a
     ctx.advance(Math.min(.05,ms/1000));ctx.draw()};
   requestAnimationFrame(loop);
 }
-window.__ready=true;
+async function begin(){const t=ctx.weather.time;ctx.loading=true;
+  bar(.35,'PREPARING THE SKY');await breathe();ctx.advance(1/60);await compileAll();ctx.draw();
+  bar(.6,'RAISING THE CITY');await breathe();const x=warmA();await compileAll();ctx.draw();
+  bar(.85,'ARMING THE JET');await breathe();ctx.advance(1/30);ctx.draw();warmB();await compileAll();ctx.draw();x();
+  bar(.95,'READY FOR TAKE-OFF');await breathe();warmEnd(t);ctx.advance(1/60);ctx.draw();
+  for(let i=0;i<60&&ctx.smoke.stats?.().ready===false;i++)await new Promise(r=>setTimeout(r,100)); // simulated smoke images still decoding: 6 s at most
+  ctx.loading=false;document.getElementById('load').hidden=true;run();window.__ready=true}
+if(params.has('dev')){document.getElementById('load').hidden=true;window.__ready=true} // tests drive advance() and draw() themselves
+else begin().catch(e=>{console.error(e);bar(1,'COULD NOT START: '+e.message)});
