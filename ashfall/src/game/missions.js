@@ -1,47 +1,167 @@
-// Open-world objectives. One mission at a time, somewhere on the map; the airport always offers repair and ammunition.
-import * as THREE from 'three';
-import {HALF,RUNWAY,inAirport} from '../core/map.js';
-import {rng} from '../core/rng.js';
+// Runs missions: the campaign (missions/campaign.js) and free patrol, one stage after the other (missions/parts.js).
+// Protected aircraft, ferry, hospital: missions/friends.js. Finding places on the map: missions/places.js. Saved progress: missions/save.js.
+//
+// For the HUD:     M.cur {title,text,why,note,clock,got,total,stage,stages,stageT}, M.markers, M.radio {who,lines...}, M.level, M.done
+// For the menus:   M.menu(mode), M.list(), M.go(), M.again(), M.play(n | 'free' | {def,...})
+// Events emitted:  mission {state:'start'|'stage'|'done'|'failed', m}, radio {who,text}, friendHit {kind,hp}
+import {HALF,RUNWAY,SPAWN,inAirport} from '../core/map.js';
+import {rng,hash} from '../core/rng.js';
+import {PAR} from './career.js';
+import {CAMPAIGN,FREE,ACTS} from './missions/campaign.js';
+import {PARTS} from './missions/parts.js';
+import {createPlaces,BASE} from './missions/places.js';
+import {createFriends} from './missions/friends.js';
+import {progress,better} from './missions/save.js';
+for(const d of CAMPAIGN)PAR[d.id]=d.par;for(const k in FREE)PAR[k]=FREE[k](()=>.5,2).par;
+const FLR=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches?'FLR':'R',N=CAMPAIGN.length,wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+
 export function createMissions(ctx,R){
-  const M={cur:null,level:0,done:0,markers:[],wait:0};let r=rng(1),order=[];const g={},P=()=>ctx.physics,J=()=>ctx.jet.state;
-  const jx=()=>ctx.absX(J().position.x),jz=()=>ctx.absZ(J().position.z);
-  const TYPES={patrol:['AIR PATROL','SHOOT DOWN THE DRONES'],strike:['SAM STRIKE','STAY LOW, DESTROY THE LAUNCHERS'],run:['LOW RUN','FLY THROUGH THE GATES'],convoy:['CONVOY','STOP THE CONVOY']};
-  // a clear spot on a street or square, away from the airport
-  const towers=(x,z)=>Math.hypot(x,z)<1500; // ground targets between skyscrapers cannot be attacked fairly
-  function spot(X,Z,rad){for(let i=0;i<110;i++){const a=r()*6.283,d=Math.sqrt(r())*rad*(1+i/30),x=X+Math.cos(a)*d,z=Z+Math.sin(a)*d;if(Math.abs(x)>HALF-600||Math.abs(z)>HALF-600||inAirport(x,z,500)||towers(x,z))continue;ctx.world.ground(x,z,g);if(!/road|plaza|park|grass|sand|field|asphalt/.test(g.kind))continue;
-      // open ground: nothing built within 30 m, little within 65 m, so it can be hit from a normal dive
-      const need=i<50?2:i<75?4:7;let near=0,far=0;for(let k=0;k<12;k++){const a=k*.5236;ctx.world.ground(x+Math.cos(a)*30,z+Math.sin(a)*30,g);if(/building|water/.test(g.kind))near++;ctx.world.ground(x+Math.cos(a)*65,z+Math.sin(a)*65,g);if(/building/.test(g.kind))far++}if(near<=(i<75?0:2)&&far<=need)return{X:x,Z:z}}return null}
-  function centre(min,max,open){const L=ctx.world.landmarks||[],x=jx(),z=jz(),c=L.filter(l=>{if(open&&towers(l.X,l.Z))return false;const d=Math.hypot(l.X-x,l.Z-z);return d>min&&d<max&&!inAirport(l.X,l.Z,900)&&Math.abs(l.X)<HALF-900&&Math.abs(l.Z)<HALF-900});if(c.length)return r.pick(c);
-    for(let i=0;i<40;i++){const a=r()*6.283,d=r.range(min,max),X=x+Math.cos(a)*d,Z=z+Math.sin(a)*d;if(Math.abs(X)<HALF-1500&&Math.abs(Z)<HALF-1500&&!inAirport(X,Z,900)&&!(open&&towers(X,Z)))return{X,Z,name:ctx.world.district(X,Z)?.name||'the city'}}return{X:0,Z:0,name:'Downtown'}}
-  function begin(type,again){const lv=M.level,m={type,title:TYPES[type][0],hint:TYPES[type][1],items:[],t:0,total:0,got:0};
-    if(type==='patrol'){const c=M.done===0?{X:900,Z:1900,name:'the south side'}:centre(1200,4200),n=Math.min(5,2+Math.floor(lv/3));m.place=c.name;for(const d of R.drones.spawn(n,c.X,c.Z))m.items.push({target:d})}
-    else if(type==='strike'){const c=centre(1500,5000,true),n=Math.min(4,1+Math.floor(lv/2));m.place=c.name;for(let i=0;i<n;i++){const s=spot(c.X,c.Z,450);const t=s&&P().createTarget?.({kind:i%3===2?'radar':'sam',X:s.X,Z:s.Z,yaw:r()*6.28});if(t)m.items.push({target:t,ground:true})}
-      if(lv>1){const s=spot(c.X,c.Z,300);if(s){const t=P().createTarget?.({kind:'aaa',X:s.X,Z:s.Z,yaw:r()*6.28});if(t)R.guns.push(t)}}}
-    else if(type==='convoy'){const c=centre(1500,5000,true),n=Math.min(6,3+Math.floor(lv/3)),s=spot(c.X,c.Z,400);m.place=c.name;if(s){let ang=0;for(let k=0;k<8;k++){const a=k*Math.PI/8;ctx.world.ground(s.X+Math.sin(a)*90,s.Z+Math.cos(a)*90,g);const f=/road/.test(g.kind);ctx.world.ground(s.X-Math.sin(a)*90,s.Z-Math.cos(a)*90,g);if(f&&/road/.test(g.kind)){ang=a;break}}
-        for(let i=0;i<n;i++){const t=P().createTarget?.({kind:i%3===1?'tank':'convoy',X:s.X+Math.sin(ang)*(i-n/2)*22,Z:s.Z+Math.cos(ang)*(i-n/2)*22,yaw:ang,speed:9});if(t)m.items.push({target:t,ground:true})}}}
-    else if(type==='run'){nearGates(m);if(!m.near.length&&!again){begin('patrol',true);return}m.total=Math.min(6,3+Math.floor(lv/3));m.place='ANY GATE'}
-    if(type!=='run'){m.total=m.items.length;if(!m.total){if(again){M.wait=4;return}begin(type==='patrol'?'run':'patrol',true);return}}
-    M.cur=m;R.addToast(m.title,0,true);ctx.events.emit('mission',{state:'start',m})}
-  const next=()=>{if(!order.length){order=['strike','run','patrol','convoy'];for(let i=3;i>0;i--){const j=Math.floor(r()*(i+1));[order[i],order[j]]=[order[j],order[i]]}}return order.pop()};
-  ctx.events.on('gate',()=>{const m=M.cur;if(ctx.mode!=='fly')return;R.score+=150;R.addToast('GATE',150);if(m?.type==='run'){m.got++;(m.seen||(m.seen=new Set())).add(m.gate);m.gate=null}});
-  M.reset=()=>{for(const i of M.cur?.items||[])if(i.ground)i.target.remove?.();M.cur=null;M.level=M.done=0;M.markers.length=0;order=[];r=rng((Math.random()*1e9)|0);M.wait=3};
-  M.update=dt=>{M.markers.length=0;const m=M.cur;
-    if(!J().onGround||m){if(!m){if((M.wait-=dt)<=0)begin(M.done===0?'patrol':next())}
-      else{m.t+=dt;if(m.type==='convoy')drive(m,dt);let left=0,o=0;for(const i of m.items){if(i.target.alive){left++;const p=i.target.position;M.markers.push({X:ctx.absX(p.x),Z:ctx.absZ(p.z),y:p.y,kind:i.ground?'ground':'air',n:++o,target:i.target})}}if(m.items.length)m.got=m.total-left;
-        if(m.type==='run'&&!m.gate){nearGates(m);m.gate=m.near[0];m.leg=0}
-        if(m.type==='run')guide(m);
-        if(m.got<m.total&&m.t>240&&(m.last??0)<m.t-90){for(const i of m.items)if(i.ground)i.target.remove?.();if(m.type==='patrol')R.drones.reset();M.cur=null;M.wait=2;R.addToast('NEW ORDERS',0,true);return} // never stranded on one objective
-        if(m.got!==m.seenGot){m.seenGot=m.got;m.last=m.t}
-        if(m.got>=m.total){const pts=1000+250*M.level;R.score+=pts;R.hull=Math.min(1,R.hull+.2);R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(8,R.flares+2);M.level++;M.done++;M.cur=null;M.wait=5;ctx.events.emit('mission',{state:'done',m});R.addToast((m.medal||'').toUpperCase()+' MEDAL   MISSION COMPLETE',pts,true)}}}
-    M.markers.push({X:RUNWAY.X,Z:(RUNWAY.Z0+RUNWAY.Z1)/2,y:20,kind:'base'})};
-  // One gate at a time: first to a point on its axis with room to line up, then through it.
-  function guide(m){const q=m.gate;if(!q)return;const x=jx(),z=jz();if(!m.leg){const f=k=>({X:q.X+Math.sin(q.heading)*k*1500,Z:q.Z+Math.cos(q.heading)*k*1500,k}),a=f(1),b=f(-1),da=Math.hypot(a.X-x,a.Z-z),db=Math.hypot(b.X-x,b.Z-z),ok=p=>Math.abs(p.X)<HALF-400&&Math.abs(p.Z)<HALF-400;m.from=(da<db&&ok(a))||!ok(b)?a:b;m.leg=1}
-    const p=m.from,fx=-Math.sin(q.heading)*p.k,fz=-Math.cos(q.heading)*p.k,al=(q.X-x)*fx+(q.Z-z)*fz,side=(x-q.X)*-fz+(z-q.Z)*fx,v=J().velocity,on=(v.x*fx+v.z*fz)/Math.max(1,Math.hypot(v.x,v.z));
-    if(m.leg===1&&al>700&&(Math.hypot(p.X-x,p.Z-z)<450||(Math.abs(side)<120+al*.2&&on>.8)))m.leg=2; // near the point, or already on the axis: show the gate
-    if(m.leg===2&&(al<-60||(al<450&&(Math.abs(side)>140||on<.6))||al>2600)){m.gate=al<-60?null:q;m.leg=0;return}  // missed or turned away: line up again
-    if(m.leg===1)M.markers.push({X:p.X,Z:p.Z,y:200,kind:'lineup',heading:q.heading+(p.k<0?Math.PI:0)});else M.markers.push({X:q.X,Z:q.Z,y:q.y,kind:'gate',heading:q.heading+(p.k<0?Math.PI:0),w:q.w,h:q.h})}
-  // The convoy keeps to its street; whoever meets the end of it, a wreck or a halted truck stops.
-  function drive(m,dt){if((m.look=(m.look||0)-dt)>0)return;m.look=.35;for(const i of m.items){const t=i.target;if(!t.alive||!t.speed)continue;const fx=-Math.sin(t.yaw),fz=-Math.cos(t.yaw);ctx.world.ground(t.X+fx*16,t.Z+fz*16,g);let stop=!/road|plaza/.test(g.kind);
-      for(const k of m.items){const o=k.target;if(o===t||(o.alive&&o.speed))continue;const ax=o.X-t.X,az=o.Z-t.Z;if(ax*fx+az*fz>0&&Math.hypot(ax,az)<17)stop=true}if(stop){t.speed=0;t.velocity.set(0,0,0)}}}
-  function nearGates(m){const x=jx(),z=jz(),l=[];for(const q of ctx.world.gates||[]){const d=Math.hypot(q.X-x,q.Z-z);if(d>900&&!towers(q.X,q.Z)&&!(m.seen||(m.seen=new Set())).has(q))l.push([d,q])}l.sort((a,b)=>a[0]-b[0]);m.near=l.slice(0,3).map(a=>a[1])}
+  const PL=createPlaces(ctx),F=createFriends(ctx),SV=progress(CAMPAIGN.map(d=>d.id)),J=()=>ctx.jet.state;
+  const M={cur:null,level:0,done:0,markers:[],radio:null,card:null,ease:0,campaign:CAMPAIGN,acts:ACTS,friends:F,places:PL,data:SV.d};
+  let pending=null,check=null,part=null,sheet=null,after=null,wait=0,last='',order=[],queue=[],fired=[],away=0,far=0,told={},hz=null,streak=0,idle=true,roam=false;
+
+  // ---------------------------------------------------------------- markers: pooled objects, refilled every frame
+  const box=[],MK=M.markers;let mk=0;for(let i=0;i<28;i++)box.push({kind:'',X:0,Z:0,y:0,n:0,target:null,label:null,heading:0,w:0,h:0,asset:null});
+  function mark(kind,target,X,y,Z,label=null,heading=0,w=0,h=0,asset=null){if(mk>=box.length)return;const o=box[mk++];o.kind=kind;o.target=target;if(target){const p=target.position;o.X=ctx.absX(p.x);o.Z=ctx.absZ(p.z);o.y=p.y;o.n=mk}else{o.X=X;o.Z=Z;o.y=y;o.n=0}o.label=label;o.heading=heading;o.w=w;o.h=h;o.asset=asset;MK.push(o)}
+
+  // ---------------------------------------------------------------- radio
+  const fill=t=>t.replace(/\{(\w+)\}/g,(_,k)=>k==='FLR'?FLR:M.cur?.places[k]?.name||'THE CITY');
+  /** first: before everything that still waits. */
+  function say(l,first=false){const[who,t]=Array.isArray(l)?l:['TOWER',l],text=fill(t),o={who,text,t:0,dur:Math.max(4.2,1.8+text.length*.068),id:Math.random()};if(first)queue.unshift(o);else if(queue.length<4)queue.push(o)}
+  const once=(k,l,every=1e9)=>{if(R.time<(told[k]??-1))return;told[k]=R.time+every;say(l,true)};
+  function radio(dt){const r=M.radio;if(r&&(r.t+=dt)>r.dur+(queue.length?0:.8))M.radio=null;if(!M.radio&&queue.length){M.radio=queue.shift();ctx.events.emit('radio',M.radio)}}
+
+  // ---------------------------------------------------------------- the session handed to the parts
+  const S={ctx,R,M,F,PL,X:0,Z:0,jet:null,awake:false,mark,say:l=>say(l),toast:(t,p)=>{R.score+=p;R.addToast(t,p)},
+    place(k){const m=M.cur;if(m.places[k])return m.places[k];const g=/^(\w+)0$/.exec(k);if(g){const a=S.group(g[1]),t=a[0];if(t)return{X:t.X,Z:t.Z,y:t.y}}if(m.def.assets?.[k])return S.asset(k);return m.places.A||{X:0,Z:0}},
+    route(k){const p=M.cur.places[k];return p?.pts?p:road(S.r)},river(k){const m=M.cur;return m.river||=river(m.places[k],S.r)},ground(kind,X,Z,yaw,o){const t=ctx.physics.createTarget?.({kind,X,Z,yaw,...o});if(!t)return null;if(kind==='aaa')R.guns.push(t);M.cur.ents.push(t);return t},
+    /** A named group from the mission sheet; made when first asked for. */
+    group(name){const m=M.cur;if(m.live[name])return m.live[name];const g=m.def.groups[name],a=m.live[name]=[];if(!g)return a;
+      if(g.air)for(const d of air(g))a.push(d);
+      else{const p=S.place(g.at);let base=null;for(const kind of g.ground){const c=base||p,s=PL.spot(S.r,c.X,c.Z,base?90:g.rad||400,m.used,g.gap||60)||PL.spot(S.r,p.X,p.Z,1600,m.used,40);if(!s)continue;if((g.gap||60)<40)base=s;m.used.push(s);const t=S.ground(kind,s.X,s.Z,S.r()*6.28);if(t){t.link=g.link||null;a.push(t)}}}
+      return a},
+    /** The enemy moves a vehicle nobody can hit. */
+    move(t){for(const k in M.cur.live){const a=M.cur.live[k],i=a.indexOf(t);if(i<0)continue;const s=PL.spot(S.r,t.X,t.Z,700,M.cur.used,60);if(!s)return;const n=S.ground(t.kind,s.X,s.Z,S.r()*6.28);if(!n)return;n.link=t.link;n.hp=Math.min(n.hp,t.hp);a[i]=n;t.remove();return}},
+    asset(name){const m=M.cur;if(m.assets[name])return m.assets[name];const kind=m.def.assets[name],soft=1/(1+.35*M.ease),p=m.places.A;let A;
+      if(kind==='transport'){const Q=bay();A=F.add(kind,{X:Q.X,Z:Q.Z,y:430,heading:Math.atan2(Q.X-Q.s*3000,Q.Z-RUNWAY.Z0-2300),speed:104,soft,go:false,path:[[Q.s*3300,RUNWAY.Z0+2100,330],[Q.s*700,RUNWAY.Z0+3300,265]]})}
+      else if(kind==='ferry'){const L=PL.lane(S.r,p.X,p.Z,2300)||{X:p.X,Z:p.Z,h:-1.57,path:[[p.X,p.Z],[p.X+2000,p.Z]]};A=F.add(kind,{X:L.X,Z:L.Z,heading:L.h,speed:14.5,soft,go:false,y:PL.height(L.X,L.Z),path:L.path});A.speed=0}
+      else if(kind==='depot'){const d=PL.depot(S.r);A=F.add(kind,{X:d.X,Z:d.Z,heading:0,soft})}
+      else{const s=PL.spot(S.r,p.X,p.Z,350,m.used,70)||p;m.used.push(s);A=F.add(kind,{X:s.X,Z:s.Z,y:PL.height(s.X,s.Z),heading:S.r()*6.28,soft})}
+      return m.assets[name]=A},
+    /** One wave of raiders: w {air, guard, ace, side, far}. They fly at the asset; `guard` ones hunt the player. */
+    wave(w,A){const a=A.h+(w.side||1)*(A.path?1.25:.75)+(S.r()-.5)*.5,D=w.far||2700,X=A.X-Math.sin(a)*D,Z=A.Z-Math.cos(a)*D,alt=Math.max(A.path&&A.kind==='transport'?A.y-20:250,A.y+40),out=[];
+      for(const d of R.drones.spawn(w.air,X,Z,{rad:160,alt,prey:A}))out.push(d);if(w.guard)for(const d of R.drones.spawn(w.guard,X,Z,{rad:330,alt:alt+60,cX:A.X,cZ:A.Z}))out.push(d);if(w.ace)for(const d of R.drones.spawn(1,X,Z,{rad:420,alt:alt+90,ace:true,cX:A.X,cZ:A.Z}))out.push(d);
+      R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(8,R.flares+1);return out},
+    hazard(l,avoid){hz={t:7,n:0,l,avoid}}};
+  /** The river as a list of points to fly along, ending at the place. */
+  function river(g,r){const w=PL.river(r,g),o=[];if(w){for(let i=0,s=1e9;i<w.pts.length;i++){if(i)s+=Math.hypot(w.pts[i][0]-w.pts[i-1][0],w.pts[i][1]-w.pts[i-1][1]);if(s>820||i===w.pts.length-1){o.push({X:w.pts[i][0],Z:w.pts[i][1],y:0});s=0}}}else o.push({X:g.X,Z:g.Z,y:0});return o}
+  function bay(){let s=1;const w=k=>{let c=0;for(const z of[3500,4600,5700])if(PL.at(k*6200,z)==='water')c++;return c};if(w(-1)>w(1))s=-1;return{s,X:s*6200,Z:4600}}
+  function road(r,loose){const w=PL.route(r,loose);if(w)return w;const s=PL.spot(r,RUNWAY.X-2600,RUNWAY.Z1,1500)||{X:-2600,Z:3800},p=[];for(let i=0;i<80;i++)p.push([s.X,s.Z+i*14]);return{pts:p,len:1100,X:s.X,Z:s.Z,name:'THE AIRPORT ROAD'}}
+  function air(g){const j=J(),h=j.track??j.heading,fx=-Math.sin(h),fz=-Math.cos(h);let X,Z,o={alt:g.alt,rad:g.rad,calm:g.calm,ace:g.ace};
+    if(g.behind){X=S.X-fx*g.behind;Z=S.Z-fz*g.behind;o.cX=S.X;o.cZ=S.Z;o.rad=140}else if(g.ahead){X=S.X+fx*g.ahead-fz*600;Z=S.Z+fz*g.ahead+fx*600;const m=HALF-1200;X=Math.max(-m,Math.min(m,X));Z=Math.max(-m,Math.min(m,Z));o.rad=300}else{const p=S.place(g.at);X=p.X;Z=p.Z}
+    return R.drones.spawn(g.air,X,Z,o)}
+
+  // ---------------------------------------------------------------- a mission from its sheet
+  function make(def,o={}){const seed=o.seed??(Math.random()*1e9|0),r=rng(hash(seed,17)),m={def,id:def.id,n:o.n??-1,type:def.id,title:def.title,places:{},live:{},assets:{},ents:[],used:[],seed,r,t:o.t||0,stat:{hits:0,shots:0,locked:0,scrapes:0,hp:1,...o.stat},tries:o.tries||0,
+      stage:o.stage||0,stages:def.stages.length,text:'',why:'',note:'',clock:undefined,dist:-1,got:0,total:0,stageT:0,medal:'',bonus:0};
+    for(const k in def.places||{}){const q=def.places[k];m.places[k]=q[0]==='route'?road(r,!(o.n>=0)):PL.site(r,q[0],{...q[1]})}return m}
+  const aim=m=>{const p=m.places.A;if(p?.pts){const e=p.pts[Math.min(p.pts.length-1,80)];return{X:e[0],Z:e[1]}}if(p)return p;if(m.def.assets?.relief)return bay();return null};
+  const face=(X,Z,q,h=0)=>q?Math.atan2(-(q.X-X),-(q.Z-Z)):h;
+  function spawnOf(m){if(m.def.start==='runway')return SPAWN;if(m.def.start==='river'){const L=m.river||=river(m.places.A,m.r);if(L.length>2){const a=L[0],b=L[1];return{X:a.X,Z:a.Z,y:130,heading:face(a.X,a.Z,b),speed:190,ground:false}}}const X=RUNWAY.X,Z=RUNWAY.Z1-1200;return{X,Z,y:230,heading:face(X,Z,aim(m)),speed:190,ground:false}}
+
+  /** n (0..11) | 'free' | {def,seed,stage,...}. Starts at once. */
+  M.play=(what,o={})=>{roam=what==='free';let m;if(what==='free'){m=null}else m=typeof what==='number'?make(CAMPAIGN[what],{n:what,...o}):make(what.def||what,o);
+    pending=m||'free';check=null;after=null;M.card=null;const s=m?o.spawn||spawnOf(m):o.air?ctx.AIR_SPAWN:SPAWN;ctx.start(s);const w=o.wx??(m?m.def.wx:undefined);if(w!==undefined)ctx.weather.set(w);return m};
+  /** From the start of the stage that went wrong, in the air near it, with full stores. */
+  M.retry=()=>{if(!check)return roam?M.play('free',{air:true}):M.again();const c=check;M.play(c.def?c:'free',{...c,tries:c.tries+1,t:c.t+15})};
+  M.again=()=>{if(sheet&&sheet.n>=0)M.play(sheet.n);else if(sheet)M.play({def:sheet.def},{seed:sheet.seed,air:true});else M.play(M.next)};
+  M.free=o=>M.play('free',o);
+  Object.defineProperty(M,'next',{get(){for(let i=0;i<N;i++)if(!SV.d.done[CAMPAIGN[i].id])return i;return'free'}});
+  /** What the big button does in the menus. */
+  M.go=()=>{const c=M.card;if(c?.kind==='done')return M.play(c.n>=0&&c.n+1<N?c.n+1:M.next);if(ctx.mode==='home')return M.play(M.next);return M.retry()};
+
+  // ctx.start(spawn) without a plan (tests, screenshots): the next campaign mission, from wherever the spawn is.
+  M.reset=spawn=>{clear();M.radio=null;queue.length=0;MK.length=0;told={};far=away=0;hz=null;after=null;M.card=null;M.done=0;streak=0;part=null;M.cur=null;S.awake=false;M.ease=0;S.jet=J();sync();
+    idle=ctx.mode==='home'&&!pending;if(idle){if(spawn&&!spawn.ground){F.warm();PL.work()}return} // loading screen (its test picture shows one of each model) or a start without a plan
+    begin()};
+  function begin(){const n=M.next,p=pending||(typeof n==='number'?make(CAMPAIGN[n],{n}):'free');pending=null;if(p==='free'){sheet=null;M.level=1;wait=1.5;order=[]}else start(p)}
+  ctx.events.on('mode',e=>{if(e.mode==='fly'&&idle){idle=false;F.clear();begin()}});
+  const sync=()=>{S.X=ctx.absX(J().position.x);S.Z=ctx.absZ(J().position.z)};
+  function clear(soft){const m=M.cur||sheet;F.clear();R.drones.reset();if(m){for(const t of m.ents)if(!soft||t.alive)t.remove?.();for(const t of m.ents){const i=R.guns.indexOf(t);if(i>=0)R.guns.splice(i,1)}m.ents.length=0;m.live={};m.assets={};m.used.length=0}part=null}
+
+  function start(m){sheet=M.cur=m;M.level=m.def.level??Math.min(8,1+M.done);M.ease=m.n>=0?Math.min(3,SV.d.fails[m.id]||0):m.tries;after=null;m.stage=Math.min(m.stage,m.stages-1);
+    if(m.stage===0)R.addToast(m.title,0,true);ctx.events.emit('mission',{state:'start',m});stage()}
+  function stage(){const m=M.cur,d=m.def.stages[m.stage];S.jet=J();sync();m.stageT=0;away=0;far=1e9;fired=(d.beats||[]).map(()=>false);S.awake=false;S.r=m.r=rng(hash(m.seed,m.stage,m.tries));
+    remember(m,d);for(const a of d.assets||[])S.asset(a);if(d.do!=='kill')for(const g of d.also||[])S.group(g);
+    part=PARTS[d.do](S,d);if(part.name&&m.places.A)m.places.A.name=part.name;m.text=fill(d.text);m.why=fill(d.why||'');sync2(m);
+    queue.length=0;if(M.radio)M.radio.dur=Math.min(M.radio.dur,Math.max(M.radio.t,2.4));if(m.tries&&m.stage>0&&!m.greeted)say(['TOWER',m.tries>1?'TAKE IT SLOWLY, KESTREL. ONE THING AT A TIME.':'ONCE MORE, KESTREL. SAME PLAN.']);m.greeted=true;for(const l of d.say||[])say(l);ctx.events.emit('mission',{state:'stage',m})}
+  const sync2=m=>{m.got=part.got;m.total=part.total;m.note=part.note||'';m.clock=part.clock;m.dist=part.dist??-1};
+
+  const towers=(X,Z,q)=>{for(let k=0;k<9;k++)if(PL.tall(X+((q?.X??X)-X)*k/8,Z+((q?.Z??Z)-Z)*k/8))return true;return false}; // skyscrapers here or on the way
+  /** Where to start again if this stage goes wrong: where the jet is now, but high enough, and not on top of the enemy. */
+  function remember(m,d){const j=J();let sp;if(!m.stage)sp=m.n>=0?spawnOf(m):j.onGround?SPAWN:null;
+    if(!sp){const q=d.do==='land'||d.do==='home'?{X:BASE.X,Z:BASE.Z}:d.at&&!/0$/.test(d.at)?S.place(d.at):aim(m);let X=S.X,Z=S.Z;if(q){const dx=X-q.X,dz=Z-q.Z,l=Math.hypot(dx,dz)||1,min=d.do==='home'||d.do==='land'?3400:2400;if(l<min){X=q.X+(l<50?0:dx/l)*min;Z=q.Z+(l<50?1:dz/l)*min}}
+      const lim=HALF-1100;X=Math.max(-lim,Math.min(lim,X));Z=Math.max(-lim,Math.min(lim,Z));if(inAirport(X,Z,300)&&!m.stage){X=RUNWAY.X;Z=RUNWAY.Z1-1200}sp={X,Z,y:Math.max(PL.height(X,Z)+(towers(X,Z,q)?520:270),Math.min(700,j.position.y)),heading:face(X,Z,q,j.track??j.heading),speed:190,ground:false}}
+    check={def:m.def,n:m.n,seed:m.seed,stage:m.stage,t:m.t,tries:m.tries,stat:{...m.stat},spawn:sp,wx:ctx.weather.time}}
+
+  function finish(kind,why=''){const m=M.cur;after={t:kind==='done'?m.n>=0?6.5:0:3.4,kind,why,m};M.cur=null;sheet=m;part=null;wait=5;hz=null}
+  function win(){const m=M.cur,b=m.def.bonus,pts=1000+250*M.level;for(const k in m.assets)m.stat.hp=Math.min(m.stat.hp,m.assets[k].hp);m.bonus=b&&b.ok(m.stat)?1:0;M.done++;streak++;
+    R.score+=pts+(m.bonus?500:0);R.hull=Math.min(1,R.hull+.25);R.missiles=Math.min(R.maxMissiles,R.missiles+3);R.flares=Math.min(8,R.flares+3);ctx.events.emit('mission',{state:'done',m});
+    if(m.n>=0){SV.d.done[m.id]=better(SV.d.done[m.id],{medal:m.medal||'bronze',bonus:m.bonus,t:Math.round(m.t)});delete SV.d.fails[m.id]}else SV.d.patrol=Math.max(SV.d.patrol,streak);SV.save();
+    R.addToast((m.medal||'').toUpperCase()+' MEDAL   MISSION COMPLETE',pts,true);queue.length=0;for(const l of m.def.end||[])say(l);R.drones.calm();const g=m;finish('done');after.pts=pts;if(g.n<0){for(const t of g.ents)if(t.alive&&t.isTarget)t.link='off';M.level=Math.min(8,1+M.done)}}
+  function lose(why){const m=M.cur;if(m.n>=0){SV.d.fails[m.id]=(SV.d.fails[m.id]||0)+1;SV.save()}streak=0;m.why=why;R.addToast('MISSION FAILED',0,true);queue.length=0;say(['TOWER',why+'. WE TRY AGAIN.'],true);R.drones.calm();ctx.events.emit('mission',{state:'failed',m});finish('failed',why)}
+  // The end card is the pause screen with other words (ui.js asks menu()).
+  function card(a){const m=a.m;M.card={kind:a.kind,n:m.n,why:a.why,m};after=null;ctx.setMode('pause')}
+
+  ctx.events.on('gate',e=>{if(ctx.mode!=='fly')return;R.score+=150;R.addToast('GATE',150);part?.hit?.(e?.gate)});
+  ctx.events.on('touchdown',()=>part?.down?.());
+  ctx.events.on('jetHit',()=>{const s=M.cur?.stat;if(s&&ctx.mode==='fly')s.hits++});ctx.events.on('scrape',()=>{const s=M.cur?.stat;if(s&&ctx.mode==='fly')s.scrapes++});
+  ctx.events.on('missileLaunch',e=>{const s=M.cur?.stat;if(s&&e.owner==='player')s.shots++});
+  ctx.events.on('friendHit',e=>{if(e.hp>0)R.addToast(({transport:'TRANSPORT',ferry:'FERRY',hospital:'HOSPITAL',depot:'FUEL DEPOT'})[e.kind]+' HIT',0)});
+  ctx.events.on('crash',()=>{if(ctx.mode!=='fly')return;const m=M.cur;if(m){if(m.n>=0){SV.d.fails[m.id]=(SV.d.fails[m.id]||0)+1;SV.save()}streak=0;ctx.events.emit('mission',{state:'failed',m})}else if(after)M.card={kind:after.kind,n:after.m.n,why:after.why,m:after.m};after=null});
+
+  // ---------------------------------------------------------------- every frame
+  M.update=dt=>{mk=0;MK.length=0;const j=S.jet=J();sync();const m=M.cur;radio(dt);
+    if(after&&(after.t-=dt)<=0){if(after.m.n>=0||after.kind==='failed'){card(after);return}after=null}
+    if(!m){F.update(dt);if(!after&&!j.onGround&&(wait-=dt)<=0)free()}
+    else{if(!j.onGround)m.t+=dt;m.stageT+=dt;F.update(dt);
+      const d=m.def.stages[m.stage];if(R.radar>=1)m.stat.locked=1;
+      for(const t of m.ents)if(t.link)t.quiet=t.link==='off'||!S.awake&&!alive(m.live[t.link]); // launchers without their radar
+      const res=part.update(dt);if(d.beats)for(let i=0;i<d.beats.length;i++){const b=d.beats[i];if(!fired[i]&&(b.got!==undefined?part.got>=b.got&&part.got<part.total:m.stageT>=b.t)){fired[i]=true;for(const l of b.say||[])say(l)}}
+      if(typeof res==='string')lose(fill(res));
+      else if(res){if(++m.stage>=m.stages){m.stage--;win()}else{R.score+=250;R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(8,R.flares+2);if(d.do!=='takeoff')R.addToast('OBJECTIVE DONE',250,true);stage()}}
+      else{sync2(m);talk(dt,m)}}
+    if(hz)hazard(dt);
+    mark('base',null,RUNWAY.X,20,BASE.Z)};
+  const alive=a=>{if(a)for(const t of a)if(t.alive)return true;return false};
+  function hazard(dt){if((hz.t-=dt)<=0){hz=null;return}if((hz.n-=dt)>0)return;hz.n=.5;const o=ctx.physics.collapse?.(tower(hz.avoid));if(o){if(hz.l)say(hz.l,true);hz=null}}
+  // A building ahead and a little to the side, not next to the gap that comes next: it falls in plain view, with room to fly round it.
+  function tower(avoid){const h=J().track??J().heading,fx=-Math.sin(h),fz=-Math.cos(h);let best=null,bs=1e9;for(const t of ctx.world.tiles?.values()||[]){const dx=t.X-S.X,dz=t.Z-S.Z;if(dx*fx+dz*fz<300||dx*dx+dz*dz>2.6e6)continue;for(const b of t.buildings){const x=t.X+b.x,z=t.Z+b.z,al=(x-S.X)*fx+(z-S.Z)*fz,la=Math.abs((x-S.X)*-fz+(z-S.Z)*fx);if(al<750||al>1400||la<70||la>260||avoid&&Math.hypot(x-avoid.X,z-avoid.Z)<420)continue;const H=b.tiers[b.tiers.length-1].y1;if(H<24)continue;const s=la+Math.abs(al-950)*.3-H;if(s<bs){bs=s;best=b}}}return best}
+  // What the tower says on its own account.
+  function talk(dt,m){const j=J(),d=m.def.stages[m.stage].do;if(j.onGround)return;
+    if(R.hull<.35)once('hull','YOU ARE LOSING PARTS, KESTREL. FLY LOW OVER THE RUNWAY AND WE PATCH YOU UP.',70);
+    if(R.missiles===0&&d!=='home'&&d!=='land'&&d!=='goto'&&d!=='gates')once('ammo','MISSILES ARE OUT. USE THE GUN, OR REARM OVER THE RUNWAY.',80);
+    if(R.missiles===0&&R.flares===0)once('flares','NO FLARES LEFT. TURN HARD WHEN THEY FIRE.',90);
+    // wandering off: the distance to the nearest marker keeps growing
+    let n=1e9;for(const k of MK)if(k.kind!=='base'){const D=Math.hypot(k.X-S.X,k.Z-S.Z);if(D<n)n=D}if(n<far){far=n;away=0}else if(n>far+1500&&n>3500&&n<1e9&&R.missiles>0&&R.hull>.35){away+=dt;if(away>9){away=0;far=n;once('away','KESTREL, YOU ARE LEAVING THE AREA. FOLLOW THE MARKER.',45)}}}
+
+  // ---------------------------------------------------------------- free patrol: endless, no repeats, near enough
+  function free(){clear(true);if(!order.length)order=['strike','patrol','convoy','defend','run','photo','belt','escort'].filter(k=>k!==last&&!(M.done<2&&/belt|escort/.test(k))).sort(()=>Math.random()-.5);
+    for(let k=0;k<4&&order.length;k++){const type=order.pop(),def={id:type,level:Math.min(8,1+M.done),...FREE[type](Math.random,M.done)};if(def.stages[0].do==='gates'&&!(ctx.world.gates||[]).length)continue;let best=null,bd=1e9;for(let i=0;i<4;i++){const m=make(def),q=aim(m),D=q?Math.hypot(q.X-S.X,q.Z-S.Z):4000;const c=Math.abs(D-5200);if(c<bd){bd=c;best=m}}last=type;start(best);return}
+    wait=3}
+
+  // ---------------------------------------------------------------- for the menus
+  M.unlocked=n=>n===0||!!SV.d.done[CAMPAIGN[n].id]||!!SV.d.done[CAMPAIGN[n-1].id]||(SV.d.fails[CAMPAIGN[n-1].id]||0)>=4&&M.unlocked(n-1);
+  M.list=()=>CAMPAIGN.map((d,n)=>({n,id:d.id,act:d.act,title:d.title,open:M.unlocked(n),...SV.d.done[d.id]}));
+  const plain=(s,m)=>s.replace(/\{(\w)\}/g,(_,k)=>{const n=m?.places[k]?.name;return n?n.toLowerCase().replace(/(^|\s)(?!the\b)\w/g,c=>c.toUpperCase()):'the city'});
+  const sheets={};/** Title, text, bonus of a mission, with the place names of this map. */
+  M.info=n=>{if(n==='free')return{n,title:'FREE PATROL',brief:'One task after another, harder each time, for as long as you like.',bonus:'',best:SV.d.patrol};const d=CAMPAIGN[n];const s=sheets[n]||=d.places?make(d,{n,seed:n+1}):null;const e=SV.d.done[d.id];return{n,title:d.title,brief:plain(d.brief,s),bonus:d.bonus.text,par:d.par,medal:e?.medal,t:e?.t,star:e?.bonus}};
+  M.menu=mode=>{const c=M.card,m=M.cur||c?.m||sheet,i=x=>typeof x==='number'?`MISSION ${x+1} OF ${N}`:'FREE PATROL';
+    if(mode==='home'){const n=M.next,f=M.info(n);return{tag:i(n),title:null,go:'TAKE OFF',again:'',head:f.title,text:f.brief,bonus:f.bonus}}
+    if(c?.kind==='done'){const n=c.n+1<N?c.n+1:'free',f=M.info(n);return{tag:c.n+1<N?'MISSION COMPLETE':'CAMPAIGN COMPLETE',title:c.m.medal?c.m.medal.toUpperCase():'DONE',go:n==='free'?'FREE PATROL':'NEXT MISSION',again:'FLY IT AGAIN',done:true,t:c.m.t,bonusText:c.m.def.bonus?.text,bonusOk:c.m.bonus,head:`NEXT: ${f.title}`,text:f.brief}}
+    if(mode==='dead'||c?.kind==='failed')return{tag:mode==='dead'?R.cause||'JET LOST':'MISSION FAILED',title:mode==='dead'?'JET DOWN':'NOT YET',go:'TRY AGAIN',again:m?'FROM THE START':'',head:mode==='dead'?m?.title:c.why,text:m?(check?.stage?`You start again at: ${lower(m.text)}.`:'You start again at the beginning of the mission.'):''};
+    return{tag:'FLIGHT ON HOLD',title:'PAUSED',go:'RESUME',again:'RESTART MISSION',head:m?.title||'FREE PATROL',text:M.cur?lower(M.cur.text)+'.':''}};
+  const lower=s=>{const k=m=>m.charAt(0)+m.slice(1).toLowerCase();let o=k(s||'');for(const p of Object.values((M.cur||M.card?.m||sheet)?.places||{}))if(p.name)o=o.replace(p.name.toLowerCase(),p.name.toLowerCase().replace(/(^|\s)(?!the\b)\w/g,c=>c.toUpperCase()));return o};
+  M.setRadio=v=>{SV.d.radio=v?1:0;SV.save()};M.shift=(dx,dz)=>F.shift(dx,dz);
+  /** For tests. */M.part=()=>part;M.checkpoint=()=>check;M.S=S;
   return M}
