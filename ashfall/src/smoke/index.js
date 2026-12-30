@@ -96,18 +96,19 @@ export function createSmoke(ctx){
     for(let i=sel.length-1;i>=0;i--)chain(sel[i],sel[i].p,cx,cy,cz,now,sel[i].tm);
     cards.end();snap=false}
   // A flat ribbon fails in two places: close by, and where the plume points at the viewer. There it dissolves into loose billows
-  // that ride the same path; they are there before the ribbon has gone, so the smoke never turns to glass in between. Billows are tied to emission times; their spacing doubles octave by octave, cross-faded, so nothing pops.
+  // that ride the same path; they are there before the ribbon has gone, so the smoke never turns to glass in between. Billows are tied to emission times; their spacing doubles octave by octave:
+  // every second billow (odd kk) fades out, the others belong to the next octave and stay, so nothing pops and none is drawn twice.
   // They fade by density, not by opacity: a billow that comes or goes erodes from its edges instead of turning into a pale disc.
   const NC=low?18:44;
-  const blend=(o,p,t,cx,cy,cz,now,turn)=>{const x=cx-o.x,y=cy-o.y,z=cz-o.z,d=o.d=Math.hypot(x,y,z)+.01,c=Math.abs(x*o.tx+y*o.ty+z*o.tz)/d,sl=Math.sqrt(Math.max(0,1-c*c)),k=ss(1.15,1.8,d/o.R)*ss(.44,.62,sl);return k>0&&turn?1-k*(1-ss(1,1.8,plumeBend(o,p,t,wind,now,cx,cy,cz))):1-k};
-  function chain(f,p,cx,cy,cz,now,age){let any=false,ins=0;const N=f.d<900?24:8;for(let i=0;i<N;i++){const t=age*Math.pow((i+.5)/N,2);plumePoint(pt,p,t,wind,now);if(blend(pt,p,t,cx,cy,cz,now,!any&&i%3===1)>.02)any=true;
-      if(pt.d<pt.R*1.25)ins=Math.max(ins,(1-ss(.7,1.25,pt.d/pt.R))*(1-Math.exp(-2*f.k*Math.pow(p.r0/pt.R,.75)*(1-ss(.42,1,Math.pow(t/f.tmax,1/2.1))))))}if(!any)return;
+  const blend=(o,p,t,cx,cy,cz,now,turn)=>{const x=cx-o.x,y=cy-o.y,z=cz-o.z,d=o.d=Math.hypot(x,y,z)+.01,c=Math.abs(x*o.tx+y*o.ty+z*o.tz)/d,sl=Math.sqrt(Math.max(0,1-c*c)),k=ss(1.7,2.5,d/o.R)*ss(.44,.62,sl);return k>0&&turn?1-k*(1-ss(1,1.8,plumeBend(o,p,t,wind,now,cx,cy,cz))):1-k};
+  function chain(f,p,cx,cy,cz,now,age){let any=false,ins=0;const N=f.d<900?28:8;for(let i=0;i<N;i++){const t=age*Math.pow((i+.5)/N,2);plumePoint(pt,p,t,wind,now);if(blend(pt,p,t,cx,cy,cz,now,!any&&i%3===1)>.02)any=true;
+      if(pt.d<pt.R)ins=Math.max(ins,(1-ss(.45,.95,pt.d/pt.R))*(1-Math.exp(-2*f.k*Math.pow(p.r0/pt.R,.75)*(1-ss(.42,1,Math.pow(t/f.tmax,1/2.1))))))}if(!any)return;
     const K=f.K,q=f.tint*.72,c=K.c;const murk=1-ss(.45,.85,ins);let m=0;
-    for(let n=-2;n<7&&m<NC;n++){const step=Math.pow(2,n),k1=Math.floor(now/step);
-      for(let j=0;j<26&&m<NC;j++){const kk=k1-j,t=now-kk*step;if(t<.3||t>age)continue;plumePoint(pt,p,t,wind,now);const o=Math.log2((low?1.45:.8)*pt.R/(pt.sp*step));if(o<-1)continue;if(o>1)break;const w=1-Math.abs(o);if(w<=.02)continue;
+    for(let n=-2;n<9&&m<NC;n++){const step=Math.pow(2,n),k0=Math.floor(now/step),k1=k0&1?k0:k0-1;
+      for(let j=0;j<26&&m<NC;j++){const kk=k1-2*j,t=now-kk*step;if(t<.3||t>age)continue;plumePoint(pt,p,t,wind,now);const o=Math.log2((low?1.25:.85)*pt.R/(pt.sp*step));if(o>1)break;const w=o<0?1:1-o;if(w<=.02)continue;
         const al=blend(pt,p,t,cx,cy,cz,now,true);if(al<=.02)continue;const s=Math.pow(t/f.tmax,1/2.1),dil=f.k*Math.pow(p.r0/pt.R,.75)*(1-ss(.42,1,s));const vis=pt.d>pt.R*1.3?murk:1;if(dil*w*vis<.05)continue;
-        const h=hash(kk,n,(p.seed*1e6)|0),r=e=>((Math.imul(h,e*2654435761|1)>>>0)/4294967296),a=r(3)*6.283,u=Math.sqrt(r(5))*pt.R*.45,R=pt.R*((low?.94:.84)+.28*r(9)),g=ss(.15,.9,s)*.55;m++;
-        cards.add(pt.x+Math.cos(a)*u,pt.y+(r(7)-.5)*pt.R*.5,pt.z+Math.sin(a)*u,R,r(11)*6.283+t*.03*(r(13)-.5),4+r(15)*5+Math.min(6.9,t/(6.4*pt.R/pt.sp)*5),PUFF,r(17)<.5?-1:1,c[0]*q+Math.max(0,.15-c[0]*q)*g,c[1]*q+Math.max(0,.144-c[1]*q)*g,c[2]*q+Math.max(0,.137-c[2]*q)*g,dil*w*vis*1.3*ss(0,.5,al),0,f.w*f.fade*ss(0,.12,al),.45,K.g*Math.exp(-(pt.y-p.y)/(p.r0*2.1)))}}
+        const h=hash(kk,n,(p.seed*1e6)|0),r=e=>((Math.imul(h,e*2654435761|1)>>>0)/4294967296),a=r(3)*6.283,u=Math.sqrt(r(5))*pt.R*.34,R=pt.R*((low?1:.9)+.2*r(9)),g=ss(.15,.9,s)*.55;m++;
+        cards.add(pt.x+Math.cos(a)*u,pt.y+(r(7)-.5)*pt.R*.3,pt.z+Math.sin(a)*u,R,r(11)*6.283+t*.03*(r(13)-.5),4+r(15)*5+Math.min(6.9,t/(6.4*pt.R/pt.sp)*5),PUFF,r(17)<.5?-1:1,c[0]*q+Math.max(0,.15-c[0]*q)*g,c[1]*q+Math.max(0,.144-c[1]*q)*g,c[2]*q+Math.max(0,.137-c[2]*q)*g,dil*w*vis*1.3*ss(0,.5,al),0,f.w*f.fade*ss(0,.12,al),.45,K.g*Math.exp(-(pt.y-p.y)/(p.r0*2.1)))}}
     // inside the plume: murk between the billows
     if(ins>.02){const D=p.r0*.9+4;cards.add(cx+fwd.x*D,cy+fwd.y*D,cz+fwd.z*D,D*1.9,now*.05,8+3*Math.sin(now*.4),PUFF,1,c[0]*q,c[1]*q,c[2]*q,1.6,0,Math.min(1,ins*1.1)*.96*f.w*f.fade,.6)}}
   return{sheets,cu,stats:()=>({fires:fires.length,plumes:plumes.mesh.geometry.instanceCount,cards:cards.count,ready:sheets.ready}),

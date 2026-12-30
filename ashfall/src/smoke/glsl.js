@@ -19,6 +19,7 @@ float sceneZ(){float z=textureLod(uDepth,gl_FragCoord.xy/uFull,0.).r*2.-1.;retur
 float viewZ(){return 1./gl_FragCoord.w;}
 // Six-way light. a = light from right,left,top ; c = from bottom,front,back. s = sun direction in the card's own axes (right,up,front).
 vec3 sixway(vec3 a,vec3 c,vec3 s,float mu,vec3 alb,float glow){
+ c.y*=mix(.5,1.22,smoothstep(.49,.68,c.y));// light from the viewer's side is baked almost flat: deepen the creases
  vec3 w=s*s;// light from behind only gets through where the smoke is thin: black body, bright rim
  float d=w.x*(s.x>0.?a.x:a.y)+w.y*(s.y>0.?a.z:c.x)+w.z*(s.z>0.?c.y:c.z*c.z*c.z*(.55+.9*mu*mu*mu*mu));d*=mix(.35,1.1,min(d,1.));
  float side=(a.x+a.y+c.y+c.z)*.25;

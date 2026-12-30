@@ -22,7 +22,7 @@ export function createPlumes(ctx,cu,sheets,max){
   const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
     uniforms:{...cu,tA:sheets.plume.t1,tB:sheets.plume.t2,tM:sheets.plume.mv,uGap:{value:sheets.meta.plume.gap}},
     vertexShader:COMMON+HAZEV(cu.__haze)+PATH+/*glsl*/`
-    in vec4 iA,iB,iC,iD,iE;out vec4 vR;flat out vec2 vT;out vec4 vF;out vec3 vS;flat out float vI;out vec3 vC;out vec3 vL;out float vMu;
+    in vec4 iA,iB,iC,iD,iE;out vec4 vR;flat out vec2 vT;out vec4 vF;out vec3 vS;flat out float vI;out vec3 vC;out vec4 vL;out float vMu;
     // one row across the strip: centre, unit vectors across (S) and along (A) it as seen by the viewer, half width, bend (k<0: x=+1 lies inside the turn)
     struct Row{vec3 c,S,A,T,v;float tau,y,R,W,k,sl,dc,adv;};
     Row row(float s){Row r;r.tau=iB.w*pow(s,2.1)+.02;float y2,R2;vec3 sw,s2,p=path(r.tau,iA.w,iB,iD,iE,r.y,r.R,sw),n=path(r.tau*1.02+.12,iA.w,iB,iD,iE,y2,R2,s2);
@@ -30,18 +30,18 @@ export function createPlumes(ctx,cu,sheets,max){
      float h=r.y/iB.x;r.W=r.R*1.42*(1.+.25*h*h*h*(1.-r.S.y*r.S.y));
      float t2=r.tau*1.10+.6;vec3 q2=path(t2,iA.w,iB,iD,iE,y2,R2,s2)+s2,s3,q3=path(t2*1.02+.12,iA.w,iB,iD,iE,y2,R2,s3);float al=dot(q2-p-sw,r.A);r.adv=max(al/(t2-r.tau),speed*.08);r.k=dot(normalize(cross(q3-q2+s2,uCam-iA.xyz-q2)+1e-5),r.A)*r.W/max(al,1.);return r;}
     float ext(Row r,float x){return x*min(1.,.62/max(-r.k*x,1e-3));} // on the inside of a bend the strip stops short of the centre of the turn: it never folds over
-    float shown(Row r,float s){return iB.z*smoothstep(1.,.93,s)*smoothstep(r.tau-3.,r.tau+3.+r.tau*.1,iD.y)*smoothstep(2.2,1.2,abs(r.k))*smoothstep(.30,.48,r.sl)*smoothstep(r.R*.55,r.R*1.15,r.dc);}
+    float shown(Row r,float s){return iB.z*smoothstep(1.,.93,s)*step(r.tau-3.,iD.y)*smoothstep(2.2,1.2,abs(r.k))*smoothstep(.30,.48,r.sl)*smoothstep(r.R*1.25,r.R*1.8,r.dc);}
     void main(){float s=(position.z+position.y)/${SEG}.,s0=position.z/${SEG}.;float so=position.y>.5?s0:s0+1./${SEG}.;Row r=row(s),o=row(so);float a=shown(r,s);
      if(max(a,shown(o,so))<.004){gl_Position=vec4(2.,2.,2.,1.);return;} // nothing to see: costs no pixels
      float x=ext(r,position.x*.94);vec3 q=r.c+r.S*x*r.W;
      // distance along and position across, measured from this row and from the other one: linear in space, so the picture does not shear along the diagonal of the quad
      vec2 me=vec2(0.,x),ot=vec2(dot(q-o.c,o.A),dot(q-o.c,o.S)/o.W);vR=position.y>.5?vec4(ot,me):vec4(me,ot);vT=position.y>.5?vec2(o.tau,r.tau):vec2(r.tau,o.tau);
-     vL=vec3(2.*log2(6.*r.W/r.adv),r.y/iA.w,s);vec3 F=r.v;
+     vL=vec4(2.*log2(6.*r.W/r.adv),r.y/iA.w,s,smoothstep(r.tau-3.,r.tau+3.+r.tau*.1,iD.y));vec3 F=r.v;
      vS=vec3(dot(uSunDir,r.S),dot(uSunDir,r.A),dot(uSunDir,F));vMu=max(-dot(uSunDir,r.v),0.);
      float glow=iD.x*exp(-r.y/(iA.w*2.1));vF=vec4(a,glow,r.R,iC.w*pow(iA.w/r.R,.75)*(1.-smoothstep(.42,1.,s)));vI=iB.y;vC=mix(iC.rgb,max(iC.rgb,vec3(.15,.144,.137)),smoothstep(.15,.9,s)*.55);
      haze(q);gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`,
     fragmentShader:'precision highp int;\n'+COMMON+FRAG+/*glsl*/`
-    in vec4 vR;flat in vec2 vT;in vec4 vF;in vec3 vS;flat in float vI;in vec3 vC;in vec3 vL;in float vMu;out vec4 o;
+    in vec4 vR;flat in vec2 vT;in vec4 vF;in vec3 vS;flat in float vI;in vec3 vC;in vec4 vL;in float vMu;out vec4 o;
     uniform sampler2D tA,tB,tM;uniform float uGap;const float NF=16.;vec2 vU;
     void lay(float n,vec2 gx,vec2 gy,out vec4 a,out vec4 c){float tl=exp2(n*.5),h=h1(n*3.7+vI*91.),fl=h1(n*7.1+vI*37.)<.5?-1.:1.;
      vec2 uv=vec2(.5+.5*vU.x*fl,vU.y/tl+h*5.);float t=uTime/(tl*NF*uGap)+h*3.;t=fract(t)*NF;float f0=floor(t),f1=mod(f0+1.,NF),k=t-f0;
@@ -57,10 +57,10 @@ export function createPlumes(ctx,cu,sheets,max){
      float m1=(a.x+a.y+a.z*1.3+c.y*1.2+c.x*.5)*.2,old=smoothstep(.12,.85,vL.z);
      float od=-log(1.-min(a.w*1.07,1.)*.997)*mix(1.,1.9*smoothstep(.16,.62,m1),old);
      float mg=clamp(-.4-log2(max(length(gx),length(gy))*140.),0.,1.),dt=max(mg,old*.6);
-     if(dt>.01){vec2 q=vec2(vU.x*5.5+vI*7.,vU.y/exp2((n+w)*.5)*4.);q=vec2((.32+.36*abs(fract(q.x*.5)*2.-1.)+floor(vI*15.9))/NF,q.y);float m=dot(texture(tA,q).xyz,vec3(.33)),b=mix(1.,.45+1.6*m,mg);a.xyz*=b;c.xyz*=b;od*=mix(1.,clamp(m*3.2-.35,.05,1.7),dt*(1.-a.w*.88*(1.-old)));}
+     if(dt>.01){vec2 q=vec2(vU.x*5.5+vI*7.,vU.y/exp2((n+w)*.5)*4.);q=vec2((.32+.36*abs(fract(q.x*.5)*2.-1.)+floor(vI*15.9))/NF,q.y);float m=dot(texture(tA,q).xyz,vec3(.33)),b=mix(1.,.12+2.6*m,mg);a.xyz*=b;c.xyz*=b;od*=mix(1.,clamp(m*3.2-.35,.05,1.7),dt*(1.-a.w*.88*(1.-old)));}
      od=max(od,9.*(1.-old)*smoothstep(.45,.15,abs(vU.x))); // no peepholes through the core of a young plume
      od*=smoothstep(0.,1.1,vL.y*1.1+.75-vU.x*vU.x*2.2+m1*.7-.35);
-     od*=1.-smoothstep(.76,.93,abs(vU.x));float al=1.-exp(-od*vF.w);al*=vF.x*clamp((sceneZ()-viewZ())/(vF.z*.6+1.),0.,1.);al=min(al*1.01,1.);/* the sky by the sun is 50 to 1000 times brighter: opaque has to mean opaque */if(!(al>=.004))discard;
+     od*=1.-smoothstep(.76,.93,abs(vU.x));float al=1.-exp(-od*vF.w);/* the front of a young plume breaks up into billows, it does not turn into glass */al*=vF.x*smoothstep(0.,.35,vL.w*1.35-1.+smoothstep(.12,.6,m1))*clamp((sceneZ()-viewZ())/(vF.z*.6+1.),0.,1.);al=min(al*1.01,1.);/* the sky by the sun is 50 to 1000 times brighter: opaque has to mean opaque */if(!(al>=.004))discard;
      a.xyz=mix(vec3(.13),a.xyz,vF.x);c.xyz=mix(vec3(.13),c.xyz,vF.x);vec3 L=sixway(a.xyz,c.xyz,normalize(vS),vMu,vC,vF.y);
      o=vec4((L*hzT+hzA)*al,al);}`});
   const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.renderOrder=1;
