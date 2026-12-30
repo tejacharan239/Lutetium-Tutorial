@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import {clamp,damp,smooth,lerp} from '../core/rng.js';
 const V=()=>new THREE.Vector3(),Y=new THREE.Vector3(0,1,0);
 export function createCamera(ctx,S,obj){
-  const dir=V().set(0,0,-1),right=V(),up=V(),want=V(),pos=V(),tgt=V(),a=V(),b=V(),deadP=V(),deadV=V(),deadLook=V(),fromP=V(),q=new THREE.Quaternion(),q2=new THREE.Quaternion(),fromQ=new THREE.Quaternion(),gr={};
-  const off={x:0,y:0,vx:0,vy:0};let swing=0,aimUp=0,boom=0,roll=0,fov=60,shake=0,duck=0,pull=1,low=0,t=0,fresh=true,mode='',ht=0,intro=1,fromF=60;
+  const dir=V().set(0,0,-1),right=V(),up=V(),want=V(),pos=V(),tgt=V(),a=V(),b=V(),pad=V(),deadP=V(),deadV=V(),deadLook=V(),fromP=V(),q=new THREE.Quaternion(),q2=new THREE.Quaternion(),fromQ=new THREE.Quaternion(),gr={};
+  const off={x:0,y:0,vx:0,vy:0};let swing=0,aimUp=0,boom=0,roll=0,fov=60,shake=0,duck=0,pull=1,low=0,t=0,fresh=true,eye=false,mode='',ht=0,intro=1,fromF=60;
   const C={reset(){fresh=true},shift(dx,dz){for(const p of[pos,deadP,deadLook,fromP]){p.x+=dx;p.z+=dz}},update,
     /** extra trauma 0..1, e.g. from the lead's own events */
     shake(x){shake=Math.min(1.4,shake+x)}};
@@ -45,11 +45,13 @@ export function createCamera(ctx,S,obj){
     {const L=ctx.rules?.lock,g=L&&L.alive&&!S.onGround&&L.position.y<P.y-25&&L.kind!=='drone';aimUp=fresh?0:damp(aimUp,g?1:0,g?2.6:1.8,dt);hgt+=aimUp*lerp(5.4,4.6,wide)*(1-Math.min(1,duck/3))}
     pos.copy(P).addScaledVector(dir,-back).addScaledVector(right,off.x+low*lerp(2.6,1.2,wide)*(1-smooth(10,70,sp))).addScaledVector(up,hgt+off.y);
     const f=110;tgt.copy(P).addScaledVector(dir,f).addScaledVector(right,off.x).addScaledVector(up,lerp(lerp(-2,1.4,wide),lerp(1,3.5,wide),low)+off.y-duck*.4);
-    if(look){pos.copy(P).addScaledVector(dir,back*.92).addScaledVector(up,5.2-Math.min(duck,3)-low*2);tgt.copy(P).addScaledVector(dir,-90).addScaledVector(up,-2+low*2)}
+    const foe=look&&ctx.rules?.focus; // held: look past the jet at the enemy fighter
+    if(foe){a.copy(foe.position).sub(P).normalize();a.y=clamp(a.y,-.72,.72);a.normalize();if(!eye)pad.copy(dir);eye=true;pad.lerp(a,1-Math.exp(-dt*9));if(pad.lengthSq()<.02)pad.copy(right).multiplyScalar(.2);pad.normalize();pos.copy(P).addScaledVector(pad,-back*.92);pos.y+=6.5;tgt.copy(P).addScaledVector(pad,160)}
+    else if(look){eye=false;pos.copy(P).addScaledVector(dir,back*.92).addScaledVector(up,5.2-Math.min(duck,3)-low*2);tgt.copy(P).addScaledVector(dir,-90).addScaledVector(up,-2+low*2)}
     // something solid between the jet and the camera: move in front of it at once, ease back out
-    a.copy(P);a.y+=1.6;b.copy(pos).sub(a);const L=b.length();b.divideScalar(L);const hit=ray(a,b,L+1)-1,pl=hit<L?Math.max(.22,hit/L):1;pull=fresh||pl<pull?pl:damp(pull,pl,1.8,dt);if(pull<.995)pos.lerpVectors(a,pos,pull);
+    a.copy(P);a.y+=1.6;b.copy(pos).sub(a);const L=b.length();b.divideScalar(L);const hit=ray(a,b,L+1)-1,pl=hit<L?Math.max(.22,hit/L):1;pull=fresh||pl<pull?pl:damp(pull,pl,1.8,dt);if(pull<.995)pos.lerpVectors(a,pos,pull);if(!look)eye=false;
     floor(pos);cam.up.copy(Y);cam.position.copy(pos);cam.lookAt(tgt);
-    const bank=S.barrel||S.onGround||fl?0:clamp(S.bank,-1.5,1.5);roll=fresh?0:damp(roll,S.assist?bank*.18:bank*.45,9,dt);cam.rotateZ(look?roll:-roll);
+    const bank=S.barrel||S.onGround||fl?0:clamp(S.bank,-1.5,1.5);roll=fresh?0:damp(roll,S.assist?bank*.18:bank*.45,9,dt);cam.rotateZ(foe?0:look?roll:-roll);
     if(intro<1){intro=Math.min(1,intro+dt/1.5);const k=smooth(0,1,intro);q.copy(cam.quaternion);cam.position.lerpVectors(fromP,pos,k);cam.quaternion.copy(fromQ).slerp(q,k);if(intro<1)fov=lerp(fromF,fov,k)}
     const run=S.onGround?S.rumble*.34*smooth(5,90,sp)+S.ab*.10+(S.struts[1]>.3?.2:0):0;
     shakeIt(cam,dt,S.buffet*(S.assist?.12:.30)+.016*(sp/230)**2+boostF*.07+S.brake*.05*mv+run+ctx.weather.wind*.0018);fresh=false}

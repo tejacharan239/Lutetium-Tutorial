@@ -52,13 +52,13 @@ export function createPhysics(ctx){
   // A target with onHit() keeps its own hit points; otherwise they are counted here.
   function hurt(t,damage,info){if(t.alive===false)return;if(t.onHit)t.onHit(damage,info);else if(typeof t.hp==='number'&&(t.hp-=damage)<=0)t.alive=false}
   const isJet=t=>!!t&&(t.isPlayer||t===ctx.jet?.state);
-  R.onImpact=(H,rico,sp,dx,dy,dz,own)=>{const N=H.normal,p=H.point,g=H.box?null:under(H),m=g||shed(H.collider),hard=g?'concrete':mat(m),tg=H.collider.ref;if(!own&&tg?.isTarget&&tg.alive)hurt(tg,DMG.gun,{pos:p.clone(),kind:'gun',owner:'player'});
+  R.onImpact=(H,rico,sp,dx,dy,dz,own)=>{const N=H.normal,p=H.point,g=H.box?null:under(H),m=g||shed(H.collider),hard=g?'concrete':mat(m),tg=H.collider.ref;if(own!==1&&tg?.isTarget&&tg.alive)hurt(tg,DMG.gun,{pos:p.clone(),kind:'gun',owner:own?'friend':'player'});
     emit('impact',{pos:p.clone(),normal:N.clone(),kind:(rico?'ricochet/':'bullet/')+m,size:rico?.5:1,material:m,collider:H.collider});if(g==='water'||g==='dirt'&&!rico)return;
     const n=hard==='metal'||rico?7:3,c=dx*N.x+dy*N.y+dz*N.z;S.burst(n,p.x+N.x*.05,p.y+N.y*.05,p.z+N.z*.05,(dx-1.7*c*N.x)*26,(dy-1.7*c*N.y)*26,(dz-1.7*c*N.z)*26,9,.42,.022);
     if(!rico&&rand()<.55*density)piece(p.x+N.x*.3,p.y+N.y*.3,p.z+N.z*.3,N.x*9,N.y*9+3,N.z*9,5,.16+rand()*.4,hard,0,tint(m),3)};
-  R.onTarget=(t,x,y,z,own)=>{const p=new Vector3(x,y,z);S.burst(8,x,y,z,0,2,0,14,.4,.03);emit('impact',{pos:p,normal:new Vector3(0,0,1),kind:'hit/metal',size:1,material:'metal',target:t});hurt(t,DMG.gun,{pos:p,kind:'gun',owner:own?'hostile':'player'})};
+  R.onTarget=(t,x,y,z,own)=>{const p=new Vector3(x,y,z);S.burst(8,x,y,z,0,2,0,14,.4,.03);emit('impact',{pos:p,normal:new Vector3(0,0,1),kind:'hit/metal',size:1,material:'metal',target:own?null:t});hurt(t,DMG.gun,{pos:p,kind:'gun',owner:own===1?'hostile':own?'friend':'player'})};
   R.testJet=(x,y,z,vx,vy,vz,dt,flak)=>{const j=ctx.jet?.state;if(!j?.alive)return -1;const t=hitSphere(x-j.position.x,y-j.position.y,z-j.position.z,vx-j.velocity.x,vy-j.velocity.y,vz-j.velocity.z,flak?5:3,dt);if(t>=0&&!flak)emit('jetHit',{damage:.035,pos:new Vector3(x,y,z),owner:'hostile',kind:'gun',dist:0});return t};
-  function fireGun(origin,dir,inherit=ZERO,opt){R.fire(origin.x,origin.y,origin.z,dir.x,dir.y,dir.z,inherit.x,inherit.y,inherit.z,opt?.owner==='hostile'?1:0,opt?.muzzle,opt?.sigma)}
+  function fireGun(origin,dir,inherit=ZERO,opt){R.fire(origin.x,origin.y,origin.z,dir.x,dir.y,dir.z,inherit.x,inherit.y,inherit.z,opt?.owner==='hostile'?1:opt?.owner==='friend'?2:0,opt?.muzzle,opt?.sigma)}
   // Cadence helper: call every step/frame while the trigger is held; spaces rounds along the path flown so they never clump.
   function gunTick(dt,origin,dir,inherit=ZERO,firing=true,rps=100){if(!firing){gunAcc=0;return 0}gunAcc+=dt*rps;let n=0;while(gunAcc>=1&&n<8){gunAcc-=1;const back=gunAcc/rps;v.copy(origin).addScaledVector(inherit,-back);const l=1/dir.length(),k=(1050*back)*l;v.x+=(dir.x*k)+inherit.x*back;v.y+=(dir.y*k)+inherit.y*back;v.z+=(dir.z*k)+inherit.z*back;fireGun(v,dir,inherit);n++}return n}
 
@@ -126,7 +126,7 @@ export function createPhysics(ctx){
       const sev=Math.min(1,B.rad[i]*.4);bump=.35;if(j.omega){j.omega.x+=(rand()-.5)*sev;j.omega.z+=(rand()-.5)*sev*3}u.set(B.p[a],B.p[a+1],B.p[a+2]);B.v[a]+=j.velocity.x*.5;B.v[a+1]+=4;B.v[a+2]+=j.velocity.z*.5;
       emit('scrape',{pos:u.clone(),normal:new Vector3(0,1,0),severity:sev,damage:.02+.12*sev,speed:j.speed,collider:null,source:'debris'});S.burst(18,u.x,u.y,u.z,j.velocity.x*.8,2,j.velocity.z*.8,10,.5,.03);return}}
 
-  const P={targets:R.targets,missiles:M.a,flares:Fl.a,hazards:Hz.list,world:W,bodies:B,rounds:R,sparks:S,damage:DMG,lethalMiss:0,stepMs:0,
+  const P={targets:R.targets,friends:R.friends,/** friendly aircraft: hostile rounds hit them, nobody can lock them */onDraw:[],/** (streak,dt) once per frame, for lights and flames of other modules */missiles:M.a,flares:Fl.a,hazards:Hz.list,world:W,bodies:B,rounds:R,sparks:S,damage:DMG,lethalMiss:0,stepMs:0,
     /** The jet's wheels carry it right now (or may): terrain contact is left to the jet module. */get onWheels(){return jc.wheels},gates:jc.gates,
     get clearance(){return jc.clearance},get debrisCount(){return B.n},get colliderCount(){return W.count},
     raycast:(a,b,c,d)=>W.raycast(a,b,c,d),sphere:(a,b,c)=>W.sphere(a,b,c),sweep:(a,b,c,d)=>W.sweep(a,b,c,d),
@@ -135,7 +135,8 @@ export function createPhysics(ctx){
     onTileAdd(t){W.addSet(t);jc.addGates(t)},
     onTileLod(t){W.addSet(t);jc.addGates(t)},
     onTileRemove(t){W.removeSet(t);jc.dropGates(t);Hz.tileGone(t);const x=t.X-W.o.x,z=t.Z-W.o.z,L=(ctx.world?.tileSize||400)/2;for(let k=B.n-1;k>=0;k--){const i=B.act[k];if(Math.abs(B.p[i*3]-x)<=L&&Math.abs(B.p[i*3+2]-z)<=L&&!B.pin[i])B.kill(i);else if(B.rest[i]===t)B.wake(i)}},
-    step(dt){now+=dt;budget=Math.min(8,budget+dt*16);sparkBudget=Math.min(160,sparkBudget+dt*900);W.verify();S.rain=ctx.weather?.rain||0;
+    step(dt){now+=dt;for(const t of R.targets)if(t.glide)t.position.addScaledVector(t.velocity,dt);for(const t of R.friends)t.position.addScaledVector(t.velocity,dt); // flown once per frame by src/bandit, moved on in between so that rounds meet them where they are
+      budget=Math.min(8,budget+dt*16);sparkBudget=Math.min(160,sparkBudget+dt*900);W.verify();S.rain=ctx.weather?.rain||0;
       if(ctx.uniforms?.uWind)B.wind=ctx.uniforms.uWind.value;
       Hz.step(dt);Tg.step(dt);const j=ctx.jet?.state;
       if(j){if(ctx.mode==='fly'){const h=jc.step(dt,j,P);if(h)crash(h);if(j.alive)throughDebris(j,dt)}else jc.reset()}
@@ -146,7 +147,7 @@ export function createPhysics(ctx){
     update(dt){for(const m of M.a)if(m.on&&m.thrust)m.trail?.emit(v.set(0,0,2.1).applyQuaternion(m.quaternion).add(m.position),u.set(0,0,18).applyQuaternion(m.quaternion).addScaledVector(m.velocity,.04));
       for(const f of Fl.a)if(f.on)f.trail?.emit(f.position,u.copy(f.velocity).multiplyScalar(.1));
       for(let k=smokers.length-1;k>=0;k--){const s=smokers[k],i=s.i;if(!B.state[i]||B.type[i]!==s.type||(B.state[i]===2&&(s.idle=(s.idle||0)+dt)>6)){s.trail.stop?.();smokers.splice(k,1);continue}const a=i*3;s.trail.emit(v.set(B.p[a],B.p[a+1]+.3,B.p[a+2]),u.set(B.v[a]*.15,B.v[a+1]*.15+3,B.v[a+2]*.15))}
-      V.begin();Tg.draw(dt);V.update(dt,R,S,Fl,M)},
+      V.begin();Tg.draw(dt);for(const f of P.onDraw)f(V.streak,dt);V.update(dt,R,S,Fl,M)},
     // The collision world and hazards are kept in absolute coordinates and need nothing here.
     shift(dx,dz){for(const m of[B,R,S,Fl,M,Tg,jc,V])m.shift(dx,dz);for(const e of queue){e.pos.x+=dx;e.pos.z+=dz}},
     reset(){Hz.clear();Tg.reset();B.clear();R.n=S.n=0;M.clear();for(const f of Fl.a){if(f.on)f.trail?.stop?.();f.on=false}for(const e of queue)e.t=0;for(const s of smokers)s.trail.stop?.();smokers.length=broken.length=0;crashed=false;gunAcc=bump=0;jc.reset();V.reset()}};

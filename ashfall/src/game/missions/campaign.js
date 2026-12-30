@@ -1,6 +1,6 @@
 // The campaign, as data. Twelve missions in three acts: Aske, a city on a bay, on the day after the attack.
 // {A} {B} are places found on the map at the start of the mission. Texts are what the player reads while flying: short.
-// say: [speaker, line]. T = Aske Tower. Parameters of the parts: parts.js.
+// say: [speaker, line]. T = Aske Tower. Parameters of the parts: parts.js. jet: enemy fighters (src/bandit); they get milder after every loss.
 const T='TOWER',R1='RELIEF ONE',ST='FIELD HOSPITAL',FE='FERRY',YOU='KESTREL';
 export const ACTS=['THE LAST JET','OPEN THE ROADS','FIRST LIGHT'];
 const noHits={text:'TAKE NO DAMAGE',ok:s=>!s.hits},HOME={do:'home',text:'FLY LOW OVER THE RUNWAY',why:'IT REARMS AND REPAIRS THE JET'};
@@ -41,9 +41,9 @@ export const CAMPAIGN=[
 
 {id:'c5',act:1,title:'NARROW WAYS',level:2,wx:205,start:'air',par:[135,210],
  brief:'Rescue teams must know which bridges and underpasses still stand. The camera only sees them from inside. Fly through three of them.',
- bonus:{text:'NOT A SCRATCH ON THE JET',ok:s=>!s.scrapes&&!s.hits},groups:{tail:{air:2,behind:2000,alt:300}},
+ bonus:{text:'NOT A SCRATCH ON THE JET',ok:s=>!s.scrapes&&!s.hits},groups:{tail:{jet:[{style:'rookie',skill:.05,missiles:0,flares:0,name:'FIGHTER'}],behind:2600,alt:380}},
  stages:[{do:'gates',n:3,collapse:2,collapseSay:'LOOK OUT AHEAD! A WALL IS COMING DOWN.',text:'FLY THROUGH THE MARKED GAPS',why:'RESCUE TEAMS NEED TO KNOW WHAT STILL STANDS',say:[[T,'FIRST THE LINE-UP POINT, THEN STRAIGHT THROUGH THE GAP. THROTTLE BACK A LITTLE.']],beats:[{got:1,say:[[T,'GOOD PICTURE. THAT ROUTE IS OPEN.']]}]},
-  {do:'kill',group:'tail',text:'SHOOT DOWN THE DRONES THAT FOLLOW YOU',why:'THEY MUST NOT FIND THE RESCUE TEAMS',say:[[T,'SOMEBODY WATCHED YOU. TWO DRONES ARE FOLLOWING, GET RID OF THEM.']]},
+  {do:'kill',group:'tail',text:'SHOOT DOWN THE FIGHTER THAT FOLLOWS YOU',why:'IT MUST NOT FIND THE RESCUE TEAMS',say:[[T,'SOMEBODY FOLLOWS YOU. THAT IS NO DRONE, THERE IS A PILOT IN IT.'],[T,'IT ONLY HAS A GUN. TURN TOWARDS IT, OR TAP FLIP, AND GET BEHIND IT.']]},
   {...HOME,say:[[T,'THE TEAMS ARE MOVING. BRING THE PICTURES HOME.']]}],
  end:[[T,'ELEVEN PEOPLE OUT ALREADY, BECAUSE OF YOUR PICTURES.']]},
 
@@ -76,7 +76,7 @@ export const CAMPAIGN=[
  bonus:noHits,assets:{fuel:'depot'},
  stages:[{do:'takeoff',text:'TAKE OFF NOW',why:'RAIDERS ARE ONE MINUTE OUT',assets:['fuel'],say:[[T,'RAID WARNING! FOUR DRONES HEADING FOR OUR FUEL. GO, GO, GO.']]},
   {do:'guard',asset:'fuel',short:'FUEL DEPOT',tag:'FUEL',text:'PROTECT THE FUEL DEPOT',why:'WITHOUT FUEL THERE IS NO MORE KESTREL',fail:'THE FUEL IS BURNING',lowSay:'WE ARE ON FIRE DOWN HERE! KEEP THEM AWAY!',say:[[T,'THEY COME FROM THE CITY SIDE. WATCH YOUR MAP, YOU WILL NOT SEE THEM IN THIS RAIN.']],
-   waves:[{gap:0,air:2,far:3600},{gap:4,air:2,side:-1,far:3400,say:[[T,'SECOND PAIR, OTHER SIDE.']]},{gap:4,air:1,guard:1,far:3400,say:[[T,'TWO MORE. THESE ARE THE LAST.']]}]},
+   waves:[{gap:0,air:2,far:3600},{gap:4,air:2,side:-1,far:3400,say:[[T,'SECOND PAIR, OTHER SIDE.']]},{gap:4,air:1,far:3400,jet:[{style:'rookie',skill:.12,missiles:1,flares:1,name:'FIGHTER'}],say:[[T,'ONE MORE DRONE, AND A FIGHTER THAT IS AFTER YOU. THESE ARE THE LAST.']]}]},
   {do:'land',text:'LAND IN THE STORM',why:'NO MORE FUEL TO WASTE TONIGHT',say:[[T,'ALL DOWN. LAND WHILE YOU CAN STILL SEE THE LIGHTS.']]}],
  end:[[T,'STILL HERE. ALL OF US. GET SOME SLEEP.']]},
 
@@ -89,12 +89,12 @@ export const CAMPAIGN=[
   {do:'away',at:'field0',group:'chase',dist:4300,text:'GET OUT WITH THE PICTURES',why:'NOW THEY KNOW YOU ARE THERE',say:[[T,'GOT IT. BUT NOW THEY ARE AWAKE: THREE DRONES. GET OUT OF THERE.']]}],
  end:[[T,'WE CAN SEE EVERYTHING. TOMORROW WE END THIS.']]},
 
-{id:'c11',act:2,title:'DOWNTOWN',level:5,wx:225,start:'air',par:[100,165],places:{A:[['tower'],{min:1000,max:9000}]},
- brief:'One drone is different. It has shot down everyone who met it, and today it waits between the towers with three others.',
- bonus:{text:'NO MORE THAN 3 MISSILES',ok:s=>s.shots<=3},groups:{wing:{air:3,at:'A',alt:470,rad:700},ace:{air:1,at:'A',alt:480,rad:650,ace:true}},
- stages:[{do:'kill',group:'wing',text:'SHOOT DOWN THE ESCORT OVER DOWNTOWN',why:'CLEAR THE SKY BEFORE THE ACE COMES',say:[[T,'THREE OVER THE TOWERS. THE FOURTH IS HIDING, WE CALL IT THE ACE.']]},
-  {do:'kill',group:'ace',text:'DEFEAT THE ACE',why:'IT DROPS FLARES. MISSILES ALONE WILL NOT DO IT',say:[[T,'THERE IT IS. IT THROWS FLARES AT MISSILES. GET CLOSE AND USE THE GUN.']]},
-  {...HOME,say:[[T,'THE ACE IS DOWN. I DID NOT THINK I WOULD EVER SAY THAT. COME HOME.']]}],
+{id:'c11',act:2,title:'DOWNTOWN',level:5,wx:225,start:'air',par:[150,240],armor:.65,places:{A:[['tower'],{min:1000,max:9000}]},
+ brief:'One of their pilots has shot down everyone who ever met them. We only know the call sign: JACKDAW. Today JACKDAW waits over the towers, for you.',
+ bonus:{text:'NO MORE THAN 3 MISSILES',ok:s=>s.shots<=3},groups:{wing:{air:2,at:'A',alt:470,rad:700}},
+ stages:[{do:'kill',group:'wing',text:'SHOOT DOWN THE ESCORT OVER DOWNTOWN',why:'CLEAR THE SKY BEFORE THE ACE COMES',say:[[T,'TWO DRONES OVER THE TOWERS. JACKDAW IS NOT FAR.']]},
+  {do:'fight',at:'A',merge:3600,y:560,foes:[{style:'ace',skill:.52,missiles:2,flares:4,name:'JACKDAW'}],text:'DEFEAT JACKDAW',why:'FLARES STOP YOUR MISSILES. GET BEHIND AND USE THE GUN',say:[['JACKDAW','KESTREL. SO YOU ARE THE ONE. NO ESCORT, NO TRICKS. JUST US.'],[T,'STAY ABOVE THE ROOFS. GOOD LUCK, KESTREL.']]},
+  {...HOME,say:[[T,'JACKDAW IS DOWN. I DID NOT THINK I WOULD EVER SAY THAT. COME HOME.']]}],
  end:[[T,'THE SKY OVER THE CITY IS OURS.']]},
 
 {id:'c12',act:2,title:'FIRST LIGHT',level:5,wx:35,start:'air',par:[370,450],places:{A:[['port','tanks','lighthouse'],{min:2500,max:9000,open:true}]},
@@ -102,7 +102,7 @@ export const CAMPAIGN=[
  bonus:{text:'FERRY ABOVE 60 %',ok:s=>s.hp>=.6},assets:{ferry:'ferry'},groups:{sams:{ground:['sam','sam'],at:'A',rad:800,gap:300},flak:{ground:['aaa'],at:'A',rad:600}},
  stages:[{do:'kill',group:'sams',also:['flak'],assets:['ferry'],text:'DESTROY THE LAUNCHERS AT {A}',why:'THE FERRY CANNOT LEAVE UNDER THEIR GUNS',say:[[FE,'KESTREL, SIX HUNDRED PEOPLE ON BOARD AND TWO LAUNCHERS LOOKING AT US.'],[T,'CLEAR THE HARBOUR. THEN THEY CAN SAIL.']]},
   {do:'guard',asset:'ferry',short:'FERRY',tag:'FERRY',text:'PROTECT THE FERRY TO THE OPEN SEA',why:'THIS IS EVERYTHING THEY HAVE LEFT',fail:'THE FERRY WAS SUNK',lowSay:'WE ARE HIT AND TAKING WATER. STAY WITH US!',say:[[FE,'LINES ARE OFF. WE ARE MOVING.']],
-   waves:[{at:.02,air:2},{at:.27,air:2,side:-1,say:[[T,'TWO MORE, OTHER SIDE.']]},{at:.52,air:2,guard:1,say:[[FE,'LOOK OVER THE BAY. THE SUN IS COMING UP.'],[T,'THREE MORE. HOLD ON, KESTREL.']]},{at:.76,air:1,ace:1,say:[[T,'LAST TWO. ONE OF THEM IS AN ACE. THIS IS IT.']]}]},
+   waves:[{at:.02,air:2},{at:.27,air:2,side:-1,say:[[T,'TWO MORE, OTHER SIDE.']]},{at:.52,air:2,guard:1,say:[[FE,'LOOK OVER THE BAY. THE SUN IS COMING UP.'],[T,'THREE MORE. HOLD ON, KESTREL.']]},{at:.76,air:1,wing:1,jet:[{style:'veteran',skill:.35,missiles:1,flares:2,name:'FIGHTER'}],say:[[T,'LAST TWO. ONE IS A FIGHTER. THIS IS IT.'],['SPARROW','KESTREL, SPARROW. THEY FIXED THE SECOND JET. I AM RIGHT BESIDE YOU.']]}]},
   {do:'land',text:'COME HOME. LAND',why:'IT IS OVER',say:[[FE,'OPEN SEA. ALL SIX HUNDRED. THANK YOU, KESTREL.'],[T,'IT IS OVER. NOTHING ON THE RADAR. BRING HER HOME.']]}],
  end:[[T,'WELCOME HOME, KESTREL. LOOK AT THAT MORNING.']]}];
 
@@ -110,6 +110,7 @@ export const CAMPAIGN=[
 const PLACE={open:true,min:1800,max:7500},GROUND=['tanks','port','stadium','interchange','park','power','wind','station'],AIR=['park','stadium','bridge','power','wheel','cathedral','station','interchange','port'];
 const mix=(r,a)=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 export const FREE={
+ intercept:(r,l)=>({title:'INTERCEPT',par:[70,120],groups:{g:{jet:Array.from({length:l>4?2:1},(_,i)=>({style:l>5?'veteran':'rookie',skill:Math.min(.6,.04+l*.06-i*.1),missiles:l>3?1:0,flares:Math.min(3,2+(l>>2)),name:i?'FIGHTER 2':'FIGHTER'})),ahead:4600,alt:480}},stages:[{do:'kill',group:'g',text:l>4?'INTERCEPT TWO ENEMY FIGHTERS':'INTERCEPT THE ENEMY FIGHTER',why:'IT IS LOOKING FOR RELIEF FLIGHTS',say:[[T,'FAST CONTACT AHEAD, THAT IS A FIGHTER. TURN IN AND GET BEHIND IT.']]}]}),
  patrol:(r,l)=>({title:'AIR PATROL',par:[60,105],places:{A:[mix(r,AIR),{min:1500,max:6500,open:true}]},groups:{g:{air:Math.min(4,2+(l>>1)),at:'A',alt:290}},stages:[{do:'kill',group:'g',text:'SHOOT DOWN THE DRONES OVER {A}',why:'THEY ARE HUNTING RESCUE FLIGHTS',say:[[T,'DRONES OVER {A}. GO AND MEET THEM.']]}]}),
  strike:(r,l)=>({title:'LAUNCHER STRIKE',par:[65,115],places:{A:[mix(r,GROUND),PLACE]},groups:{g:{ground:l>4?['sam','sam','sam']:l>1?['sam','sam']:['sam'],at:'A',rad:500,gap:150},f:{ground:l>2?['aaa']:[],at:'A',rad:400}},stages:[{do:'kill',group:'g',also:['f'],text:l>1?'DESTROY THE LAUNCHERS AT {A}':'DESTROY THE LAUNCHER AT {A}',why:'STAY BELOW 100 M UNTIL YOU ARE CLOSE',say:[[T,'NEW LAUNCHER ACTIVITY AT {A}. GO IN LOW.']]}]}),
  convoy:(r,l)=>({title:'CONVOY',par:[80,135],places:{A:['route']},stages:[{do:'convoy',route:'A',time:Math.max(105,140-l*4),kinds:l>3?['convoy','tank','convoy','tank','convoy']:['convoy','tank','convoy'],text:'STOP THE CONVOY BEFORE {A}',why:'NOTHING MAY REACH THE CITY',half:'THEY ARE HALF WAY.',fail:'THE CONVOY GOT THROUGH',say:[[T,'VEHICLES ON THE ROAD TO {A}. STOP THEM.']]}]}),

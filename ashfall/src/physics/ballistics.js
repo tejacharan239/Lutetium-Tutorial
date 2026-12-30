@@ -11,7 +11,7 @@ export function hitSphere(rx,ry,rz,vx,vy,vz,rad,dt){const c=rx*rx+ry*ry+rz*rz-ra
 // ---- cannon rounds and time-fuzed flak
 export class Rounds{
   constructor(world,max=360,rand=Math.random){this.w=world;this.max=max;this.rand=rand;this.p=new Float64Array(max*3);this.v=new Float64Array(max*3);this.age=new Float32Array(max);this.hot=new Float32Array(max);this.fuse=new Float32Array(max);
-    this.own=new Uint8Array(max);this.n=0;this.shot=0;this.hit=new Hit();this.targets=[];this.onImpact=null;this.onTarget=null;this.testJet=null;this.onBurst=null}
+    this.own=new Uint8Array(max);this.n=0;this.shot=0;this.hit=new Hit();this.targets=[];this.friends=[];/* own: 0 player, 1 hostile (hits the jet and friends), 2 a friend */this.onImpact=null;this.onTarget=null;this.testJet=null;this.onBurst=null}
   fire(x,y,z,dx,dy,dz,ix,iy,iz,own=0,muzzle=1050,sigma=.0022){if(this.n>=this.max)this.drop(0);const i=this.n++,a=i*3,R=this.rand;
     const l=1/Math.hypot(dx,dy,dz);dx=dx*l+gauss(R)*sigma;dy=dy*l+gauss(R)*sigma;dz=dz*l+gauss(R)*sigma;const u=muzzle*(1+gauss(R)*.004);
     this.p[a]=x;this.p[a+1]=y;this.p[a+2]=z;this.v[a]=dx*u+ix;this.v[a+1]=dy*u+iy;this.v[a+2]=dz*u+iz;this.age[i]=0;this.own[i]=own;this.hot[i]=this.shot++%4===0?1:0;this.fuse[i]=0;return i}
@@ -21,8 +21,8 @@ export class Rounds{
       if(this.fuse[i]>0){if(this.age[i]>=this.fuse[i]){this.onBurst?.(p[a],p[a+1],p[a+2]);this.drop(i);continue}}
       else if(this.age[i]>2.6||sp<90){this.drop(i);continue}
       const k=1/(1+.00062*sp*dt);v[a]*=k;v[a+1]=v[a+1]*k-G*dt;v[a+2]*=k;sp=Math.sqrt(v[a]**2+v[a+1]**2+v[a+2]**2);
-      const dx=v[a]/sp,dy=v[a+1]/sp,dz=v[a+2]/sp;let L=sp*dt,tgt=null;
-      if(this.own[i]===0)for(let j=0;j<this.targets.length;j++){const T=this.targets[j];if(T.alive===false)continue;const q=T.position,w=T.velocity;const t=hitSphere(p[a]-q.x,p[a+1]-q.y,p[a+2]-q.z,v[a]-(w?w.x:0),v[a+1]-(w?w.y:0),v[a+2]-(w?w.z:0),T.radius||2,dt);if(t>=0&&t*sp<=L){L=t*sp;tgt=T}}
+      const dx=v[a]/sp,dy=v[a+1]/sp,dz=v[a+2]/sp;let L=sp*dt,tgt=null;const TT=this.own[i]===1?this.friends:this.targets;
+      if(this.fuse[i]===0)for(let j=0;j<TT.length;j++){const T=TT[j];if(T.alive===false)continue;const q=T.position,w=T.velocity;const t=hitSphere(p[a]-q.x,p[a+1]-q.y,p[a+2]-q.z,v[a]-(w?w.x:0),v[a+1]-(w?w.y:0),v[a+2]-(w?w.z:0),T.radius||2,dt);if(t>=0&&t*sp<=L){L=t*sp;tgt=T}}
       if(this.own[i]===1&&this.testJet){const t=this.testJet(p[a],p[a+1],p[a+2],v[a],v[a+1],v[a+2],dt,this.fuse[i]>0);if(t>=0){if(this.fuse[i]>0)this.onBurst?.(p[a]+v[a]*t,p[a+1]+v[a+1]*t,p[a+2]+v[a+2]*t);this.drop(i);continue}}
       const H=this.w.cast(this.hit,p[a],p[a+1],p[a+2],dx,dy,dz,L,0);
       if(H){const N=H.normal,c=-(dx*N.x+dy*N.y+dz*N.z);const g=Math.asin(Math.min(1,Math.max(0,c))); // grazing angle

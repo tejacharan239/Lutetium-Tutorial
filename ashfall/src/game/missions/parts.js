@@ -4,11 +4,15 @@
 import {HALF,RUNWAY} from '../../core/map.js';
 import {clamp} from '../../core/rng.js';
 import {BASE} from './places.js';
+import {fight} from './fight.js';
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),pct=(n,cache={})=>k=>cache[k]??=`${n} ${k} %`;
 const over=(S,y=120)=>{const j=S.jet;return Math.abs(S.X-RUNWAY.X)<220&&S.Z<RUNWAY.Z0&&S.Z>RUNWAY.Z1&&(j.onGround||j.position.y<y)};
 const COARSE=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
 
 export const PARTS={
+  /** Fighters against fighters: missions/fight.js. */
+  fight,
+
   takeoff(S){const st={got:0,total:0,note:COARSE?'PUSH THE THROTTLE LEVER UP':'HOLD SHIFT, THEN W TO CLIMB',update(){if(S.jet.speed>70)st.note=S.jet.onGround?'CLIMB':'';return!S.jet.onGround&&S.jet.position.y>45}};return st},
 
   /** Destroy a group. also: other groups that must be there. wake: seconds after which silenced launchers come back on. */
@@ -56,11 +60,11 @@ export const PARTS={
       const d=Math.hypot(S.X-A.X,S.Z-A.Z);st.note='OUTRUN THEM TOWARDS HOME, OR FIGHT';return a.length&&!left||d>far}};return st},
 
   /** Keep something alive while drones come in waves. waves: [{air, guard, at (0..1 of the way) | gap (seconds), bearing, say}]. */
-  guard(S,p){const A=S.asset(p.asset),W=p.waves,isPath=!!A.path,name=pct(p.short||'HOSPITAL');let i=0,wait=W[0].gap??4,live=null,low=false,got=0;const total=W.reduce((s,w)=>s+w.air+(w.guard||0),0),all=[];
+  guard(S,p){const A=S.asset(p.asset),W=p.waves,isPath=!!A.path,name=pct(p.short||'HOSPITAL');let i=0,wait=W[0].gap??4,live=null,low=false,got=0;const total=W.reduce((s,w)=>s+(w.air||0)+(w.guard||0)+(w.ace||0)+(w.jet?.length||0),0),all=[];
     const st={got:0,total,asset:A,note:'',clock:undefined,update(dt){A.go=true;let left=0;for(const t of all)if(t.alive){left++;S.mark('air',t)}st.got=all.length-left;S.mark('friend',null,A.X,A.y+12,A.Z,p.tag||null,0,0,0,A);
         st.note=name(Math.max(0,Math.round(A.hp*20)*5));if(!A.alive)return p.fail||'IT WAS DESTROYED';if(!low&&A.hp<.5){low=true;S.say(p.lowSay||'IT CANNOT TAKE MUCH MORE.')}
         if(i<W.length){const w=W[i];if(w.at!==undefined?S.F.progress(A)>=w.at:(left===0&&(wait-=dt)<=0)){for(const t of S.wave(w,A))all.push(t);for(const l of w.say||[])S.say(l);i++;left++;wait=W[i]?.gap??5}}
-        if(isPath){if(A.arrived)S.R.drones.calm();return A.arrived}return i>=W.length&&!left}};return st},
+        if(isPath){if(A.arrived){S.R.drones.calm();for(const b of all)if(b.kind==='bandit'&&b.alive)b.retreat?.()}return A.arrived}return i>=W.length&&!left}};return st},
 
   /** A low pass over the runway: rearm, repair. */
   home(S,p){const st={got:0,total:0,note:p.note||'BELOW 100 M, ALONG THE RUNWAY',update(){S.mark('home',null,RUNWAY.X,20,BASE.Z,null);return over(S)}};return st},

@@ -17,6 +17,7 @@ export function createCareer(ctx,R){const D=load(localStorage.ashCareer);let ban
   function apply(){const p=PAINTS.find(q=>q.id===D.paint&&C.unlocked(q))||PAINTS[0];const seen=new Set();ctx.jet.object.traverse(o=>{for(const m of[].concat(o.material||[]))if(m.map&&m.normalMap&&m.roughnessMap&&!seen.has(m)){seen.add(m);m.color.setRGB(...p.c)}});return seen.size}
   C.apply=apply;apply();
   ctx.events.on('mission',e=>{if(e.state!=='done')return;const m=medalFor(e.m.type,e.m.t);e.m.medal=m;D[m]++;D.missions++;R.score+=m==='gold'?600:m==='silver'?250:0;C.last=m;C.bank()});
+  /** A medal outside the mission clock (waves survived). */C.award=m=>{D[m]++;R.score+=m==='gold'?600:m==='silver'?250:0;C.last=m;C.bank()};
   ctx.events.on('takeoff',()=>{});ctx.events.on('touchdown',()=>{if(ctx.mode==='fly'&&R.air){D.landings++;C.bank()}});
   ctx.events.on('mode',m=>{if(m.mode!=='fly')C.bank()});addEventListener('pagehide',()=>C.bank());
   return C}

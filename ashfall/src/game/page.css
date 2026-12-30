@@ -50,3 +50,7 @@ footer{pointer-events:none}main{z-index:1}@media(max-height:360px){footer{displa
 @media(max-aspect-ratio:1){#acts #bHow{flex:1 1 40%;padding:0 10px}}
 @media(max-height:480px){#acts #bHow{height:46px;padding:0 14px}#how{top:12px;max-height:calc(100% - 24px);width:min(520px,72vw)}}
 @media(pointer:coarse) and (max-height:480px){#pads #tFlip{bottom:98px;left:calc(max(14px,env(safe-area-inset-left)) + 200px)}[data-hand=right] #pads #tFlip{left:auto;right:calc(max(14px,env(safe-area-inset-right)) + 200px)}}
+/* ---- dogfights: opponent and fight pickers, LOOK button, numbers after a fight ---- */
+#ops .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}#ops .seg button{min-height:52px;font:400 15px Ash,sans-serif;letter-spacing:.4px;padding:4px;align-content:center;gap:3px}#ops .seg .on{border-color:#ff7a35;background:#ff641c;color:#150f0c}#ops .seg small{font:bold 8px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.4px}#ops .seg+.bt{margin-bottom:4px}
+@media(pointer:coarse){#pads #tLook{width:46px;height:46px;font-size:9px;left:max(14px,env(safe-area-inset-left));bottom:268px;background:#1b3140c0;border-color:#9fd4ff90}#pads #tLook.on{background:#9fd4ff}[data-hand=right] #pads #tLook{left:auto;right:max(14px,env(safe-area-inset-right))}}
+@media(pointer:coarse) and (max-height:480px){#pads #tLook{bottom:240px;left:calc(max(14px,env(safe-area-inset-left)) + 72px)}[data-hand=right] #pads #tLook{left:auto;right:calc(max(14px,env(safe-area-inset-right)) + 72px)}}

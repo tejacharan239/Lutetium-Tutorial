@@ -28,6 +28,16 @@ export function createAudio(ctx){let ac,out,noise,eng,A={muted:localStorage.ashM
   E.on('gear',()=>{burst({f0:500,f1:300,t:1.6,v:.12,type:'bandpass',q:6});burst({f0:240,f1:60,t:.18,v:.4,delay:1.7})});
   E.on('hit',()=>beep(1900,.045,.05,1500));
   E.on('targetDestroyed',()=>beep(420,.2,.06,840));
+  // ---- fighters: rounds that strike your own jet, their gun heard from a distance, the roar of one passing close by
+  const clank=p=>{burst({f0:5200,f1:1500,t:.09,v:.5,type:'bandpass',q:5,pan:p});burst({f0:420,f1:70,t:.16,v:.7,pan:p})};let clankT=0,theirT=0,brT=0;
+  E.on('jetHit',e=>{if(e.kind!=='gun'||clankT>0)return;clankT=.06;clank(rel(e.pos).pan)});
+  E.on('banditHit',e=>{if(e.b.side!=='friend'&&e.by==='player')burst({f0:3000,f1:900,t:.07,v:.16,type:'bandpass',q:4,pan:rel(e.b.position).pan})});
+  E.on('banditFire',e=>{if(e.what!=='gun'||theirT>0)return;const r=rel(e.b.position);if(r.d>1800)return;theirT=.12;for(let i=0;i<3;i++)burst({f0:900,f1:110,t:.07,v:.32/(1+r.d/350),pan:r.pan,delay:r.delay*.4+i*.045})});
+  E.on('break',()=>{beep(900,.09,.07,900);setTimeout(()=>beep(900,.12,.07,900),120)});
+  E.on('banditDown',e=>{if(e.b.side!=='friend')beep(420,.24,.07,960)});
+  E.on('fightOn',()=>{beep(520,.1,.08,520);setTimeout(()=>beep(1040,.3,.08,1040),140)});
+  function passing(dt){const j=S();for(const b of ctx.rules.bandits?.pool||[]){if(!b.alive){b.passT=0;continue}if((b.passT=(b.passT||0)-dt)>0)continue;const dx=b.position.x-j.position.x,dy=b.position.y-j.position.y,dz=b.position.z-j.position.z,vx=b.velocity.x-j.velocity.x,vy=b.velocity.y-j.velocity.y,vz=b.velocity.z-j.velocity.z,v2=vx*vx+vy*vy+vz*vz;if(v2<14000)continue;const t=-(dx*vx+dy*vy+dz*vz)/v2;if(t<0||t>.35)continue;const d=Math.hypot(dx+vx*t,dy+vy*t,dz+vz*t);if(d>260)continue;b.passT=4;const v=1.1/(1+d/90),pan=clamp((dx+vx*t)/60,-.8,.8);
+      burst({f0:2600,f1:260,t:.9,v:v*.8,type:'bandpass',q:.8,pan,delay:Math.max(0,t-.08)});burst({f0:700,f1:45,t:2.2,v,pan,delay:t})}} // the pitch falls as it goes by
   let gunT=0,warnT=0;
   A.unlock=()=>{init();ac?.resume()};
   A.toggle=()=>{A.muted=!A.muted;localStorage.ashMute=A.muted?'1':'0';if(ac)set(out.gain,A.muted?0:.8,.03)};
@@ -35,7 +45,7 @@ export function createAudio(ctx){let ac,out,noise,eng,A={muted:localStorage.ashM
     set(eng.roar.g.gain,k*(.22+.2*s.throttle+.12*s.boost));set(eng.roar.fl.frequency,260+420*s.throttle+500*s.boost);set(eng.burn.g.gain,k*(.12+.75*s.boost));set(eng.wind.g.gain,k*(.05+.16*v*v+.1*low+.02*Math.abs(s.g-1)));set(eng.wind.fl.frequency,700+1700*v);
     const g=s.onGround?1:0,wx=ctx.weather,air=clamp(s.speed/120);set(eng.whine.g.gain,k*(.012+.02*g*(1-air)));set(eng.rain.g.gain,ctx.mode==='pause'?0:wx.rain*(.05+.07*air));set(eng.hiss.g.gain,ctx.mode==='pause'?0:wx.rain*.05*(1-air)+.015*wx.wind/10);set(eng.rumble.g.gain,on&&g?clamp(s.speed/70)*.5:0);set(eng.whine.o.frequency,1700+900*s.throttle+300*s.boost);set(eng.fire.g.gain,ctx.mode==='pause'?0:.05);
     gunT-=dt;if(ctx.rules.firing&&on&&gunT<=0){gunT=.05;burst({f0:1500,f1:130,t:.075,v:.5})}
-    warnT+=dt;const w=ctx.rules.warn||0;set(eng.warn.g.gain,on&&w>0&&(warnT*(4+w*9))%1<.5?.035:0,.004)};
+    clankT-=dt;theirT-=dt;if(on)passing(dt);warnT+=dt;const w=ctx.rules.warn||0;set(eng.warn.g.gain,on&&w>0&&(warnT*(4+w*9))%1<.5?.035:0,.004)};
   A.silence=()=>{if(ac)for(const k in eng)set(eng[k].g.gain,0,.05)};E.on('mode',m=>{if(m.mode==='pause')A.silence()});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)ac?.suspend();else ac?.resume()});
   return A}

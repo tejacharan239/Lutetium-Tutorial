@@ -62,4 +62,9 @@ export function createPlaces(ctx){const g={y:0,kind:''};
   /** Room on the airport's apron or grass, away from the runway. */
   function depot(r){const S=ctx.airport?.surface;for(let pass=0;pass<2;pass++)for(let i=0;i<200;i++){const X=r.range(AIRPORT.x0+120,AIRPORT.x1-120),Z=r.range(AIRPORT.z0+500,AIRPORT.z1-400);if(Math.abs(X-RUNWAY.X)<170)continue;const k=S?.(X,Z)||'grass';if(!(pass?/apron|grass/:/grass/).test(k))continue;
         let clash=false;for(const c of ctx.airport?.colliders||[])if(Math.abs(c.x-X)<c.hx+c.hz+30&&Math.abs(c.z-Z)<c.hx+c.hz+30){clash=true;break}if(!clash)return{X,Z,name:'THE FUEL DEPOT'}}return{X:RUNWAY.X-300,Z:BASE.Z,name:'THE FUEL DEPOT'}}
-  return{at,tall,inMap,site,spot,trace,route,work,roof,fill,roads,river,lane,depot,label,height:(X,Z)=>{at(X,Z);return g.y||0}}}
+  /** Room for a dogfight: {X,Z,kind:'sea'|'town'|'land',name}. last: the kind of the fight before, so that places change. */
+  function arena(r,last=''){const L=ctx.world.landmarks||[],kinds=['sea','town','land'].filter(k=>k!==last);let best=null,bs=-1;for(let i=0;i<70;i++){const kind=r.pick(kinds),a=r()*6.283,R=kind==='town'?r.range(2300,3600):r.range(3200,8200),X=Math.cos(a)*R,Z=Math.sin(a)*R;if(inAirport(X,Z,2300)||!inMap(X,Z,3600))continue;
+      let w=0,o=0;for(let k=0;k<16;k++){const q=at(X+Math.cos(k*.785)*(k<8?800:1900),Z+Math.sin(k*.785)*(k<8?800:1900));if(q==='water')w++;else if(OPEN.test(q)&&!ROAD.test(q)||/hill|forest|beach|mud|rock/.test(q))o++}w/=16;o/=16;
+      const s=kind==='sea'?1-Math.abs(w-.6)*1.6:kind==='land'?o*1.3-w*.4:.62-w*.5+r()*.2;if(s>bs){bs=s;best={X,Z,kind}}if(s>.72)break}
+    best||={X:-2600,Z:1200,kind:'town'};let n=null,d=3200;for(const l of L){const D=Math.hypot(l.X-best.X,l.Z-best.Z);if(D<d){d=D;n=l}}best.name=n?label(n):best.kind==='sea'?'THE BAY':best.kind==='town'?'THE EDGE OF DOWNTOWN':'OPEN COUNTRY';return best}
+  return{at,arena,tall,inMap,site,spot,trace,route,work,roof,fill,roads,river,lane,depot,label,height:(X,Z)=>{at(X,Z);return g.y||0}}}
