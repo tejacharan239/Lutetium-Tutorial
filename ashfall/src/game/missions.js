@@ -32,7 +32,7 @@ export function createMissions(ctx,R){
         if(m.type==='run')guide(m);
         if(m.got<m.total&&m.t>240&&(m.last??0)<m.t-90){for(const i of m.items)if(i.ground)i.target.remove?.();if(m.type==='patrol')R.drones.reset();M.cur=null;M.wait=2;R.addToast('NEW ORDERS',0,true);return} // never stranded on one objective
         if(m.got!==m.seenGot){m.seenGot=m.got;m.last=m.t}
-        if(m.got>=m.total){const pts=1000+250*M.level;R.score+=pts;R.addToast('MISSION COMPLETE',pts,true);R.hull=Math.min(1,R.hull+.2);R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(8,R.flares+2);M.level++;M.done++;M.cur=null;M.wait=5;ctx.events.emit('mission',{state:'done',m})}}}
+        if(m.got>=m.total){const pts=1000+250*M.level;R.score+=pts;R.hull=Math.min(1,R.hull+.2);R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(8,R.flares+2);M.level++;M.done++;M.cur=null;M.wait=5;ctx.events.emit('mission',{state:'done',m});R.addToast((m.medal||'').toUpperCase()+' MEDAL   MISSION COMPLETE',pts,true)}}}
     M.markers.push({X:RUNWAY.X,Z:(RUNWAY.Z0+RUNWAY.Z1)/2,y:20,kind:'base'})};
   // One gate at a time: first to a point on its axis with room to line up, then through it.
   function guide(m){const q=m.gate;if(!q)return;const x=jx(),z=jz();if(!m.leg){const f=k=>({X:q.X+Math.sin(q.heading)*k*1500,Z:q.Z+Math.cos(q.heading)*k*1500,k}),a=f(1),b=f(-1),da=Math.hypot(a.X-x,a.Z-z),db=Math.hypot(b.X-x,b.Z-z),ok=p=>Math.abs(p.X)<HALF-400&&Math.abs(p.Z)<HALF-400;m.from=(da<db&&ok(a))||!ok(b)?a:b;m.leg=1}

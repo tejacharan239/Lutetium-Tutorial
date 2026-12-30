@@ -4,13 +4,14 @@ import {clamp} from '../core/rng.js';
 import {inAirport,RUNWAY,HALF} from '../core/map.js';
 import {createDrones} from './drones.js';
 import {createMissions} from './missions.js';
+import {createCareer} from './career.js';
 const V=()=>new THREE.Vector3(),a=V(),b=V(),c=V(),qx=new THREE.Quaternion(),F=new THREE.Vector3(0,0,-1);
 export function createRules(ctx){
   const store=k=>+localStorage[k]||0;
   const R={score:0,best:store('ashBest2'),combo:0,hull:1,maxMissiles:6,missiles:6,flares:8,distance:0,kills:0,time:0,toast:null,lock:null,lockT:0,warn:0,radar:0,newBest:false,cause:'',prompt:'',guns:[],air:false,landed:0};
   let gunAcc=0,deadT=0,rearm=0,lastBarrel=-9;const jet=()=>ctx.jet.state,fx=()=>ctx.buildings.pipeline.fx||{};
   R.addToast=(text,pts=0,big=false)=>{R.toast={text,pts,big,t:R.time};ctx.events.emit('toast',R.toast)};
-  R.drones=createDrones(ctx,R);R.missions=createMissions(ctx,R);
+  R.drones=createDrones(ctx,R);R.missions=createMissions(ctx,R);R.career=createCareer(ctx,R);
   const fly=()=>ctx.mode==='fly';
   function hurt(d,why){if(!fly()||!jet().alive)return;R.hull=clamp(R.hull-d);R.hurtT=R.time;R.cause=why;fx().damage=Math.max(fx().damage||0,.4+d);if(R.hull<=0){jet().alive=false;ctx.events.emit('crash',{pos:jet().position.clone(),vel:jet().velocity.clone(),hit:null})}}
   ctx.events.on('barrel',()=>lastBarrel=R.time);
@@ -28,7 +29,7 @@ export function createRules(ctx){
   R.saveBest=()=>{if(R.score>R.best){R.best=R.score;try{localStorage.ashBest2=R.best}catch{}}};R.bestBefore=R.best;
   ctx.events.on('mode',m=>{if(m.mode==='pause')R.saveBest()});addEventListener('pagehide',R.saveBest);
   R.hostileShot=(pos,vel,quat)=>{ctx.physics.fireMissile?.({pos,vel,quat,target:null,owner:'hostile'});ctx.events.emit('missileLaunch',{owner:'hostile',pos});R.addToast('MISSILE LAUNCH',0)};
-  R.reset=s=>{ctx.input.throttle=s.ground?0:.6;ctx.input.autoThrottle=false;R.saveBest();R.bestBefore=R.best;for(const t of R.guns)t.remove?.();R.guns.length=0;Object.assign(R,{score:0,combo:0,hull:1,missiles:R.maxMissiles,flares:8,distance:0,kills:0,time:0,toast:null,lock:null,lockT:0,warn:0,radar:0,cause:'',newBest:false,hurtT:-9,hitT:-9,killT:-9,prompt:'',air:!s.ground,landed:0});lastBarrel=-9;rearm=0;ctx.timeScale=1;R.drones.reset();for(const d of R.drones.pool)d.losT=-1;R.missions.reset()};
+  R.reset=s=>{R.career.reset();ctx.input.throttle=s.ground?0:.6;ctx.input.autoThrottle=false;R.saveBest();R.bestBefore=R.best;for(const t of R.guns)t.remove?.();R.guns.length=0;Object.assign(R,{score:0,combo:0,hull:1,missiles:R.maxMissiles,flares:8,distance:0,kills:0,time:0,toast:null,lock:null,lockT:0,warn:0,radar:0,cause:'',newBest:false,hurtT:-9,hitT:-9,killT:-9,prompt:'',air:!s.ground,landed:0});lastBarrel=-9;rearm=0;ctx.timeScale=1;R.drones.reset();for(const d of R.drones.pool)d.losT=-1;R.missions.reset()};
   R.shift=(dx,dz)=>R.drones.shift(dx,dz);
   R.update=dt=>{const f=fx(),j=jet();f.damage=Math.max(0,(f.damage||0)-dt*.8,R.hull<.35&&fly()?.22:0);f.boost=j.onGround?0:j.boost;f.flash=Math.max(0,(f.flash||0)-dt*3);
     if(ctx.mode==='dead'){deadT+=dt;if(deadT>1.2)ctx.timeScale=Math.min(1,ctx.timeScale+dt);R.drones.update(dt);return}
