@@ -36,10 +36,10 @@ static void blastInit(int sd){float R=ev("R0",.19f);PAR for(int z=0;z<nz;z++)for
   float V=ev("V0",1.5f)*U0,f=9,g=ss(R*2.2f,R*.8f,r);q->c.u=V*g*(curlN(X*f+20,Y*f+20,Z*f+20,sd+3)*2.6f+X/R*.55f);q->c.v=V*g*(curlN(X*f+20,Y*f+20,Z*f+20,sd+4)*2.6f+Y/R*.45f);q->c.w=V*g*(curlN(X*f+20,Y*f+20,Z*f+20,sd+5)*2.6f+Z/R*.55f);}}
 static void blastForce(float dt){float b=ev("BUOY",1.5f)*U0,cool=ev("COOL",.75f);PAR for(long i=0;i<N;i++){C*q=&A[i];float T=q->c.t;q->c.f*=1-dt*1.1f;q->c.t+=dt*(q->c.f*1.6f*(1-T)-cool*(.25f*T+T*T*T*1.2f));if(q->c.t<0)q->c.t=0;q->c.v+=dt*b*(T*1.0f+q->c.d*.10f);q->c.d+=dt*2.2f*q->c.f*(1-q->c.d)*(q->c.d>.04f);}walls(dt,.05f,.07f);}
 // ---- "puff": loose turbulent smoke, no heat
-static void puffInit(int sd){PAR for(int z=0;z<nz;z++)for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){C*q=&A[AT(x,y,z)];float X=(x+.5f)/nx-.5f,Y=(y+.5f)/ny-.42f,Z=(z+.5f)/nz-.5f;float n=0,a=.5f,f=5;for(int o=0;o<4;o++){n+=a*vn(X*f+20,Y*f+20,Z*f+20,64,64,64,sd+o);a*=.5f;f*=2.1f;}
-  float r=sqrtf(X*X+Y*Y*1.3f+Z*Z);float s=ss(.0f,.10f,.215f-r+(n-.47f)*.62f);q->c.d=s;q->c.t=s*(.5f+n);float V=ev("V0",.8f)*U0,g=ss(.45f,.25f,r);f=7;
-  q->c.u=V*g*curlN(X*f+20,Y*f+20,Z*f+20,sd+13)*2.4f;q->c.v=V*g*curlN(X*f+20,Y*f+20,Z*f+20,sd+14)*2.4f;q->c.w=V*g*curlN(X*f+20,Y*f+20,Z*f+20,sd+15)*2.4f;}}
-static void puffForce(float dt){float b=ev("BUOY",.7f)*U0;PAR for(long i=0;i<N;i++){C*q=&A[i];q->c.v+=dt*b*(q->c.t-.10f);q->c.t*=1-dt*.7f;q->c.d*=1-dt*.03f;}walls(dt,.06f,.06f);}
+static void puffInit(int sd){PAR for(int z=0;z<nz;z++)for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){C*q=&A[AT(x,y,z)];float X=(x+.5f)/nx-.5f,Y=(y+.5f)/ny-.47f,Z=(z+.5f)/nz-.5f;float n=0,a=.5f,f=5;for(int o=0;o<4;o++){n+=a*vn(X*f+20,Y*f+20,Z*f+20,64,64,64,sd+o);a*=.5f;f*=2.1f;}
+  float r=sqrtf(X*X+Y*Y+Z*Z);float s=ss(.0f,.07f,ev("R0",.225f)-r+(n-.47f)*.5f)*ss(.42f,.34f,r);q->c.d=s;q->c.t=s*(.5f+n);float V=ev("V0",.8f)*U0,g=ss(.36f,.16f,r);f=ev("F0",15.f);
+  q->c.u=V*g*(curlN(X*f+20,Y*f+20,Z*f+20,sd+13)*2.4f+X*2.2f);q->c.v=V*g*(curlN(X*f+20,Y*f+20,Z*f+20,sd+14)*2.4f+Y*2.2f);q->c.w=V*g*(curlN(X*f+20,Y*f+20,Z*f+20,sd+15)*2.4f+Z*2.2f);}}
+static void puffForce(float dt){float b=ev("BUOY",.7f)*U0;PAR for(long i=0;i<N;i++){C*q=&A[i];q->c.v+=dt*b*(q->c.t-.15f*q->c.d);q->c.t*=1-dt*.7f;q->c.d*=1-dt*.03f;}walls(dt,.06f,.06f);}
 // ---- "flame": a pool fire. f is the hot fuel gas; it burns away linearly, which gives sharp tongues
 static void flameForce(float dt,float t,int sd){float b=ev("BUOY",7.f)*U0,burn=ev("BURN",1.15f);PAR for(int z=0;z<nz;z++)for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){C*q=&A[AT(x,y,z)];float X=(x+.5f)/nx-.5f,Z=(z+.5f)/nz-.5f,Y=(y+.5f)/nx,r=sqrtf(X*X+Z*Z);
   if(Y<.17f&&Y>.05f){float n=vn(X*9+20,t*2.2f,Z*9+20,64,64,64,sd)*.6f+vn(X*19+20,t*4,Z*19+20,64,64,64,sd+1)*.4f;float s=ss(1.f,.7f,sqrtf(r*r+(Y-.10f)*(Y-.10f)*9)/ev("RC",.30f)+(n-.5f)*1.1f);if(s>0){q->c.f+=(1.15f-q->c.f)*s*fminf(1,dt*14);q->c.v+=s*dt*U0*2;}}

@@ -2,18 +2,18 @@
 import * as THREE from 'three';
 import {rng,hash,clamp,damp} from '../core/rng.js';
 import {loadSheets} from './assets.js';
-import {createPlumes,plumePoint} from './plumes.js';
+import {createPlumes,plumePoint,plumeBend} from './plumes.js';
 import {createCards,PUFF,BLAST,FLAME} from './cards.js';
 import {createRibbons,createSparks,createEmbers} from './lines.js';
 const ease=t=>1-Math.exp(-t),ss=(a,b,x)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)};
 // albedo rgb, opacity, height factor, spread, glow
-const KIND={oil:{c:[.050,.047,.045],k:2.6,H:1.25,s:1,g:2.6},building:{c:[.085,.081,.077],k:1.25,H:.85,s:.9,g:1.5},grey:{c:[.17,.165,.158],k:.62,H:.55,s:.85,g:.25},steam:{c:[.62,.63,.64],k:.42,H:.30,s:1.05,g:0}};
+const KIND={oil:{c:[.052,.048,.045],k:5,H:1.25,s:1,g:2},building:{c:[.135,.118,.100],k:2.6,H:.85,s:.95,g:1.5},grey:{c:[.27,.262,.25],k:1.0,H:.55,s:.9,g:0},steam:{c:[.62,.63,.64],k:.62,H:.30,s:1.05,g:0}};
 // The skyline: fires that burn for the whole game, wherever you are. Absolute X, Z, source radius, height, kind
-const BIG=[[-380,-420,21,1150,'oil'],[760,-1000,17,900,'building'],[1750,420,26,1300,'oil'],[-1650,700,13,720,'building'],[-2900,-1500,22,1050,'oil'],[2700,-3400,20,980,'oil'],[-700,-3600,14,760,'building'],[-4300,1900,18,900,'grey'],[4700,-900,24,1200,'oil']];
+const BIG=[[-380,-420,21,1250,'oil'],[760,-1000,17,760,'building'],[1750,420,26,1500,'oil'],[-1650,700,13,520,'building'],[-2900,-1500,22,980,'building'],[2700,-3400,20,1150,'oil'],[-700,-3600,14,430,'grey'],[-4300,1900,20,560,'steam'],[4700,-900,24,1300,'oil']];
 export function createSmoke(ctx){
   const {renderer,camera,events,q}=ctx,U=ctx.uniforms,low=!q.detail,V=(x=0,y=0,z=0)=>({value:new THREE.Vector3(x,y,z)});
   const sheets=loadSheets(renderer),hz=ctx.atmos?.haze||{glsl:'vec3 applyHaze(vec3 c,vec3 a,vec3 b,float t){return c;}',uniforms:{}};
-  const cu={...hz.uniforms,uTime:U.uTime,uRain:U.uRain,uSunDir:U.uSunDir,uCam:V(),uSunL:V(),uSkyT:V(),uSkyS:V(),uSkyB:V(),uFlashC:V(),uWindS:V(5,.6,1.5),uDepth:{value:null},uNF:{value:new THREE.Vector2(.5,9000)},uFull:{value:new THREE.Vector2(1,1)},uVel:V(),uShut:{value:1/75},uFar:{value:new THREE.Vector2(q.viewDist*.20,.07)}};
+  const cu={...hz.uniforms,uTime:U.uTime,uRain:U.uRain,uSunDir:U.uSunDir,uCam:V(),uSunL:V(),uSkyT:V(),uSkyS:V(),uSkyB:V(),uFlashC:V(),uWindS:V(5,.6,1.5),uDepth:{value:null},uNF:{value:new THREE.Vector2(.5,9000)},uFull:{value:new THREE.Vector2(1,1)},uVel:V(),uShut:{value:1/75},uFar:{value:new THREE.Vector2(q.viewDist*.40,.30)}};
   Object.defineProperty(cu,'__haze',{value:hz.glsl,enumerable:false});
   const NP=low?16:q.detail===1?18:26,plumes=createPlumes(ctx,cu,sheets,NP),cards=createCards(ctx,cu,sheets,low?130:q.detail===1?180:260),ribbons=createRibbons(ctx,cu,sheets),sparks=createSparks(ctx,cu),embers=createEmbers(ctx,cu);
   const fx=new THREE.Scene();fx.matrixWorldAutoUpdate=false;fx.add(plumes.mesh,cards.mesh,ribbons.mesh,embers.mesh,sparks.mesh);
@@ -22,9 +22,9 @@ export function createSmoke(ctx){
   const fires=[],booms=[],puffs=[];const MB=low?8:12,MP=low?48:90;
   for(let i=0;i<MB;i++)booms.push({on:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,R:1,age:0,life:1,rot:0,mir:1,heat:1,delay:0,seed:0});
   for(let i=0;i<MP;i++)puffs.push({on:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,r0:1,r1:1,age:0,life:1,r:.3,g:.3,b:.3,k:1,rise:0,rot:0,dr:0,drag:2,f0:0});
-  function mkFire(o){const s=o.seed??((Math.abs(o.x*.137+o.y*.071+o.z*.053+o.size*.31)*7.13)%1),kind=o.kind&&KIND[o.kind]?o.kind:o.size>=9&&s>.35?'oil':s<.16?'grey':'building',K=KIND[kind];
+  function mkFire(o){const s=o.seed??((Math.abs(o.x*.137+o.y*.071+o.z*.053+o.size*.31)*7.13)%1),kind=o.kind&&KIND[o.kind]?o.kind:o.size>=9&&s>.55?'oil':s<.2?'grey':'building',K=KIND[kind],v=k=>(s*k*7.31+k)%1;
     return{parent:null,tile:null,big:false,flame:kind!=='grey'&&kind!=='steam',seed:s,kind,K,w:0,d:0,score:0,wx:0,wy:0,wz:0,born:-1e4,fade:1,dead:false,
-      p:{x:0,y:0,z:0,H:0,r0:0,w:0,spread:K.s,seed:s},...o,r0:Math.max(1.6,o.size*(kind==='steam'?.9:.60)),H:clamp((120+o.size*34)*K.H,45,900)*(.8+.45*s),smoke:o.smoke!==false}}
+      p:{x:0,y:0,z:0,H:0,r0:0,w:0,spread:K.s*(.62+.5*v(3.7)),seed:s,ws:.62+.72*v(7.3),veer:(v(11.9)-.5)*.6,pulse:.5+.9*v(17.3),bend:.72+.16*v(23.9)},vw:.72+.6*v(29.7),k:K.k*(.62+.8*v(31.3)),tint:.8+.5*v(37.1),...o,r0:Math.max(1.6,o.size*(kind==='steam'?.9:.60)),H:clamp((120+o.size*34)*K.H,45,900)*(.55+.9*v(13.1)),smoke:o.smoke!==false}}
   const big=[];for(const[X,Z,r,H,kind]of BIG){const f=mkFire({X,Z,x:0,y:0,z:0,TX:X,TZ:Z,TY:6,size:r*.9,smoke:true,kind,seed:(big.length*.381966+.13)%1});f.big=true;f.r0=r;f.H=H;f.y=6;f.set=false;big.push(f);fires.push(f)}
   function anchorBig(){const o={};for(const f of big){if(f.set)continue;const X0=f.X,Z0=f.Z;for(let k=0;k<40;k++){const a=k*2.4,r=k*22,X=X0+Math.cos(a)*r,Z=Z0+Math.sin(a)*r;let g=null;try{g=ctx.world?.ground?.(X,Z,o)}catch{}if(!g){break}if(!/water|sea|river|runway/.test(g.kind||'')){f.X=f.TX=X;f.Z=f.TZ=Z;f.y=f.TY=(g.y||0)+4;break}}}}
   function roof(b){const t=b.tiers;let y=0,o=t[0];for(const a of t)if(a.y1>y){y=a.y1;o=a}if(b.ruin&&b.ruin.y<y)y=b.ruin.y;return{y,ox:o?.ox||0,oz:o?.oz||0}}
@@ -53,7 +53,11 @@ export function createSmoke(ctx){
   events.on('collapse',e=>{const p=e.pos,S=clamp(e.size||e.w||34,12,90),n=low?9:16;for(let i=0;i<n;i++){const a=i*2.4,r=S*.6*Math.sqrt(i/n),sp=S*(.25+.5*Math.random());puff({x:p.x+Math.cos(a)*r,y:Math.max(3,S*.12)+S*.5*Math.random()*(1-i/n),z:p.z+Math.sin(a)*r,vx:Math.cos(a)*sp,vy:S*.06,vz:Math.sin(a)*sp,r0:S*.28,r1:S*(.7+.4*Math.random()),life:7+Math.random()*4,r:.43,g:.40,b:.36,k:1,rise:1.1,drag:.9})}});
 
   // ----- per frame -----
-  const near=[],order=[],fwd=new THREE.Vector3(),pt={x:0,y:0,z:0,R:0},byScore=(a,b)=>b.score-a.score,byNear=(a,b)=>a.d/a.size-b.d/b.size,byFar=(a,b)=>b.d-a.d,sel=[];
+  // flames are drawn after all plumes: those behind a plume are dimmed by hand. Eight balls per plume stand for its smoke.
+  const NB=8,ball=new Float32Array(NP*NB*5);let nb=0;
+  function cover(f,now){for(let i=0;i<NB;i++){const t=f.tm*Math.pow((i+.6)/NB,2.1);plumePoint(pt,f.p,t,wind,now);const o=nb*5;ball[o]=pt.x;ball[o+1]=pt.y;ball[o+2]=pt.z;ball[o+3]=pt.R;ball[o+4]=f.w*f.fade*(1-Math.exp(-2.6*f.k*Math.pow(f.r0/pt.R,.75)*(1-ss(.42,1,(i+.6)/NB))));nb++}}
+  function seen(x,y,z,cx,cy,cz){let dx=x-cx,dy=y-cy,dz=z-cz,d=Math.hypot(dx,dy,dz)+.01,T=1;dx/=d;dy/=d;dz/=d;for(let i=0;i<nb;i++){const o=i*5,X=ball[o]-cx,Y=ball[o+1]-cy,Z=ball[o+2]-cz,R=ball[o+3],a=X*dx+Y*dy+Z*dz;if(a<0||a>d-R*.9)continue;const q=X*X+Y*Y+Z*Z-a*a;if(q<R*R*1.2)T=Math.min(T,1-ball[o+4]*(1-ss(.6,1.08,Math.sqrt(q)/R)))}return T}
+  const near=[],order=[],fwd=new THREE.Vector3(),pt={x:0,y:0,z:0,R:0,w:0,d:0,sp:1,tx:0,ty:1,tz:0,sx:0,sy:0,sz:0},byScore=(a,b)=>b.score-a.score,byNear=(a,b)=>a.d/a.size-b.d/b.size,byFar=(a,b)=>b.d-a.d,sel=[];
   let snap=true,last=[NaN,0,0],windInit=false;const vel=cu.uVel.value,wind=cu.uWindS.value;
   function lighting(){const w=ctx.weather,s=ctx.atmos?.skyColors,c=U.uSunColor.value;cu.uSunL.value.set(c.r,c.g,c.b).multiplyScalar(w.sunI*2.6*(1-.4*w.rain));
     const z=s?.zenith,h=s?.horizon,g=s?.ground;if(z){cu.uSkyT.value.set(z.r*.7+h.r*.3,z.g*.7+h.g*.3,z.b*.7+h.b*.3).multiplyScalar(2.1);cu.uSkyS.value.set(h.r,h.g,h.b).multiplyScalar(1.15);cu.uSkyB.value.set(g?.r??.05,g?.g??.05,g?.b??.05).multiplyScalar(1.2)}
@@ -68,39 +72,44 @@ export function createSmoke(ctx){
       f.wx=x;f.wy=y;f.wz=z;const dx=x-cx,dy=y-cy,dz=z-cz,d=f.d=Math.sqrt(dx*dx+dy*dy+dz*dz)+.01,al=dx*fwd.x+dy*fwd.y+dz*fwd.z;
       if(d<2600&&al>-f.size*4&&(f.flame||f.kind==='grey'))near.push(f);
       if(f.smoke){const reach=f.H*1.6;f.off=al<-reach||(d>reach*1.5&&al<d*.2);f.score=(f.big?3:f.keep?6:1)*(f.H+60)/(d+160);if(f.off)f.w=0;else order.push(f)}}
-    // flames
-    near.sort(byNear);const nf=Math.min(near.length,low?34:70);
-    for(let i=0;i<nf;i++){const f=near[i];if(!f.flame)continue;const s=f.size*clamp((now-f.born)*.8,.05,1)*f.fade,rate=16/(1.9*Math.sqrt(s)),L=sheets.meta.flame.frames,wet=1-.12*rain;
-      cards.add(f.wx,f.wy+s*.95,f.wz,s*.78,0,(now*rate+f.seed*L)%L,FLAME,1.75*(f.seed<.5?-1:1),1,1,1,1,1.0*wet,1,.3);
-      if(f.d<420&&f.size>3){const h=f.seed*6.28;cards.add(f.wx+Math.cos(h)*s*.42,f.wy+s*.62,f.wz+Math.sin(h)*s*.42,s*.52,0,(now*rate*1.25+f.seed*L*3.7)%L,FLAME,1.75*(f.seed<.5?1:-1),1,1,1,1,.95*wet,.9,.3);if(!low)cards.add(f.wx-Math.cos(h)*s*.5,f.wy+s*.5,f.wz-Math.sin(h)*s*.4,s*.40,0,(now*rate*1.45+f.seed*L*5.3)%L,FLAME,1.75,1,1,1,1,.93*wet,.9,.3)}}
     // plumes: the most prominent ones, fading in and out by rank
     order.sort(byScore);const want=NP-2;for(let i=0;i<order.length;i++){const f=order[i],t=i<want?1:0;f.w=snap?t:clamp(f.w+(t>f.w?dt*.7:-dt*.9),0,1);if(f.w>.01&&sel.length<NP)sel.push(f)}
-    sel.sort(byFar);const A=plumes.at;let n=0;
-    for(const f of sel){const K=f.K,p=f.p,j=n*4;n++;p.x=f.wx;p.y=f.wy+f.size*(f.flame?.8:.2);p.z=f.wz;p.H=f.H*(1-.18*rain);p.r0=f.r0;p.w=(5.5+Math.sqrt(f.r0)*2.1)*(.75+.25*K.H);p.spread=K.s;
+    sel.sort(byFar);const A=plumes.at;let n=0;nb=0;
+    for(const f of sel){const K=f.K,p=f.p,j=n*4;n++;p.x=f.wx;p.y=f.wy+f.size*(f.flame?.35:.1);p.z=f.wz;p.H=f.H*(1-.18*rain);p.r0=f.r0;p.w=(5.5+Math.sqrt(f.r0)*2.1)*(.75+.25*K.H)*f.vw;
       const age=now-f.born,tm=clamp(p.H/p.w*3.1,18,420);A.iA.array[j]=p.x;A.iA.array[j+1]=p.y;A.iA.array[j+2]=p.z;A.iA.array[j+3]=p.r0;
-      A.iB.array[j]=p.H;A.iB.array[j+1]=p.seed;A.iB.array[j+2]=f.w*f.fade;A.iB.array[j+3]=tm;const c=K.c,m=1-.22*rain;A.iC.array[j]=c[0]*m;A.iC.array[j+1]=c[1]*m;A.iC.array[j+2]=c[2]*m;A.iC.array[j+3]=K.k*(1-.35*rain);
+      A.iB.array[j]=p.H;A.iB.array[j+1]=p.seed;A.iB.array[j+2]=f.w*f.fade;A.iB.array[j+3]=tm;const c=K.c,m=f.tint;A.iC.array[j]=c[0]*m;A.iC.array[j+1]=c[1]*m;A.iC.array[j+2]=c[2]*m;A.iC.array[j+3]=f.k*(1-.25*rain);A.iE.array[j]=p.ws;A.iE.array[j+1]=p.veer;A.iE.array[j+2]=p.pulse;A.iE.array[j+3]=p.bend;
       A.iD.array[j]=K.g*(.8+.25*Math.sin(now*7+p.seed*40)+.15*Math.sin(now*17+p.seed*70));A.iD.array[j+1]=Math.min(age,1e4);A.iD.array[j+2]=p.w;A.iD.array[j+3]=p.spread;
-      f.tm=Math.min(age,tm)}
+      f.tmax=tm;f.tm=Math.min(age,tm);cover(f,now)}
     plumes.set(n);
+    // flames
+    near.sort(byNear);const nf=Math.min(near.length,low?34:70);
+    for(let i=0;i<nf;i++){const f=near[i];if(!f.flame)continue;const vis=seen(f.wx,f.wy+f.size,f.wz,cx,cy,cz);if(vis<.03)continue;const s=f.size*clamp((now-f.born)*.8,.05,1)*f.fade,rate=16/(1.9*Math.sqrt(s)),L=sheets.meta.flame.frames,wet=1-.12*rain;
+      cards.add(f.wx,f.wy+s*.95,f.wz,s*.78,0,(now*rate+f.seed*L)%L,FLAME,1.75*(f.seed<.5?-1:1),1,1,1,1,1.0*wet,vis,.3);
+      if(f.d<420&&f.size>3){const h=f.seed*6.28;cards.add(f.wx+Math.cos(h)*s*.42,f.wy+s*.62,f.wz+Math.sin(h)*s*.42,s*.52,0,(now*rate*1.25+f.seed*L*3.7)%L,FLAME,1.75*(f.seed<.5?1:-1),1,1,1,1,.95*wet,.9*vis,.3);if(!low)cards.add(f.wx-Math.cos(h)*s*.5,f.wy+s*.5,f.wz-Math.sin(h)*s*.4,s*.40,0,(now*rate*1.45+f.seed*L*5.3)%L,FLAME,1.75,1,1,1,1,.93*wet,.9*vis,.3)}}
     let em=0;for(let i=0;i<embers.NF;i++){const f=near[i],o=embers.uF.value[i];if(f&&f.d<240&&f.flame)o.set(f.wx,f.wy+f.size*.6,f.wz,f.size);else o.w=0}for(const f of near)em+=f.size*f.size/(f.d*f.d+400);embers.uDens.value=clamp(em*1.6,0,.75)*(1-.6*rain);
     // fireballs: fast bloom, then the simulated frames play and slow down
     const F=sheets.meta.blast.frames;for(const b of booms){if(!b.on)continue;b.age+=dt;const t=b.age-b.delay;if(t<0)continue;if(t>b.life){b.on=false;continue}
       const k=t/b.life,s=Math.sqrt(b.R/15),g=.34+.66*ease(t*6/s);const R=b.R*g*(1+t*.07/s),mv=ease(t*1.4)/1.4;
-      cards.add(b.x+b.vx*mv+wind.x*t*.5,b.y+b.vy*mv+t*1.6*s,b.z+b.vz*mv+wind.z*t*.5,R,b.rot,Math.min(F-1.001,(F-1)*Math.pow(k,.72)),BLAST,b.mir,.13,.12,.112,1.7*(1-k*.6),1.22*b.heat*(1-.35*ss(0,.5,k))*(1+.7*Math.exp(-t*9)),ss(1,.62,k),.35)}
+      cards.add(b.x+b.vx*mv+wind.x*t*.5,b.y+b.vy*mv+t*1.6*s,b.z+b.vz*mv+wind.z*t*.5,R,b.rot,Math.min(F-1.001,(F-1)*Math.pow(k,.72)),BLAST,b.mir,.075,.066,.058,1.7*(1-k*.6),1.22*b.heat*(1-.35*ss(0,.5,k))*(1-.55*ss(.4,.8,k))*(1+.7*Math.exp(-t*9)),ss(1,.62,k),.35)}
     for(const b of puffs){if(!b.on)continue;b.age+=dt;if(b.age>b.life){b.on=false;continue}const t=b.age,k=t/b.life,m=ease(t*b.drag)/b.drag,R=b.r0+(b.r1-b.r0)*ease(t*2.4)*(1+.25*k);
       cards.add(b.x+b.vx*m+wind.x*t*.45,b.y+b.vy*m+b.rise*t,b.z+b.vz*m+wind.z*t*.45,R,b.rot+b.dr*t,Math.min(14.99,b.f0+k*9.9),PUFF,1,b.r,b.g,b.b,b.k*(1-k*.7),0,ss(1,.35,k)*ss(0,.04,k+.02),.5)}
     for(let i=sel.length-1;i>=0;i--)chain(sel[i],sel[i].p,cx,cy,cz,now,sel[i].tm);
     cards.end();snap=false}
   // A flat ribbon fails in two places: close by, and where the plume points at the viewer. There it dissolves into loose billows
-  // that ride the same path. Billows are tied to emission times; their spacing doubles octave by octave, cross-faded, so nothing pops.
-  const NC=low?26:48;
-  const blend=(o,cx,cy,cz)=>{const x=cx-o.x,y=cy-o.y,z=cz-o.z,d=o.d=Math.hypot(x,y,z)+.01,c=Math.abs(x*o.tx+y*o.ty+z*o.tz)/d,sl=Math.sqrt(Math.max(0,1-c*c));return 1-ss(1.05,2.2,d/o.R)*ss(.48,.78,sl)};
-  function chain(f,p,cx,cy,cz,now,age){let any=false;for(let i=0;i<9&&!any;i++){plumePoint(pt,p,age*Math.pow((i+.5)/9,2),wind,now);any=blend(pt,cx,cy,cz)>.02}if(!any)return;
-    const K=f.K,q=1-.22*ctx.weather.rain,c=K.c;let m=0;
+  // that ride the same path; they are there before the ribbon has gone, so the smoke never turns to glass in between. Billows are tied to emission times; their spacing doubles octave by octave, cross-faded, so nothing pops.
+  // They fade by density, not by opacity: a billow that comes or goes erodes from its edges instead of turning into a pale disc.
+  const NC=low?18:44;
+  const blend=(o,p,t,cx,cy,cz,now,turn)=>{const x=cx-o.x,y=cy-o.y,z=cz-o.z,d=o.d=Math.hypot(x,y,z)+.01,c=Math.abs(x*o.tx+y*o.ty+z*o.tz)/d,sl=Math.sqrt(Math.max(0,1-c*c)),k=ss(1.15,1.8,d/o.R)*ss(.44,.62,sl);return k>0&&turn?1-k*(1-ss(1,1.8,plumeBend(o,p,t,wind,now,cx,cy,cz))):1-k};
+  function chain(f,p,cx,cy,cz,now,age){let any=false,ins=0;const N=f.d<900?24:8;for(let i=0;i<N;i++){const t=age*Math.pow((i+.5)/N,2);plumePoint(pt,p,t,wind,now);if(blend(pt,p,t,cx,cy,cz,now,!any&&i%3===1)>.02)any=true;
+      if(pt.d<pt.R*1.25)ins=Math.max(ins,(1-ss(.7,1.25,pt.d/pt.R))*(1-Math.exp(-2*f.k*Math.pow(p.r0/pt.R,.75)*(1-ss(.42,1,Math.pow(t/f.tmax,1/2.1))))))}if(!any)return;
+    const K=f.K,q=f.tint*.72,c=K.c;const murk=1-ss(.45,.85,ins);let m=0;
     for(let n=-2;n<7&&m<NC;n++){const step=Math.pow(2,n),k1=Math.floor(now/step);
-      for(let j=0;j<26&&m<NC;j++){const kk=k1-j,t=now-kk*step;if(t<.3||t>age)continue;plumePoint(pt,p,t,wind,now);const o=Math.log2((low?.95:.62)*pt.R/(pt.sp*step));if(o<-1)continue;if(o>1)break;const w=1-Math.abs(o);if(w<=.02)continue;
-        const al=blend(pt,cx,cy,cz);if(al<=.02)continue;const h=hash(kk,n,(p.seed*1e6)|0),r=e=>((Math.imul(h,e*2654435761|1)>>>0)/4294967296),a=r(3)*6.283,u=Math.sqrt(r(5))*pt.R*.42,R=pt.R*((low?.86:.72)+.30*r(9));m++;
-        cards.add(pt.x+Math.cos(a)*u,pt.y+(r(7)-.5)*pt.R*.5,pt.z+Math.sin(a)*u,R,r(11)*6.283+t*.03*(r(13)-.5),r(15)*5+Math.min(9.9,t/(6.4*pt.R/pt.sp)*6),PUFF,r(17)<.5?-1:1,c[0]*q,c[1]*q,c[2]*q,K.k*(1.5-.8*t/age),0,al*Math.sqrt(w)*f.w*f.fade*ss(1,.55,Math.sqrt(t/age)),.45,K.g*Math.exp(-(pt.y-p.y)/(p.r0*2.6)))}}}
+      for(let j=0;j<26&&m<NC;j++){const kk=k1-j,t=now-kk*step;if(t<.3||t>age)continue;plumePoint(pt,p,t,wind,now);const o=Math.log2((low?1.45:.8)*pt.R/(pt.sp*step));if(o<-1)continue;if(o>1)break;const w=1-Math.abs(o);if(w<=.02)continue;
+        const al=blend(pt,p,t,cx,cy,cz,now,true);if(al<=.02)continue;const s=Math.pow(t/f.tmax,1/2.1),dil=f.k*Math.pow(p.r0/pt.R,.75)*(1-ss(.42,1,s));const vis=pt.d>pt.R*1.3?murk:1;if(dil*w*vis<.05)continue;
+        const h=hash(kk,n,(p.seed*1e6)|0),r=e=>((Math.imul(h,e*2654435761|1)>>>0)/4294967296),a=r(3)*6.283,u=Math.sqrt(r(5))*pt.R*.45,R=pt.R*((low?.94:.84)+.28*r(9)),g=ss(.15,.9,s)*.55;m++;
+        cards.add(pt.x+Math.cos(a)*u,pt.y+(r(7)-.5)*pt.R*.5,pt.z+Math.sin(a)*u,R,r(11)*6.283+t*.03*(r(13)-.5),4+r(15)*5+Math.min(6.9,t/(6.4*pt.R/pt.sp)*5),PUFF,r(17)<.5?-1:1,c[0]*q+Math.max(0,.15-c[0]*q)*g,c[1]*q+Math.max(0,.144-c[1]*q)*g,c[2]*q+Math.max(0,.137-c[2]*q)*g,dil*w*vis*1.3*ss(0,.5,al),0,f.w*f.fade*ss(0,.12,al),.45,K.g*Math.exp(-(pt.y-p.y)/(p.r0*2.1)))}}
+    // inside the plume: murk between the billows
+    if(ins>.02){const D=p.r0*.9+4;cards.add(cx+fwd.x*D,cy+fwd.y*D,cz+fwd.z*D,D*1.9,now*.05,8+3*Math.sin(now*.4),PUFF,1,c[0]*q,c[1]*q,c[2]*q,1.6,0,Math.min(1,ins*1.1)*.96*f.w*f.fade,.6)}}
   return{sheets,cu,stats:()=>({fires:fires.length,plumes:plumes.mesh.geometry.instanceCount,cards:cards.count,ready:sheets.ready}),
     addFire({parent=null,x=0,y=0,z=0,size=6,smoke=false,kind}){const f=mkFire({x,y,z,size,smoke,kind});f.parent=parent;fires.push(f);return{remove(){f.dead=true}}},
     trail:o=>ribbons.trail(o),

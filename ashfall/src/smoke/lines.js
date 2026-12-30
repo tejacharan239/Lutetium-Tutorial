@@ -18,7 +18,7 @@ export function createRibbons(ctx,cu,sheets){
      vK=vec4(position.y,a/max(e.x,.01),q.w/max(c.w*(1.+e.z*2.6)*6.5,1.),smoothstep(w*.4,w*2.2+1.,dc)*smoothstep(0.,.10,a)*smoothstep(.38,.75,l));vC=c.rgb;vSeed=e.w;haze(vP);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`,
     fragmentShader:COMMON+FRAG+/*glsl*/`in vec4 vK;in vec3 vC,vS;in float vMu;flat in float vSeed;out vec4 o;uniform sampler2D tA,tB;
     void main(){float a=vK.y;float fr=floor(vSeed*16.);vec2 u=vec2((fr+clamp(.5+.5*vK.x,.004,.996))/16.,vK.z+vSeed*7.);vec4 p=texture(tA,u),c=texture(tB,u);
-     float al=1.-pow(max(1.-p.w,0.),mix(1.6,.18,pow(a,.6)));al*=(1.-a)*(1.-a*.4)*vK.w*clamp((sceneZ()-viewZ())*.7,0.,1.);if(al<.004)discard;
+     float od=-log(1.-min(p.w*1.05,1.)*.985)*mix(1.,1.9*smoothstep(.16,.6,(p.x+p.y+p.z+c.y)*.25),smoothstep(.05,.7,a));float al=1.-exp(-od*mix(1.5,.12,pow(a,.5)));al*=(1.-a)*(1.-a*.4)*vK.w*clamp((sceneZ()-viewZ())*.7,0.,1.);if(!(al>=.004))discard;
      vec3 C=sixway(p.xyz,c.xyz,normalize(vS),vMu,vC,0.);o=vec4((C*hzT+hzA)*al,al);}`});
   const ms=mk(g,m,3),T=[];for(let i=0;i<TR;i++)T.push({i,used:false,gen:0,head:0,n:0,dist:0,last:new THREE.Vector3(),end:0,stopped:true,life:1,width:1,exp:1,r:1,g:1,b:1,seed:0});
   let dirty=false,ctr=0;const now=()=>ctx.uniforms.uTime.value;

@@ -10,7 +10,7 @@ export const HAZEV=g=>/*glsl*/`
 ${g.replace(/uniform\s+vec3\s+uSunDir\s*;/,'')}
 uniform vec2 uFar;
 out vec3 hzT,hzA;
-void haze(vec3 p){vec3 d=p-uCam;float t=length(d);d/=max(t,1e-3);t=min(t,uFar.x)+max(t-uFar.x,0.)*uFar.y;hzA=applyHaze(vec3(0.),uCam,d,t);hzT=max(applyHaze(vec3(1.),uCam,d,t)-hzA,0.);}
+void haze(vec3 p){vec3 d=p-uCam;float t=length(d);d/=max(t,1e-3);t=min(t,uFar.x)+max(t-uFar.x,0.)*uFar.y;hzA=applyHaze(vec3(0.),uCam,d,t);hzT=max(applyHaze(vec3(1.),uCam,d,t)-hzA,0.);hzA*=mix(.75,.1,smoothstep(.55,1.,dot(d,uSunDir)));}
 `;
 export const FRAG=/*glsl*/`
 in vec3 hzT,hzA;
