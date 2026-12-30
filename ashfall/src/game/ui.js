@@ -91,7 +91,7 @@ export function createUI(ctx){
     // score and hull
     const mx=Math.max(m,SA.l+8),mr=Math.max(m,SA.r+8);txt(String(R.score).padStart(6,'0'),mx,m+24*u,36*u);txt((R.distance/1000).toFixed(2)+' KM'+(R.combo>1?'   ×'+R.combo:''),mx,m+46*u,12*u,'left',R.combo>1?OR:C,'m');
     // speed / altitude either side of the aiming mark
-    const dx=Math.min(W*.3,330*u),gx=(x,s,big,lab,al)=>{const d=al==='right'?-1:1;g.beginPath();g.moveTo(x,cy-20*u);g.lineTo(x,cy+22*u);g.strokeStyle=OR;g.stroke();txt(big,x+d*9*u,cy+13*u,27*u,al);txt(lab,x+d*9*u,cy-10*u,10*u,al,'#fff3dcb0','m')};
+    const dx=Math.min(W*.3,330*u),gx=(x,s,big,lab,al)=>{const d=al==='right'?-1:1;g.globalAlpha=DH.over(x+d*28*u,cy)?.16:1;g.beginPath();g.moveTo(x,cy-20*u);g.lineTo(x,cy+22*u);g.strokeStyle=OR;g.stroke();txt(big,x+d*9*u,cy+13*u,27*u,al);txt(lab,x+d*9*u,cy-10*u,10*u,al,'#fff3dcb0','m');g.globalAlpha=1};
     gx(cx-dx,1,String(Math.round(j.speed*3.6)),'KM/H','right');gx(cx+dx,1,String(Math.round(j.position.y)),'ALT M','left');
     if(!small){txt('G '+j.g.toFixed(1),cx-dx-9*u,cy+36*u,12*u,'right',j.g>7?WARN:C,'m');txt('M '+j.mach.toFixed(2),cx+dx+9*u,cy+36*u,12*u,'left',C,'m')}
     DH.draw(cx,cy,u,t,W,H); // against a fighter: its box and the lead circle take the place of the horizon bar and the path marker
