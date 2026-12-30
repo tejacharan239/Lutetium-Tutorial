@@ -66,13 +66,9 @@ export const PARTS={
   home(S,p){const st={got:0,total:0,note:p.note||'BELOW 100 M, ALONG THE RUNWAY',update(){S.mark('home',null,RUNWAY.X,20,BASE.Z,null);return over(S)}};return st},
 
   /** A real landing, coached step by step. After two missed approaches, or a minute and a half, a low pass will do. */
-  land(S,p){let end=null,leg=0,miss=0,t=0,down=false;const E=[{X:RUNWAY.X,Z:RUNWAY.Z0+2500,h:0},{X:RUNWAY.X,Z:RUNWAY.Z1-2500,h:Math.PI}];const st={got:0,total:0,note:'',down(){down=true},leg:()=>leg,end:()=>end,update(dt){t+=dt;const j=S.jet;if(down||j.onGround&&S.R.air)return true;
-        if(!end){const ok=e=>Math.abs(e.Z)<HALF-900,d=e=>Math.hypot(e.X-S.X,e.Z-S.Z);end=!ok(E[0])?E[1]:!ok(E[1])||d(E[0])<=d(E[1])?E[0]:E[1];leg=1}
-        const f=end.h?1:-1,to=(end.h?RUNWAY.Z1:RUNWAY.Z0),al=(to-S.Z)*f,side=Math.abs(S.X-RUNWAY.X),on=Math.abs(wrap(j.track-end.h))<.5; // al: metres before the threshold
-        if(leg===1){S.mark('lineup',null,end.X,150,end.Z,null,end.h);st.note='FLY TO THE START OF THE APPROACH';if(al>900&&(Math.hypot(S.X-end.X,S.Z-end.Z)<520||side<al*.18&&on&&al<2900))leg=2}
-        else{S.mark('home',null,RUNWAY.X,5,to+f*350,null);const thr=S.ctx.input.throttle;
-          st.note=j.phase==='land'?'HANDS OFF THE STICK. IT LANDS ITSELF':thr>.2&&j.speed>128?(COARSE?'PULL THE THROTTLE LEVER DOWN':'HOLD Z: THROTTLE DOWN'):side>90?'LINE UP WITH THE RUNWAY':al>750?'HOLD THIS LINE':j.position.y>105?'NOW GO DOWN BELOW 100 M':'KEEP IT STRAIGHT';
-          if(al<-(RUNWAY.Z0-RUNWAY.Z1)+300||side>700||al>-200&&!on&&al<1200){leg=0;end=null;miss++;if(miss===1)S.say('GO AROUND, KESTREL. TAKE YOUR TIME.')}}
-        if((miss>1||t>100)&&!st.easy){st.easy=true;S.say('THE WIND IS BAD. A LOW PASS OVER THE RUNWAY WILL DO.')}
-        return!!st.easy&&t>8&&over(S,90)}};return st},
+  land(S,p){const L=S.R.landing;let t=0,down=false,told=0;L.reset();const st={got:0,total:0,note:'',down(){down=true},end:()=>L.end,update(dt){t+=dt;const j=S.jet;if(down||j.onGround&&S.R.air)return true;
+        const m=L.mark;if(L.end&&m.kind)S.mark(m.kind,null,m.X,m.Y,m.Z,null,m.h);st.note=L.step==='hold'?'HANDS OFF THE STICK. IT LANDS ITSELF':'PULL THE THROTTLE DOWN, FLY THROUGH THE FRAMES';
+        if(L.misses>told){told=L.misses;if(told===1)S.say('GO AROUND, KESTREL. TAKE YOUR TIME.')}
+        if((L.misses>1||t>100)&&!st.easy){st.easy=true;S.say('THE WIND IS BAD. A LOW PASS OVER THE RUNWAY WILL DO.')}
+        return!!st.easy&&t>8&&over(S,90)&&j.phase!=='land'}};return st},
 };

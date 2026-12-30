@@ -74,7 +74,7 @@ export class Missiles{
   consider(m,dt){m.look-=dt;if(m.look>0||m.decoy||!m.target)return;m.look=.1;
     U.copy(m.target.position).sub(m.position);const d=U.length();U.multiplyScalar(1/d);const heat=(m.target.heat??(.55+.9*(m.target.boost||0)));
     for(const f of this.flares.a){if(!f.on||f.heat<.1)continue;V.copy(f.position).sub(m.position);const r=V.length();V.multiplyScalar(1/r);if(r>d*1.6)continue;const c=V.dot(U);if(c<.94)continue;
-      const ang=Math.acos(Math.min(1,c)),q=f.heat*1.6*(d*d)/(r*r+1),p=.13*Math.exp(-((ang/.16)**2))*q/(q+heat);if(this.rand()<p){m.decoy=f;return}}}
+      const ang=Math.acos(Math.min(1,c)),q=f.heat*1.6*(d*d)/(r*r+1),p=(m.owner==='hostile'?.24:.13)*Math.exp(-((ang/.16)**2))*q/(q+heat);if(this.rand()<p){m.decoy=f;return}}}
   fly(m,dt){const M=MISSILE,p=m.position,v=m.velocity;m.age+=dt;
     const burn=m.age-m.ignite;m.thrust=burn<0?0:burn<M.boost?M.boostF:burn<M.boost+M.sustain?M.sustainF:0;
     if(m.thrust)m.mass=Math.max(M.mass-M.fuel,m.mass-m.thrust/2450*dt); // Isp ~250 s

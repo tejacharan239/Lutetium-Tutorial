@@ -51,7 +51,7 @@ export function createMissions(ctx,R){
     /** One wave of raiders: w {air, guard, ace, side, far}. They fly at the asset; `guard` ones hunt the player. */
     wave(w,A){const a=A.h+(w.side||1)*(A.path?1.25:.75)+(S.r()-.5)*.5,D=w.far||2700,X=A.X-Math.sin(a)*D,Z=A.Z-Math.cos(a)*D,alt=Math.max(A.path&&A.kind==='transport'?A.y-20:250,A.y+40),out=[];
       for(const d of R.drones.spawn(w.air,X,Z,{rad:160,alt,prey:A}))out.push(d);if(w.guard)for(const d of R.drones.spawn(w.guard,X,Z,{rad:330,alt:alt+60,cX:A.X,cZ:A.Z}))out.push(d);if(w.ace)for(const d of R.drones.spawn(1,X,Z,{rad:420,alt:alt+90,ace:true,cX:A.X,cZ:A.Z}))out.push(d);
-      R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(8,R.flares+1);return out},
+      R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(R.maxFlares,R.flares+1);return out},
     hazard(l,avoid){hz={t:7,n:0,l,avoid}}};
   /** The river as a list of points to fly along, ending at the place. */
   function river(g,r){const w=PL.river(r,g),o=[];if(w){for(let i=0,s=1e9;i<w.pts.length;i++){if(i)s+=Math.hypot(w.pts[i][0]-w.pts[i-1][0],w.pts[i][1]-w.pts[i-1][1]);if(s>820||i===w.pts.length-1){o.push({X:w.pts[i][0],Z:w.pts[i][1],y:0});s=0}}}else o.push({X:g.X,Z:g.Z,y:0});return o}
@@ -106,7 +106,7 @@ export function createMissions(ctx,R){
 
   function finish(kind,why=''){const m=M.cur;after={t:kind==='done'?m.n>=0?6.5:0:3.4,kind,why,m};M.cur=null;sheet=m;part=null;wait=5;hz=null}
   function win(){const m=M.cur,b=m.def.bonus,pts=1000+250*M.level;for(const k in m.assets)m.stat.hp=Math.min(m.stat.hp,m.assets[k].hp);m.bonus=b&&b.ok(m.stat)?1:0;M.done++;streak++;
-    R.score+=pts+(m.bonus?500:0);R.hull=Math.min(1,R.hull+.25);R.missiles=Math.min(R.maxMissiles,R.missiles+3);R.flares=Math.min(8,R.flares+3);ctx.events.emit('mission',{state:'done',m});
+    R.score+=pts+(m.bonus?500:0);R.hull=Math.min(1,R.hull+.25);R.missiles=Math.min(R.maxMissiles,R.missiles+3);R.flares=Math.min(R.maxFlares,R.flares+3);ctx.events.emit('mission',{state:'done',m});
     if(m.n>=0){SV.d.done[m.id]=better(SV.d.done[m.id],{medal:m.medal||'bronze',bonus:m.bonus,t:Math.round(m.t)});delete SV.d.fails[m.id]}else SV.d.patrol=Math.max(SV.d.patrol,streak);SV.save();
     R.addToast((m.medal||'').toUpperCase()+' MEDAL   MISSION COMPLETE',pts,true);queue.length=0;for(const l of m.def.end||[])say(l);R.drones.calm();const g=m;finish('done');after.pts=pts;if(g.n<0){for(const t of g.ents)if(t.alive&&t.isTarget)t.link='off';M.level=Math.min(8,1+M.done)}}
   function lose(why){const m=M.cur;if(m.n>=0){SV.d.fails[m.id]=(SV.d.fails[m.id]||0)+1;SV.save()}streak=0;m.why=why;R.addToast('MISSION FAILED',0,true);queue.length=0;say(['TOWER',why+'. WE TRY AGAIN.'],true);R.drones.calm();ctx.events.emit('mission',{state:'failed',m});finish('failed',why)}
@@ -129,9 +129,10 @@ export function createMissions(ctx,R){
       for(const t of m.ents)if(t.link)t.quiet=t.link==='off'||!S.awake&&!alive(m.live[t.link]); // launchers without their radar
       const res=part.update(dt);if(d.beats)for(let i=0;i<d.beats.length;i++){const b=d.beats[i];if(!fired[i]&&(b.got!==undefined?part.got>=b.got&&part.got<part.total:m.stageT>=b.t)){fired[i]=true;for(const l of b.say||[])say(l)}}
       if(typeof res==='string')lose(fill(res));
-      else if(res){if(++m.stage>=m.stages){m.stage--;win()}else{R.score+=250;R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(8,R.flares+2);if(d.do!=='takeoff')R.addToast('OBJECTIVE DONE',250,true);stage()}}
+      else if(res){if(++m.stage>=m.stages){m.stage--;win()}else{R.score+=250;R.missiles=Math.min(R.maxMissiles,R.missiles+2);R.flares=Math.min(R.maxFlares,R.flares+2);if(d.do!=='takeoff')R.addToast('OBJECTIVE DONE',250,true);stage()}}
       else{sync2(m);talk(dt,m)}}
     if(hz)hazard(dt);
+    {const L=R.landing;if(R.guide&&L.end&&L.mark.kind&&m?.def.stages[m.stage]?.do!=='land')mark(L.mark.kind,null,L.mark.X,L.mark.Y,L.mark.Z,null,L.mark.h)} // free landings
     mark('base',null,RUNWAY.X,20,BASE.Z)};
   const alive=a=>{if(a)for(const t of a)if(t.alive)return true;return false};
   function hazard(dt){if((hz.t-=dt)<=0){hz=null;return}if((hz.n-=dt)>0)return;hz.n=.5;const o=ctx.physics.collapse?.(tower(hz.avoid));if(o){if(hz.l)say(hz.l,true);hz=null}}
@@ -140,8 +141,8 @@ export function createMissions(ctx,R){
   // What the tower says on its own account.
   function talk(dt,m){const j=J(),d=m.def.stages[m.stage].do;if(j.onGround)return;
     if(R.hull<.35)once('hull','YOU ARE LOSING PARTS, KESTREL. FLY LOW OVER THE RUNWAY AND WE PATCH YOU UP.',70);
-    if(R.missiles===0&&d!=='home'&&d!=='land'&&d!=='goto'&&d!=='gates')once('ammo','MISSILES ARE OUT. USE THE GUN, OR REARM OVER THE RUNWAY.',80);
-    if(R.missiles===0&&R.flares===0)once('flares','NO FLARES LEFT. TURN HARD WHEN THEY FIRE.',90);
+    if(R.missiles===0&&d!=='home'&&d!=='land'&&d!=='goto'&&d!=='gates')once('ammo','MISSILES ARE OUT. USE THE GUN WHILE THEY RELOAD, OR PASS LOW OVER THE RUNWAY.',80);
+    if(R.missiles===0&&R.flares===0)once('flares','NO FLARES FOR A FEW SECONDS. TURN HARD WHEN THEY FIRE.',90);
     // wandering off: the distance to the nearest marker keeps growing
     let n=1e9;for(const k of MK)if(k.kind!=='base'){const D=Math.hypot(k.X-S.X,k.Z-S.Z);if(D<n)n=D}if(n<far){far=n;away=0}else if(n>far+1500&&n>3500&&n<1e9&&R.missiles>0&&R.hull>.35){away+=dt;if(away>9){away=0;far=n;once('away','KESTREL, YOU ARE LEAVING THE AREA. FOLLOW THE MARKER.',45)}}}
 

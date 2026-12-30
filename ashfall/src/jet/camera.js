@@ -4,7 +4,7 @@ import {clamp,damp,smooth,lerp} from '../core/rng.js';
 const V=()=>new THREE.Vector3(),Y=new THREE.Vector3(0,1,0);
 export function createCamera(ctx,S,obj){
   const dir=V().set(0,0,-1),right=V(),up=V(),want=V(),pos=V(),tgt=V(),a=V(),b=V(),deadP=V(),deadV=V(),deadLook=V(),fromP=V(),q=new THREE.Quaternion(),q2=new THREE.Quaternion(),fromQ=new THREE.Quaternion(),gr={};
-  const off={x:0,y:0,vx:0,vy:0};let aimUp=0,boom=0,roll=0,fov=60,shake=0,duck=0,pull=1,low=0,t=0,fresh=true,mode='',ht=0,intro=1,fromF=60;
+  const off={x:0,y:0,vx:0,vy:0};let swing=0,aimUp=0,boom=0,roll=0,fov=60,shake=0,duck=0,pull=1,low=0,t=0,fresh=true,mode='',ht=0,intro=1,fromF=60;
   const C={reset(){fresh=true},shift(dx,dz){for(const p of[pos,deadP,deadLook,fromP]){p.x+=dx;p.z+=dz}},update,
     /** extra trauma 0..1, e.g. from the lead's own events */
     shake(x){shake=Math.min(1.4,shake+x)}};
@@ -26,8 +26,10 @@ export function createCamera(ctx,S,obj){
   function chase(cam,dt){const P=obj.position,vel=S.velocity,sp=S.speed,asp=cam.aspect,look=ctx.input.look,mv=smooth(12,45,sp);
     // look along the flight path; at taxi speed along the nose
     want.set(-Math.sin(S.heading),0,-Math.cos(S.heading)).multiplyScalar(1-mv);if(mv>0)want.addScaledVector(vel,mv/Math.max(1,sp));want.y*=S.assist?.86:1;if(want.lengthSq()<1e-3)want.copy(dir);want.normalize();
+    // during the flip the camera pans round level and looks up at the jet: never upside down, never over the top
+    const fl=S.flip;if(fl)want.set(fl.cam.x,fl.cam.y,fl.cam.z);swing=damp(swing,fl?1:0,fl?6:1.6,dt);
     // first order: trails a turn by a few degrees, never overshoots
-    if(fresh)dir.copy(want);else dir.lerp(want,1-Math.exp(-dt*(S.onGround?4.5:S.assist?6.5:5))).normalize();
+    if(fresh){dir.copy(want);swing=0}else dir.lerp(want,1-Math.exp(-dt*(S.onGround?4.5:fl?11:S.assist?6.5+4.5*swing:5+6*swing))).normalize();
     right.crossVectors(dir,Y);if(right.lengthSq()<1e-4)right.set(1,0,0);right.normalize();up.crossVectors(right,dir);
     // on the runway the camera sits low and close, then falls back with speed; it climbs away with the jet
     const g0=S.onGround?1:S.phase==='climb'?1-smooth(4,75,S.height):S.phase==='land'?.55*(1-smooth(5,70,S.height)):0;low=fresh?g0:damp(low,g0,g0>low?1.6:1.1,dt);
@@ -35,9 +37,9 @@ export function createCamera(ctx,S,obj){
     const wide=smooth(.55,1.7,asp),vf=lerp(72,57,wide),frac=lerp(.34,.19,wide),base=clamp(13/(2*Math.tan(vf*Math.PI/360)*asp*frac),25,50);
     const boostF=S.boost*smooth(20,90,sp);fov=fresh?vf:damp(fov,vf+clamp((sp-190)*.05,-5,7)*(1-low)+boostF*6+low*smooth(20,95,sp)*7,3.2,dt);
     // the jet slides ahead of the camera: sideways and vertical slip
-    const vr=vel.dot(right),vu=vel.dot(up),sx=clamp(-vr*.12,-4.5,4.5),sy=clamp(-vu*.085,-3,3);
+    const vr=vel.dot(right),vu=vel.dot(up),sx=clamp(-vr*.12,-4.5,4.5)*(fl?.4:1),sy=clamp(-vu*.085,-3,3)*(fl?.4:1);
     if(fresh){off.x=sx;off.y=sy;off.vx=off.vy=0;boom=0;roll=0;duck=0;pull=1}else for(let k=Math.ceil(dt/.012),d=dt/k,i=0;i<k;i++){const w=11;off.vx+=((sx-off.x)*w*w-2*w*off.vx)*d;off.x+=off.vx*d;off.vy+=((sy-off.y)*w*w-2*w*off.vy)*d;off.y+=off.vy*d}
-    boom=damp(boom,(clamp((sp-190)*.035,-3,4)*(1-low)+boostF*2.2-S.brake*2)*(1-low*.4),2.4,dt);const back=lerp(base,base*lerp(.70,1.0,smooth(0,85,sp)),low)+boom;
+    boom=damp(boom,(clamp((sp-190)*.035,-3,4)*(1-low)+boostF*2.2-S.brake*2)*(1-low*.4),2.4,dt);const back=swing*5+lerp(base,base*lerp(.70,1.0,smooth(0,85,sp)),low)+boom;
     let hgt=lerp(lerp(7.2,6.2,wide),lerp(1.9,3.0,smooth(0,90,sp)),low);if(low<.6){const room=headroom(hgt,back);duck=fresh?hgt-room:damp(duck,hgt-room,hgt-room>duck?16:2.2,dt)}else duck=damp(duck,0,4,dt);hgt-=duck;
     // attacking something on the ground: the camera rises so that our own jet does not cover the target
     {const L=ctx.rules?.lock,g=L&&L.alive&&!S.onGround&&L.position.y<P.y-25&&L.kind!=='drone';aimUp=fresh?0:damp(aimUp,g?1:0,g?2.6:1.8,dt);hgt+=aimUp*lerp(5.4,4.6,wide)*(1-Math.min(1,duck/3))}
@@ -47,7 +49,7 @@ export function createCamera(ctx,S,obj){
     // something solid between the jet and the camera: move in front of it at once, ease back out
     a.copy(P);a.y+=1.6;b.copy(pos).sub(a);const L=b.length();b.divideScalar(L);const hit=ray(a,b,L+1)-1,pl=hit<L?Math.max(.22,hit/L):1;pull=fresh||pl<pull?pl:damp(pull,pl,1.8,dt);if(pull<.995)pos.lerpVectors(a,pos,pull);
     floor(pos);cam.up.copy(Y);cam.position.copy(pos);cam.lookAt(tgt);
-    const bank=S.barrel||S.onGround?0:clamp(S.bank,-1.5,1.5);roll=fresh?0:damp(roll,S.assist?bank*.18:bank*.45,9,dt);cam.rotateZ(look?roll:-roll);
+    const bank=S.barrel||S.onGround||fl?0:clamp(S.bank,-1.5,1.5);roll=fresh?0:damp(roll,S.assist?bank*.18:bank*.45,9,dt);cam.rotateZ(look?roll:-roll);
     if(intro<1){intro=Math.min(1,intro+dt/1.5);const k=smooth(0,1,intro);q.copy(cam.quaternion);cam.position.lerpVectors(fromP,pos,k);cam.quaternion.copy(fromQ).slerp(q,k);if(intro<1)fov=lerp(fromF,fov,k)}
     const run=S.onGround?S.rumble*.34*smooth(5,90,sp)+S.ab*.10+(S.struts[1]>.3?.2:0):0;
     shakeIt(cam,dt,S.buffet*(S.assist?.12:.30)+.016*(sp/230)**2+boostF*.07+S.brake*.05*mv+run+ctx.weather.wind*.0018);fresh=false}

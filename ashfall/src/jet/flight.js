@@ -1,5 +1,6 @@
 // Six-degree-of-freedom flight dynamics and control laws. No DOM, no WebGL, no three.js: runs under node (see selftest.mjs).
 // Body axes: +x right wing, +y up through the canopy, -z nose. Body rates: +x nose up, +y nose left, -z roll right.
+import {findFlip,FLIP} from './flip.js';
 const {sin,cos,atan2,sqrt,abs,min,max,exp,sign,PI}=Math;
 const clamp=(x,a,b)=>x<a?a:x>b?b:x,lerp=(a,b,t)=>a+(b-a)*t,sat=x=>clamp(x,0,1),smooth=(a,b,x)=>{const t=sat((x-a)/(b-a));return t*t*(3-2*t)};
 export const G=9.81;
@@ -18,9 +19,15 @@ export const ASSIST={rollAuthority:1.6,maxRoll:6.2,gMax:9,gMin:-3,pitchAuthority
   vMin:95,vMax:250,vCruise:190,vBoost:320,vBrake:110,vLand:78,
   // Path control: the stick commands turn rate and climb angle. The wing does what it can, `aug` (direct force, m/s2) supplies the rest,
   // so the jet goes where it is pointed and stops turning when the stick is released. bank = what full stick looks like.
-  turn:.4538,aTurn:96,bank:1.135,vClimb:54,steep:.60,kGam:6.5,aPitch:115,aug:150};
+  turn:.4538,aTurn:96,bank:1.135,
+  hard:.62,aHard:128, // stick held at its stop for a moment: the turn tightens to this (comes round on an enemy), gentle steering is unchanged
+  vClimb:54,steep:.60,kGam:6.5,aPitch:115,aug:150};
 // Undercarriage. y = wheel contact with the strut fully extended; k N/m, c N s/m.
 export const GEAR=[{x:0,y:-2.30,z:-4.9,k:167e3,c:15e3,steer:1},{x:-1.75,y:-2.33,z:.95,k:366e3,c:46e3},{x:1.75,y:-2.33,z:.95,k:366e3,c:46e3}];
+// Landing: how far out the assistance takes over (m before the threshold), the two approach paths, and how much runway it wants after touchdown and for a take-off.
+// The path from the city side is steeper and ends further in: a crane stands 94 m high, 950 m before that threshold.
+export const LAND={reach:3300,room:1100,roll:850,out:{slope:.062,aim:260},city:{slope:.080,aim:520}};
+export const glide=(al,city)=>{const p=city?LAND.city:LAND.out;return max(0,al+p.aim)*p.slope};
 export const VR=78,VAUTO=95; // rotation speed with the stick back, and by itself
 export const BOOST={drain:8,fill:12}; // seconds
 export const DIRECT={maxRoll:4.4,gMax:9,gMin:-3,brakeDrag:.10};
@@ -47,8 +54,11 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
   const S={position:vec(),quaternion:quat(),velocity:vec(0,0,-230),omega:vec(),
     speed:230,mach:.68,g:1,aoa:0,beta:0,throttle:.6,ab:0,boost:0,fuel:1,brake:0,barrel:0,assist:true,buffet:0,gLat:0,qbar:0,
     controls:{aileron:0,stab:0,rudder:0,lef:0,flap:0,airbrake:0}, // -1..1 (lef, flap, airbrake 0..1), actual surface positions
-    bank:0,pitchAngle:0,heading:0,track:0,onGround:false,gear:0,gearDown:false,flaps:0,phase:'fly',struts:[0,0,0],steer:0,wheelSpeed:0,height:0,rumble:0,sink:0};
+    bank:0,pitchAngle:0,heading:0,track:0,onGround:false,gear:0,gearDown:false,flaps:0,phase:'fly',struts:[0,0,0],steer:0,wheelSpeed:0,height:0,rumble:0,sink:0,
+    landOK:true,app:{al:1e9,off:0,line:0,want:0,ahead:0}, // set landOK=false to keep the long-range landing help out of a fight; app: where the jet is on its approach
+    flip:null}; // {t,T,kind,cam{x,y,z}} while the one-tap flip runs
   // internal state
+  let turnTo=0,shy=0,pull=0,levIn=0,plan=null,flT=0,flArm=false,flHold=0,flEnd=-9,aimT=0,aimG=0,rec=0,hardT=0,kick=[0,0,0],lvLand=0;const fo=new Float64Array(17),fw=[0,0,0],fb=[0,0,0];
   let pIn=0,rIn=0,rollDir=0,rollT=0,rollA=0,gamRef=0,holdC,holdH,wR=0,gT=0,tHold=0,augF=1,airT=0,loadT=0,commit=false,hist=0,spool=.6,abLag=0,boostLock=false,stallT=0,t=0,gCmdF=1;
   const F={S,event:null, // event(name,data): takeoff, touchdown, gear
     /** Scene position, heading, speed. ground: stand on the wheels at height y, brakes on, engines idling. */
@@ -57,16 +67,50 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
       S.velocity.x=-sin(heading)*speed;S.velocity.y=0;S.velocity.z=-cos(heading)*speed;S.omega.x=S.omega.y=S.omega.z=0;
       S.speed=speed;S.mach=speed/340;S.g=1;S.aoa=.02;S.beta=0;S.throttle=spool=ground?.12:.55;S.ab=abLag=0;S.boost=0;S.fuel=1;S.brake=0;S.barrel=0;S.buffet=0;boostLock=false;
       S.onGround=ground;S.gear=ground?1:0;S.gearDown=ground;S.flaps=ground?1:0;S.phase=ground?'park':'fly';S.steer=S.wheelSpeed=S.rumble=S.sink=0;S.struts.fill(0);S.heading=S.track=heading;S.bank=S.pitchAngle=0;
-      Object.assign(S.controls,{aileron:0,stab:0,rudder:0,lef:0,flap:0,airbrake:0});pIn=rIn=rollDir=rollT=rollA=wR=gT=tHold=airT=loadT=hist=0;gCmdF=1;t=0;holdC=holdH=undefined;augF=1;commit=false;
+      Object.assign(S.controls,{aileron:0,stab:0,rudder:0,lef:0,flap:0,airbrake:0});pIn=rIn=rollDir=rollT=rollA=wR=gT=tHold=airT=loadT=hist=0;gCmdF=1;t=0;holdC=holdH=undefined;augF=1;commit=false;plan=S.flip=null;aimT=rec=hardT=shy=pull=0;flEnd=-9;
       if(ground&&env){const e=F.event;F.event=null;for(let i=0;i<240;i++)step(1/120,{pitch:0,roll:0},env);F.event=e;S.position.x=x;S.position.z=z}},
-    startBarrel(d){if(rollDir||S.onGround||S.height<12&&S.phase!=='fly')return false;rollDir=d<0?-1:1;rollT=0;rollA=0;return true},step};
+    startBarrel(d){if(rollDir||plan||S.onGround||S.height<12&&S.phase!=='fly')return false;rollDir=d<0?-1:1;rollT=0;rollA=0;return true},
+    /** The one-tap flip. w: {ceiling,V1,aim,free(ax,ay,az,bx,by,bz,r),ground(x,z)}, scene coordinates (flip.js). Returns {ok,kind,aimed,T} or {why}: '' = a tap that needs no answer. */
+    startFlip(w){if(plan||rollDir||t-flEnd<.6)return{why:''};if(S.onGround)return{why:'TAKE OFF FIRST'};if(S.phase==='land')return{why:'NO FLIP WHILE LANDING'};if(S.phase!=='fly')return{why:'TOO LOW TO FLIP'};
+      const W=S.velocity,P=S.position,V=S.speed,r=findFlip({x:P.x,y:P.y,z:P.z,V,gam:Math.asin(clamp(W.y/max(1,V),-1,1)),chi:W.x*W.x+W.z*W.z>100?atan2(-W.x,-W.z):S.track,alpha:S.aoa,bank:S.bank},{...w,height:S.height});if(!r.plan)return{why:r.why};
+      plan=r.plan;flT=0;flArm=max(abs(pIn),abs(rIn))<.5;flHold=0;kick[0]=kick[1]=kick[2]=0;fw[0]=W.x;fw[1]=W.y;fw[2]=W.z;
+      plan.at(0,fo);const q=S.quaternion;basis(fo,Qa);mulc(Qa,q,Qe); // attitude the jet has beyond the plan: blended out
+      const a=abs(plan.tilt),kind=a<.1?'loop':a>3?'split':a>1.3?'turn':'lean';S.flip={t:0,T:plan.T,kind,end:plan.end,chi1:plan.chi1,gam1:plan.gam1,aimed:!!plan.aimed,cam:{x:fo[13],y:fo[14],z:fo[15]}};return{ok:true,kind,aimed:!!plan.aimed,T:plan.T}},step};
   const setQ=(x,y,z,w)=>{const q=S.quaternion;if(q.set)q.set(x,y,z,w);else{q.x=x;q.y=y;q.z=z;q.w=w}};
+
+  // small quaternion helpers for the flip: arrays x,y,z,w
+  const Qa=[0,0,0,1],Qb=[0,0,0,1],Qe=[0,0,0,1],Qp=[0,0,0,1];
+  function basis(f,o){const nx=f[6],ny=f[7],nz=f[8],ux=f[9],uy=f[10],uz=f[11],rx=ny*uz-nz*uy,ry=nz*ux-nx*uz,rz=nx*uy-ny*ux; // right, up, tail
+    const a=rx,b=ux,c=-nx,d=ry,e=uy,g=-ny,h=rz,i=uz,j=-nz,T=a+e+j;let k;if(T>0){k=.5/sqrt(T+1);o[3]=.25/k;o[0]=(i-g)*k;o[1]=(c-h)*k;o[2]=(d-b)*k}else if(a>e&&a>j){k=2*sqrt(1+a-e-j);o[3]=(i-g)/k;o[0]=.25*k;o[1]=(b+d)/k;o[2]=(c+h)/k}else if(e>j){k=2*sqrt(1+e-a-j);o[3]=(c-h)/k;o[0]=(b+d)/k;o[1]=.25*k;o[2]=(g+i)/k}else{k=2*sqrt(1+j-a-e);o[3]=(d-b)/k;o[0]=(c+h)/k;o[1]=(g+i)/k;o[2]=.25*k}}
+  const mul=(ax,ay,az,aw,bx,by,bz,bw,o)=>{o[0]=aw*bx+ax*bw+ay*bz-az*by;o[1]=aw*by-ax*bz+ay*bw+az*bx;o[2]=aw*bz+ax*by-ay*bx+az*bw;o[3]=aw*bw-ax*bx-ay*by-az*bz};
+  const mulc=(a,q,o)=>{mul(-a[0],-a[1],-a[2],a[3],q.x,q.y,q.z,q.w,o);if(o[3]<0)for(let i=0;i<4;i++)o[i]=-o[i]}; // conj(a)*q, the short way
+  /** One step of the flip: the plan is flown exactly; blasts and scrapes on the way are added and fade. */
+  function flipStep(dt,cmd,env){const P=S.position,W=S.velocity,O=S.omega,U=S.controls;t+=dt;const p1=clamp(cmd.pitch||0,-1,1),r1=clamp(cmd.roll||0,-1,1);pIn+=(p1-pIn)*(1-exp(-dt*26));rIn+=(r1-rIn)*(1-exp(-dt*30));
+    kick[0]+=W.x-fw[0];kick[1]+=W.y-fw[1];kick[2]+=W.z-fw[2];const kd=exp(-dt*2.2);for(let i=0;i<3;i++)kick[i]*=kd;const kn=sqrt(kick[0]**2+kick[1]**2+kick[2]**2);
+    const T0=flT;flT=min(plan.T,flT+dt);S.flip.t=flT;plan.at(flT,fo);const V=fo[12],a0=W.x,a1=W.y,a2=W.z;
+    W.x=fo[0]*V+kick[0];W.y=fo[1]*V+kick[1];W.z=fo[2]*V+kick[2];P.x+=W.x*dt;P.y+=W.y*dt;P.z+=W.z*dt;fw[0]=W.x;fw[1]=W.y;fw[2]=W.z;
+    // load along the lift axis, as the pilot feels it
+    const id=1/dt,gn=((W.x-a0)*id*fo[9]+((W.y-a1)*id+G)*fo[10]+(W.z-a2)*id*fo[11])/G;S.gPath=gn;S.gFelt=clamp(gn,-4,9.6);S.gRaw=clamp(gn,-3,9);S.g+=(S.gFelt-S.g)*(1-exp(-dt*12));
+    // attitude: the plan, with the difference at the start blended out over 0.55 s
+    basis(fo,Qa);const e=1-smooth(0,.55,flT);let ex=Qe[0],ey=Qe[1],ez=Qe[2],ew=Qe[3];const m=sqrt(ex*ex+ey*ey+ez*ez);if(m>1e-6){const h=atan2(m,ew)*e,k=sin(h)/m;ex*=k;ey*=k;ez*=k;ew=cos(h)}
+    mul(Qa[0],Qa[1],Qa[2],Qa[3],ex,ey,ez,ew,Qb);const q=S.quaternion;Qp[0]=q.x;Qp[1]=q.y;Qp[2]=q.z;Qp[3]=q.w;mul(-Qp[0],-Qp[1],-Qp[2],Qp[3],Qb[0],Qb[1],Qb[2],Qb[3],fb);const s=(fb[3]<0?-2:2)*id;O.x=fb[0]*s;O.y=fb[1]*s;O.z=fb[2]*s;setQ(Qb[0],Qb[1],Qb[2],Qb[3]);
+    // full reheat, surfaces at work, shaking
+    spool+=clamp(1-spool,-.9*dt,2.4*dt);const abw=smooth(.05,.35,flT)*(1-.55*smooth(plan.T-.5,plan.T,flT));abLag+=(abw-abLag)*(1-exp(-dt*9));S.throttle=spool;S.ab=abLag;S.boost+=(.75*abw-S.boost)*(1-exp(-dt*5));S.fuel=sat(S.fuel+dt/BOOST.fill);boostLock=false;S.barrel=0;
+    const go=(k,v,r)=>{U[k]+=(v-U[k])*(1-exp(-dt*r))};go('stab',clamp(O.x*.45,-1,1),18);go('aileron',clamp(-O.z*.28,-1,1),18);go('rudder',clamp(-O.y*.6,-1,1),12);go('lef',.9*smooth(0,.4,flT)*(1-smooth(plan.T-.6,plan.T,flT)),9);go('flap',.25*(1-flT/plan.T),6);go('airbrake',0,6);
+    S.buffet+=(.62*smooth(3,8,S.g)-S.buffet)*(1-exp(-dt*8));S.brake=U.airbrake;S.speed=sqrt(W.x*W.x+W.y*W.y+W.z*W.z);S.mach=S.speed/340;S.aoa=fo[16];S.beta=0;S.qbar=.5*density(P.y)*S.speed**2;
+    const rx=1-2*(Qb[1]**2+Qb[2]**2),ry=2*(Qb[0]*Qb[1]+Qb[3]*Qb[2]),uy=1-2*(Qb[0]**2+Qb[2]**2),bx=2*(Qb[0]*Qb[2]+Qb[3]*Qb[1]),by=2*(Qb[1]*Qb[2]-Qb[3]*Qb[0]),bz=1-2*(Qb[0]**2+Qb[1]**2);S.bank=atan2(-ry,uy);S.pitchAngle=Math.asin(clamp(-by,-1,1));if(bx*bx+bz*bz>.02)S.heading=atan2(bx,bz);if(W.x*W.x+W.z*W.z>400)S.track=atan2(-W.x,-W.z);
+    const gr=env.ground?env.ground(P.x+(env.ox||0),P.z+(env.oz||0)):GR;S.height=P.y-(gr.y||0)-2.15;S.gear=max(0,S.gear-dt/4);S.gearDown=false;S.flaps=max(0,S.flaps-dt/3.5);S.edge=0;S.sinkLast=-W.y;const c=S.flip.cam;c.x=fo[13];c.y=fo[14];c.z=fo[15];
+    // a strong push on the stick takes the jet back, except on the way down of a flip through the floor when there is no height to spare
+    const st=max(abs(p1),abs(r1));if(st<.5)flArm=true;flHold=flArm&&st>.75?flHold+dt:0;const low=abs(plan.tilt)>3&&S.height<320&&flT<plan.T-.4;
+    if(flT>=plan.T)endFlip(false);else if(flHold>.16&&!low||kn>24)endFlip(true)}
+  function endFlip(cut){const W=S.velocity,g=Math.asin(clamp(W.y/max(1,S.speed),-1,1));aimT=cut?0:FLIP.hold;aimG=plan.gam1;plan=S.flip=null;flEnd=t;gT=g;wR=0;holdC=holdH=undefined;gCmdF=clamp(S.g,-1,4);augF=1;gamRef=g;hist=0;rec=cut?1.6:0;rollDir=0;say('flip',{done:!cut})}
 
   const say=(n,d)=>F.event?.(n,d),NOWIND={x:0,y:0,z:0},GR={y:0,kind:'runway'};
   function setGear(d){if(S.gearDown===d)return;S.gearDown=d;say('gear',{down:d})}
   /** cmd: {pitch,roll,boost,brake}
    *  env: {ceiling, wind{x,y,z}?, gust?, ox,oz (scene -> absolute), edge? (map half size), ground?(X,Z)->{y,kind}, strip?{X,Z0,Z1,width,heading} } */
   function step(dt,cmd,env){
+    if(plan){flipStep(dt,cmd,env);return}
     const lever=cmd.throttle; // 0..1, or undefined (tests, title): then the cruise setting
     t+=dt;const A=S.assist?ASSIST:DIRECT,P=S.position,Q=S.quaternion,W=S.velocity,O=S.omega,U=S.controls;
     // ---- frame
@@ -88,7 +132,10 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     const ground=S.onGround,flySide=S.phase==='climb'||S.phase==='land';
     // On the ground the boost button (or a pull on the stick) commits to the take-off; the brake takes it back.
     if(ground){const lv=lever??0,go=lever===undefined?(cmd.boost||(cmd.pitch||0)>.3)&&S.phase!=='rollout'||S.phase==='rollout'&&cmd.boost:cmd.boost||lv>.12&&(S.phase!=='rollout'||lv>.5);
-      if(go&&!cmd.brake&&S.phase!=='go'){S.phase='go';commit=true;hist=0}if((cmd.brake||lever!==undefined&&!cmd.boost&&lv<=.12)&&S.phase==='go'){S.phase='stop';commit=false}
+      const q=S.app;q.ahead=env.strip?abs(wrap(S.heading-env.strip.heading))<PI/2?AZ-env.strip.Z1:env.strip.Z0-AZ:1e9;
+      if(go&&!cmd.brake&&S.phase!=='go'&&S.phase!=='turn'){if(env.strip&&q.ahead<LAND.roll&&gv<12&&abs(AX-env.strip.X)<60&&AZ<env.strip.Z0+60&&AZ>env.strip.Z1-60){S.phase='turn';turnTo=abs(wrap(S.heading-env.strip.heading))<PI/2?env.strip.heading+PI:env.strip.heading}else{S.phase='go';commit=true;hist=0}}
+      if(S.phase==='turn'){if(!go||cmd.brake)S.phase='stop';else if(abs(wrap(S.heading-turnTo))<.035){S.phase='go';commit=true;hist=0}}
+      if((cmd.brake||lever!==undefined&&!cmd.boost&&lv<=.12)&&S.phase==='go'){S.phase='stop';commit=false}
       if((S.phase==='rollout'||S.phase==='stop')&&gv<.4)S.phase='park'}
     else if(S.phase==='climb'&&(cmd.brake||gv>172||lever!==undefined&&lever<.55))commit=false;
     // reheat tank: free during the take-off, then drains while the button is held and refills when it is not
@@ -109,11 +156,11 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     let want; // demanded thrust
     if(ground){ // heavy at first, then pulling hard; fades with speed like a real take-off roll
       const go=S.phase==='go',hold=go&&hist<.55;if(go)hist+=dt;
-      const creep=S.phase==='park'&&abs(rIn)>.15?clamp((7-gv)*1.5,0,2.2):0; // steer while parked: taxi slowly round
+      const creep=S.phase==='turn'?clamp((4.2-gv)*1.5,-1,2.2):S.phase==='park'&&abs(rIn)>.15?clamp((7-gv)*1.5,0,2.2):0; // steer while parked: taxi slowly round
       const pw=lever===undefined||cmd.boost?1:sat((lever-.08)/.72);want=go?hold?abT*.9*pw:Df*(pw>.3?1:pw/.3)+(AC.m*max(5.6,13-.104*gv)+3e3)*pw:creep?AC.m*creep+3e3:milT*.12;
       U.airbrake+=(((S.phase==='rollout'||S.phase==='stop')&&gv>25?1:0)-U.airbrake)*(1-exp(-dt*3));
     }else if(S.assist||env.autoThrottle){
-      const land=S.phase==='land',vt=boosting?ASSIST.vBoost:land?ASSIST.vLand:braking?ASSIST.vBrake:lever===undefined?ASSIST.vCruise:ASSIST.vMin+(ASSIST.vMax-ASSIST.vMin)*lever,dragNow=Df+AC.m*G*(W.y/Vg);
+      const land=S.phase==='land',vt=boosting?ASSIST.vBoost:land?ASSIST.vLand+clamp((S.app.al-700)*.035,0,62):braking?ASSIST.vBrake:lever===undefined?ASSIST.vCruise:ASSIST.vMin+(ASSIST.vMax-ASSIST.vMin)*lever,dragNow=Df+AC.m*G*(W.y/Vg);
       want=dragNow+AC.m*clamp((vt-gv)*(boosting?1.1:.6),-30,boosting?48:30);
       if(!boosting)want=min(want,milT*(1.3+3*smooth(28,75,vt-gv))); // light reheat holds speed in hard turns, full reheat after a big loss
       const over=gv-vt;U.airbrake+=(sat(braking||land&&over>4?over*.1+.5:over>8?(over-8)*.03:0)-U.airbrake)*(1-exp(-dt*6));
@@ -134,27 +181,30 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     const hx=W.x/Vg,hy=W.y/Vg,hz=W.z/Vg,Vh=max(4,sqrt(W.x*W.x+W.z*W.z)),chi=Vh>6?atan2(-W.x,-W.z):S.heading;
     // map edge: turn back towards the middle, more firmly the further out
     let edge=0,edgeW=0;if(env.edge&&!ground){const m=max(abs(AX),abs(AZ)),k=smooth(env.edge-650-max(0,Vg-190)*4,env.edge-150-max(0,Vg-190)*2,m);if(k>0){const e=wrap(chi-atan2(AX,AZ));edge=k*smooth(.5,1.2,abs(e));edgeW=k*clamp(e*1.3,-1,1)}}
-    const strip=env.strip;let line=0,axis=0;if(strip){const d0=wrap(chi-strip.heading);axis=abs(d0)<PI/2?strip.heading:strip.heading+PI;line=wrap(chi-axis)}
+    const strip=env.strip;let line=0,axis=0;if(strip){const d0=wrap(chi-strip.heading);axis=abs(d0)<PI/2?strip.heading:strip.heading+PI;line=wrap(chi-axis);const f=axis===strip.heading?1:-1,q=S.app;q.al=f>0?AZ-strip.Z0:strip.Z1-AZ;q.off=f*(AX-strip.X);q.line=line;q.axis=axis;q.city=f<0;q.want=glide(q.al,q.city)}
     if(ground){ // on the wheels: hold the attitude the struts give until it is time to rotate
       pCmd=0;nCmd=0;thT=0;const up=S.phase==='go'&&(gv>VR&&pIn>.12||gv>VAUTO);if(up)thT=.185*(gv>VAUTO?1:clamp(pIn*1.4,.5,1));
     }else if(S.assist){
       // ---- turn: stick = turn rate, quick to start, a touch softer to stop, then hold exactly that track
       const land=S.phase==='land',climb=S.phase==='climb',slow=sat((gv-60)/110)*.55+.45,wMax=min(ASSIST.turn,ASSIST.aTurn/Vg)*(flySide?slow*sat(.25+S.height/30):1);
-      let cmdW=rIn*wMax;if(edge>0){if(cmdW*edgeW<0)cmdW*=1-edge;cmdW=clamp(cmdW+edgeW*wMax*edge,-wMax,wMax)}
-      wR+=(cmdW-wR)*(1-exp(-dt*(abs(cmdW)>abs(wR)||cmdW*wR<0?22:9.5)));
+      hardT=abs(rIn)>.93&&!flySide?min(1,hardT+dt/.55):max(0,hardT-dt*5);
+      let cmdW=rIn*lerp(wMax,max(wMax,min(ASSIST.hard,ASSIST.aHard/Vg)),smooth(.25,1,hardT));if(edge>0){if(cmdW*edgeW<0)cmdW*=1-edge;cmdW=clamp(cmdW+edgeW*wMax*edge,-wMax,wMax)}
+      wR+=(cmdW-wR)*(1-exp(-dt*(abs(cmdW)>abs(wR)||cmdW*wR<0?22:9.5+18*max(0,abs(wR)-wMax))));
       let w=wR;
       if(abs(cmdW)>.004)holdC=undefined;else if(holdC===undefined&&abs(wR)<.05)holdC=chi-wR/9.5;
-      if(holdC!==undefined){if((land||climb&&S.height<25)&&strip&&abs(line)<.44&&abs(rIn)<.02){ // drift onto the centreline
-          const offX=(AX-strip.X)*cos(axis)-(AZ-(strip.Z0+strip.Z1)/2)*sin(axis);if(abs(offX)<90)holdC=axis+clamp(offX*(land?.012:.004),-.10,.10)}
-        const e=wrap(chi-holdC);if(abs(e)>.09&&!land&&!climb)holdC=undefined;else w+=clamp(e*(land?1.6:4),-.16,.16)}
+      if(holdC!==undefined){if((land||climb&&S.height<25)&&strip&&abs(line)<(land?1.3:.44)&&abs(rIn)<.02){ // drift onto the centreline
+          const offX=(AX-strip.X)*cos(axis)-(AZ-(strip.Z0+strip.Z1)/2)*sin(axis);if(land)holdC=axis+clamp(offX*.012/(1+abs(offX)/70),-.42,.42)*(S.height<14?.5:1);else if(abs(offX)<90)holdC=axis+clamp(offX*.004,-.10,.10)}
+        const e=wrap(chi-holdC);if(abs(e)>.09&&!land&&!climb)holdC=undefined;else w+=clamp(e*(land?1.6:4),land?-.34:-.16,land?.34:.16)}
       // ---- climb: stick = flight path angle; held hard it steepens; centred it levels off and holds the height
       const push=abs(pIn)>.92&&!climb&&!land;tHold=push?tHold+dt:0; // only a stick held hard at its stop steepens the climb, slowly
      const vyM=ASSIST.vClimb*min(1.25,Vg/190),g1=Math.asin(min(.8,vyM/Vg));
       let gc=pIn*g1;if(push)gc=sign(pIn)*lerp(g1,ASSIST.steep,smooth(.9,3.2,tHold))*abs(pIn);
+      if(aimT>0){aimT-=dt;if(abs(pIn)>.05||land||climb)aimT=0;else{gc=aimG;holdH=undefined}}
+      if(rec>0){rec-=dt;if(abs(gT)<.12)rec=0}
       if(abs(pIn)>.02||abs(P.y-holdH)>6)holdH=undefined;
-      if(abs(pIn)<=.02){const h=S.height;
+      if(abs(pIn)<=.02&&!(aimT>0)){const h=S.height;
         if(climb){if(h>115)S.phase='fly';gc=.18*smooth(-1,6,h)*sat((gv-70)/25)+.02}
-        else if(land)gc=-min(4.6,1.15+.20*max(0,h))/Vg;
+        else if(land){const q=S.app,over=h-q.want;gc=q.al>-150&&(q.al>250||h>30)?clamp(-(q.city?LAND.city:LAND.out).slope-over*.0016,-.15,over<-10?clamp(-over*.004,0,.15):0):-min(7,1.15+.20*max(0,h))/Vg}
         else if(holdH===undefined&&abs(W.y)<4)holdH=P.y+W.y/ASSIST.kGam;
         if(holdH!==undefined&&!climb&&!land)gc=clamp((holdH-P.y)*2.2,-14,14)/Vg}
       else if(climb&&(S.height>115||S.height>30&&pIn<-.1))S.phase='fly';else if(climb)gc=max(gc,.10*sat((gv-70)/25));
@@ -162,9 +212,9 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
       gc=min(gc,(env.ceiling-25-P.y)*.9/Vg);gc=min(gc,.03+.9*sat((gv-72)/70)); // no zoom into a stall
       if(climb)gc=clamp(gc,-.02,.21); // take-off: 12 degrees at most until 115 m, whatever the thumb does
       // the flight path bends smoothly: limited rate, softer still just after lift-off
-      {const lim=climb?.16:land?.5:.55,want=(gc-gT)*(climb?3:9);gT+=clamp(want,-lim,lim)*dt}
+      {const lim=climb?.16:land?.5:rec>0?1.3:.55,want=(gc-gT)*(climb?3:9);gT+=clamp(want,-lim,lim)*dt}
       const gam=Math.asin(clamp(hy,-1,1)),cg=cos(gam);
-      wantR=Vh*w;wantU=Vg*clamp(ASSIST.kGam*(gT-gam),-ASSIST.aPitch/Vg,ASSIST.aPitch/Vg);
+      wantR=Vh*w;wantU=Vg*clamp(ASSIST.kGam*(gT-gam),-(rec>0?1.8:1)*ASSIST.aPitch/Vg,(rec>0?1.8:1)*ASSIST.aPitch/Vg);
       pathOn=true;pnx=cos(chi);pnz=-sin(chi);mx=sin(chi)*hy;my=cg;mz=cos(chi)*hy; // right, and up across the path
       const aLat=wantR,lift=wantU+G*cg;
       // Bank shows the pilot's intent, not the bookkeeping of forces: no roll to the far side to stop a turn.
@@ -262,9 +312,10 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
 
     /** Forces of the wheels on the airframe: spring, damper, bump stop, rolling and braking friction, cornering. */
     function wheels(){const soft=gr.kind==='grass'||gr.kind==='dirt'||gr.kind==='park'||gr.kind==='rubble',wetK=1-.35*(env.wet||0);
-      const parked=(S.phase==='park'&&abs(rIn)<=.15)||S.phase==='go'&&hist<.55,auto=S.phase==='rollout'?.24:S.phase==='stop'?.5:0,bk=parked?.6:max(auto,cmd.brake?.42*wetK:0);
+      const parked=(S.phase==='park'&&abs(rIn)<=.15)||S.phase==='go'&&hist<.55,auto=S.phase==='rollout'?.36:S.phase==='stop'?.5:0,bk=parked?.6:max(auto,cmd.brake?.42*wetK:0);
       // nose wheel: what gives the wanted yaw rate, plus a gentle pull to the centreline and heading damping
       let yaw=-rIn*(gv<12?.42:.42*12/gv+.05);if(strip&&abs(rIn)<.05&&gv>8&&abs(line)<.5&&gr.kind==='runway'){const off=(AX-strip.X)*cos(axis)-(AZ-(strip.Z0+strip.Z1)/2)*sin(axis);yaw=clamp((clamp(off*.012,-.07,.07)-wrap(S.heading-axis))*2.2,-.3,.3)}
+      if(S.phase==='turn')yaw=clamp(wrap(turnTo-S.heading)*1.6,-.62,.62);
       const st=clamp(yaw*5.85/max(3,gv)+(yaw-O.y)*.05,-.9,.9);S.steer+=(st-S.steer)*(1-exp(-dt*18));
       const wX=O.x*rx+O.y*ux+O.z*bx,wY=O.x*ry+O.y*uy+O.z*by,wZ=O.x*rz+O.y*uz+O.z*bz;let mxW=0,myW=0,mzW=0;
       for(let i=0;i<3;i++){const g=GEAR[i],qx=rx*g.x+ux*g.y+bx*g.z,qy=ry*g.x+uy*g.y+by*g.z,qz=rz*g.x+uz*g.y+bz*g.z;
@@ -289,8 +340,13 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
         // gear: up once clear of the ground, down when slow, low and lined up over the field
         if(S.gearDown&&S.phase!=='land'&&h>20)setGear(false);
         const over=strip&&(gr.field||abs((AX-strip.X)*cos(strip.heading)-(AZ-strip.Z1)*sin(strip.heading))<140&&AZ<strip.Z0+1100&&AZ>strip.Z1-1100);
-        if(S.phase==='fly'&&over&&v<130&&h<120&&abs(line)<.436&&W.y<12&&!boosting){S.phase='land';setGear(true)}
-        else if(S.phase==='land'&&(boosting||h>170||!over&&h>12||abs(line)>.75)){S.phase=h<25?'climb':'fly';if(h>20)setGear(false)}}
+        const q=S.app,lev=cmd.throttle,len=strip?strip.Z0-strip.Z1:0,left=len+q.al,slow=lev===undefined?braking||v<130:lev<=.42||braking;shy=max(0,shy-dt);
+        const wide=strip&&S.landOK&&lev!==undefined&&lev<=.42&&q.al<LAND.reach&&q.al>-len+LAND.room+500&&abs(q.off)<190+.18*max(0,q.al)&&abs(line)<(v<150?.95:.62)&&h<150+.10*max(0,q.al)&&v<235&&W.y<25;
+        if(S.phase==='fly'&&!boosting&&shy<=0&&(wide||over&&v<130&&h<120&&abs(line)<.436&&W.y<12&&slow&&left>LAND.room)){S.phase='land';levIn=lev??0;pull=0;say('approach',{on:true})}
+        else if(S.phase==='land'){pull=pIn>.6?pull+dt:0;levIn=min(levIn,lev??0);
+          const up=boosting||lev!==undefined&&lev>max(.5,levIn+.12)||pull>.9,off=h>190+.12*max(0,q.al)||abs(line)>1.25||q.al>LAND.reach+500||abs(q.off)>280+.24*max(0,q.al)&&h>12||left<LAND.room&&h>7;
+          if(up||off){S.phase=h<25?'climb':'fly';shy=up?4:1.5;holdC=undefined;if(h>20)setGear(false);say('approach',{on:false,why:up?'pilot':left<LAND.room?'long':'off'})}
+          else if(!S.gearDown&&(q.al<1500||h<70))setGear(true)}}
       const gd=S.gearDown?1:0;S.gear=clamp(S.gear+(gd?dt/2.6:-dt/4),0,1);
       const fd=S.onGround||S.phase==='land'||S.phase==='climb'&&h<25?1:0;S.flaps+=clamp(fd-S.flaps,-dt/3.5,dt/2.5)}
   }

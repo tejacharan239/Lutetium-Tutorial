@@ -1,6 +1,6 @@
 // The fighter: flight and ground handling (flight.js), airframe (model.js, geo.js, paint.js), effects (fx.js), cameras (camera.js).
 import * as THREE from 'three';
-import {createFlight} from './flight.js';
+import {createFlight,ASSIST} from './flight.js';
 import {createModel} from './model.js';
 import {createFX} from './fx.js';
 import {createCamera} from './camera.js';
@@ -12,6 +12,7 @@ export function createJet(ctx){
     nozzles:[V(-.92,-.08,8.42),V(.92,-.08,8.42)],wingtips:[V(-6.5,.02,3.6),V(6.5,.02,3.6)],
     probes:[V(0,-.24,-9.2),V(0,1.2,-4.2),V(0,-1.0,-2),V(-1.8,-1.0,-2),V(1.8,-1.0,-2),V(0,-1.0,2.5),V(-6.5,.02,2.6),V(6.5,.02,2.6),V(-3.9,.1,.6),V(3.9,.1,.6),V(-2.95,2.8,6.6),V(2.95,2.8,6.6),V(-4.9,-.1,8.5),V(4.9,-.1,8.5)]});
   const fx=createFX(ctx,model),cam=createCamera(ctx,S,obj),p0=V(),q0=new THREE.Quaternion(),idle={pitch:0,roll:0,boost:false,brake:false};
+  const fA=V(),fB=V(),fG={},space={ceiling:1500,V1:190,aim:null,free:(ax,ay,az,bx,by,bz,r)=>!ctx.physics?.sweep?.(fA.set(ax,ay,az),fB.set(bx,by,bz),r),ground:(x,z)=>ctx.world?.ground?.(ctx.absX(x),ctx.absZ(z),fG)?.y??fG.y??0};
   let boostOn=false,sonic=false,barrelQ=0,gunT=0,shown=true,tick=0;
   // what is under the jet: asked every step near the ground, a few times a second high up
   const g={y:0,kind:'grass',field:false},tmp={};
@@ -23,6 +24,9 @@ export function createJet(ctx){
   return{state:S,object:obj,camera:cam,model,fx,
     /** Draw one muzzle flash; called automatically while the gun fires. */
     muzzleFlash(){fx.flash()},setStore:model.setStore,
+    /** One-tap flip. aim: {position,velocity} of an enemy to end up facing, or null. Checks the whole path first. Returns {ok,kind,aimed,T} or {why}. */
+    flip(aim){if(!S.alive||ctx.mode!=='fly')return{why:''};sync();space.ceiling=env.ceiling;space.V1=ASSIST.vMin+(ASSIST.vMax-ASSIST.vMin)*(ctx.input.throttle??.6);const p=aim?.position,v=aim?.velocity;space.aim=p?{x:p.x,y:p.y,z:p.z,vx:v?.x||0,vy:v?.y||0,vz:v?.z||0}:null;
+      const r=F.startFlip(space);if(r.ok)ctx.events.emit('flipStart',r);return r},
     reset(s){sync();tick=0;const x=ctx.sceneX(s.X),z=ctx.sceneZ(s.Z);S.height=0;const y=s.ground?ground(s.X,s.Z).y:s.y;F.reset(x,y,z,s.heading||0,s.speed||0,!!s.ground,env);S.alive=true;S.diverged=false;p0.copy(S.position);q0.copy(S.quaternion);
       cam.reset();boostOn=sonic=false;barrelQ=0;for(let i=0;i<4;i++)model.setStore(i,1);obj.position.copy(S.position);obj.quaternion.copy(S.quaternion);obj.visible=shown=true;obj.updateMatrixWorld(true);fx.reset()},
     shift(dx,dz){for(const p of[S.position,p0,obj.position]){p.x+=dx;p.z+=dz}obj.updateMatrixWorld(true);fx.shift(dx,dz);cam.shift(dx,dz);sync()},

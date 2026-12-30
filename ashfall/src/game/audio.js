@@ -17,6 +17,8 @@ export function createAudio(ctx){let ac,out,noise,eng,A={muted:localStorage.ashM
   E.on('nearMiss',e=>{const r=rel(e.pos);burst({f0:2400,f1:240,t:.5,v:.5,type:'bandpass',q:1.2,pan:r.pan})});
   E.on('scrape',()=>{burst({f0:3400,f1:900,t:.35,v:.5,type:'bandpass',q:5});burst({f0:300,f1:50,t:.4,v:.6})});
   E.on('barrel',()=>burst({f0:500,f1:1700,t:.8,v:.25,type:'bandpass',q:1}));
+  E.on('flipStart',()=>{burst({f0:320,f1:1500,t:1.5,v:.4,type:'bandpass',q:.9});burst({f0:1900,f1:420,t:1.6,v:.22,type:'bandpass',q:1.1,delay:1.4})});
+  E.on('reload',e=>{if(e.kind==='missile')beep(300,.09,.04,520)});
   E.on('missileLaunch',e=>{const r=e.owner==='player'?{pan:0,delay:0,d:0}:rel(e.pos);burst({f0:3000,f1:180,t:1.6,v:.55/(1+r.d/500),type:'bandpass',pan:r.pan,delay:r.delay})});
   E.on('flare',()=>{for(let i=0;i<4;i++)burst({f0:900,f1:200,t:.12,v:.3,delay:i*.09})});
   E.on('collapse',e=>{const r=rel(e?.pos);burst({f0:240,f1:30,t:3.5,v:.8/(1+r.d/300),pan:r.pan,delay:r.delay})});
