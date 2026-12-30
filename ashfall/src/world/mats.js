@@ -92,7 +92,7 @@ vec2 ripple(vec2 P,float t){vec2 o=vec2(0);for(int k=0;k<2;k++){vec2 q=P*(1.+flo
     rep(s,'vertexShader','#include <common>','#include <common>\nuniform vec2 uShell;uniform vec3 uWind;uniform float uTime;'+VG);rep(s,'vertexShader','#include <begin_vertex>',`#include <begin_vertex>
  if(aB.x>21.5&&aB.x<22.5){vec3 w=(modelMatrix*vec4(position,1.)).xyz;float k=smoothstep(uShell.x,uShell.y,distance(w,cameraPosition));transformed.y=aC.y+aC.z*k*(.9+.22*fract(sin(dot(floor(position.xz+.5),vec2(12.9,78.2)))*437.5))-2.5*(1.-k);}`);rep(s,'vertexShader','#include <project_vertex>','#include <project_vertex>\nvA=aA;vB=aB;vC=aC;vNg=normal;vWp=(modelMatrix*vec4(transformed,1.)).xyz;');
     rep(s,'fragmentShader','#include <common>',`#include <common>
-uniform sampler2D tN,tW,tC;uniform float uTime,uWet,uRain,uNight;uniform vec2 uOrigin;varying vec4 vA,vB,vC;varying vec3 vNg,vWp;float gR,gH,gPud;vec3 gE;${CANYON}${BUMP}${RIP}
+uniform sampler2D tN,tW,tC;uniform float uTime,uWet,uRain,uNight;uniform vec2 uOrigin;varying vec4 vA,vB,vC;varying vec3 vNg,vWp;float gR,gH,gPud;vec3 gE,gC;${CANYON}${BUMP}${RIP}
 float cov(float d,float w,float f){return clamp((w+f*.5-abs(d))/f,0.,1.)*min(1.,2.*w/f);}
 float per(float x,float p,float w,float f){return f>p*.7?2.*w/p:cov((fract(x/p+.5)-.5)*p,w,f);}
 float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -136,7 +136,14 @@ vec3 turf(vec2 P,vec4 na,vec4 nb,vec4 nc){float g=texture2D(tN,P*.55).g,t=smooth
   float dry=smoothstep(.62,.8,nc.r*.6+na.r*.4);c=mix(c,c*vec3(1.25,1.02,.75),dry*.5);gR=.97;pv*=ty==18?.45:.3;wetK=.5;}
  else if(ty==20){c=mix(vec3(.042,.032,.02),vec3(.03,.034,.014),na.a)*(.5+.9*nb.r)*(.7+.6*texture2D(tN,P*.6).g);gR=.98;pv*=.3;wetK=.4;gH=nb.r*.05;}
  else if(ty==21){float r=smoothstep(.75,.35,abs(abs(lat)-.85)+.25*(nb.r-.5));vec3 g0=turf(P,na,nb,nc);c=mix(g0,vec3(.155,.118,.078)*(.65+.6*nb.r),r*.9+.1);pv*=1.2*r;wetK=.7;gR=.96;}
- else if(ty==22){vec4 t1=texture2D(tN,P/11.),t2=texture2D(tN,P/27.+.4),t3=texture2D(tN,P/4.1);float h=t1.r*.5+t2.a*.35+t3.r*.2;c=mix(vec3(.012,.018,.008),vec3(.05,.068,.021),smoothstep(.3,.72,h));c=mix(c,vec3(.024,.042,.022)*(.6+h),smoothstep(.45,.6,texture2D(tN,P/600.).r));c=mix(c,vec3(.095,.07,.022),smoothstep(.68,.8,t2.r)*.6);c*=.8+.5*nc.a;gR=.96;pv=0.;wetK=.3;}
+ else if(ty==22){ // forest roof: one dome per tree, dark gaps between them; on the outer face of a wood the same crowns seen from the side, trunks in the shade below
+  float wl=step(vNg.y,.6);vec2 T=normalize(vec2(-vNg.z,vNg.x)+1e-4),U=mix(P,vec2(dot(P,T),vWp.y*1.15),wl)/8.6,fw=fwidth(U),bo=vec2(0.);U=mat2(.83,.56,-.56,.83)*U*(1.-wl)+U*wl+(texture2D(tW,P/900.).rg-.5)*5.*(1.-wl);vec2 f0=floor(U-.5);float bd=9.,id=.5;
+  for(int k=0;k<4;k++){vec2 q=f0+vec2(float(k%2),float(k/2));float a=hsh(q),b=hsh(q+37.7);vec2 o=(U-q-.5-(vec2(a,b)-.5)*.72)/(.50+.36*fract(a*7.3+b));float d=dot(o,o);if(d<bd){bd=d;bo=o;id=a;}}
+  float far=smoothstep(.22,.75,max(fw.x,fw.y)),dome=sqrt(max(0.,1.-bd)),leaf=texture2D(tN,P/4.1+vWp.y*.13).r,cl=texture2D(tN,P/74.).a*.6+texture2D(tN,P/210.+.3).r*.4,sp=smoothstep(.44,.58,texture2D(tN,P/600.).r+.12*(id-.5));
+  vec3 co=mix(vec3(.050,.066,.021),vec3(.020,.036,.018),sp);co=mix(co,mix(vec3(.105,.072,.022),vec3(.062,.050,.034),step(.965,id)),step(.90,id)*(1.-sp*.7)*(1.-far));
+  c=co*mix((.10+1.05*dome)*(.55+1.1*id)*(.55+.9*leaf),.36+.95*cl,far);
+  c*=.72+.62*cl;c*=mix(1.,mix(.16,1.,smoothstep(.12,.7,(vWp.y-vC.y)/max(vC.z,1.))),wl);
+  gC=mix(vec3(bo.x,0.,bo.y),vec3(T.x*bo.x,bo.y,T.y*bo.x),wl)*1.15*(1.-far);gR=.96;pv=0.;wetK=.3;}
  else if(ty==23){vec2 g=vec2(vA.y/7.,(lat-W)/12.),id=floor(g),e=abs(fract(g)-.5);float h=hsh(id+vC.w);vec3 b0=h<.35?vec3(.07,.05,.032):h<.7?vec3(.045,.075,.022):vec3(.09,.09,.035);float rw=.75+.4*step(.5,fract(lat/1.1));c=b0*rw*(.7+.6*nb.r);float pa=max(smoothstep(.43,.46,e.x),smoothstep(.45,.47,e.y));c=mix(c,vec3(.12,.1,.065),pa);pv*=.4;wetK=.5;}
  else if(ty==8){float st=1.-vNg.y,y=vWp.y;vec4 nd=texture2D(tN,P/790.);float wd=smoothstep(.42,.6,nd.r+.25*(na.a-.5));c=turf(P,na,nb,nc);c=mix(c,vec3(.024,.031,.014)*(.6+.9*nb.r),wd);
   vec3 rk=vec3(.105,.1,.085)*(.45+.8*texture2D(tN,vec2((P.x+P.y)*.02,y*.05)).r)*(.7+.5*nb.g);c=mix(c,rk,smoothstep(.1,.26,st+.12*(na.r-.5)));float sa=smoothstep(1.6,.4,y)*smoothstep(74.,40.,texture2D(tC,P/24576.+.5).b*255.-127.);vec3 sd=vec3(.34,.29,.215)*(.75+.4*na.r)*(.85+.3*texture2D(tN,P*.9).g);sd*=mix(.45,1.,smoothstep(-2.4,-1.2,y));c=mix(c,sd,sa);gR=mix(.96,mix(.55,.95,smoothstep(-2.5,-1.4,y)),sa);gH*=1.-sa;pv=0.;wetK=.4;}
@@ -153,7 +160,7 @@ vec3 turf(vec2 P,vec4 na,vec4 nb,vec4 nc){float g=texture2D(tN,P*.55).g,t=smooth
  gE=lampC*E*uNight*(c*7.+.022*wt);diffuseColor.rgb=c;`);
     rep(s,'fragmentShader','#include <roughnessmap_fragment>','float roughnessFactor=clamp(gR,.04,1.);');
     rep(s,'fragmentShader','#include <normal_fragment_maps>',`float nd=length(vViewPosition);if(gH!=0.&&nd<260.)normal=normalize(mix(normal,bumpN(normal,-vViewPosition,gH),1.-smoothstep(120.,260.,nd)));
- if(ty==22){vec2 q=(texture2D(tW,P/19.).rg-.5)*2.4+(texture2D(tW,P/7.3).rg-.5)*1.5*(1.-smoothstep(900.,2600.,nd));normal=normalize(normal+(viewMatrix*vec4(q.x,.15,q.y,0.)).xyz);}
+ if(ty==22){vec2 q=(texture2D(tW,P/130.).rg-.5)*.9+(texture2D(tW,P/19.).rg-.5)*.7;normal=normalize(normal+(viewMatrix*vec4(gC+vec3(q.x,.1,q.y),0.)).xyz);}
  if(gPud>.01){vec2 rp=(texture2D(tW,P*.19+uTime*vec2(.011,.017)).rg-.5)*(.03+.06*uRain);if(uRain>.02&&nd<110.)rp+=ripple(P*1.25,uTime)*.16*uRain*(1.-smoothstep(50.,110.,nd));normal=normalize(normal+gPud*(viewMatrix*vec4(rp.x,0.,rp.y,0.)).xyz);}`);
     rep(s,'fragmentShader','#include <emissivemap_fragment>','totalEmissiveRadiance+=gE;');
     rep(s,'fragmentShader','#include <aomap_fragment>',`if(vB.z<200.){vec3 rw=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);rw.y=abs(rw.y);vec2 N=vec2(cos(vC.x),-sin(vC.x));vec3 wall;float cH=abs(vB.w),occ=canyonOcc(rw,N,clamp(vB.y,-vB.z+2.,vB.z-2.),vB.z,cH,roughnessFactor,vec2(0.,dot(P,vec2(-N.y,N.x))),wall);wall*=mix(.25,1.,pw);
