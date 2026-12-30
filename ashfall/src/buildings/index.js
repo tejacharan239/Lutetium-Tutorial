@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import {createLighting} from './lighting.js';
 import {makeLattice,makeTiles,makeMaterials} from './materials.js';
 import {makeFacade} from './facade.js';
-import {createKit,makeKitMaterial} from './kit.js';
+import {createKit,makeKitMaterial,makeRoofMaterial} from './kit.js';
 import {createPipeline} from './pipeline.js';
 
 export function createBuildings(ctx){
   const{renderer,camera,q}=ctx,light=createLighting(ctx),lattice=makeLattice(),tiles=makeTiles(renderer,q);light.setTiles(tiles);
   const facade=makeFacade(ctx,tiles,lattice),materials=makeMaterials(tiles);
-  const kit=createKit(ctx,{facade,kitBox:makeKitMaterial(ctx,tiles,false),kitCyl:makeKitMaterial(ctx,tiles,true)},lattice),pipeline=createPipeline(ctx,light);
+  const kit=createKit(ctx,{facade,kitBox:makeKitMaterial(ctx,tiles,false),kitCyl:makeKitMaterial(ctx,tiles,true),roof:makeRoofMaterial(ctx,tiles)},lattice),pipeline=createPipeline(ctx,light);
   const cams=light.cascades.map(l=>l.shadow.camera);kit.setCascadeIndex(c=>Math.max(0,cams.indexOf(c)));
   ctx.scene.add(kit.warm);let warm=3,first=true; // compiles the ruin shader at load instead of when the first ruin streams in
   const render=pipeline.render,U=facade.U,W=ctx.weather;

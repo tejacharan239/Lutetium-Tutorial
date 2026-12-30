@@ -4,12 +4,14 @@ import {rng,hash,lerp,clamp,smooth} from '../core/rng.js';
 import {TILE} from '../core/map.js';
 import {Bag,Rig,CONC,STEEL,RUST,GLOW,GLASS,DARK,BLINK,BLACK} from './rig.js';
 import {KINDS,FLOOR,CARCOL,trussSpan,deck,lattice,boom,hazard,paint} from './obstacles.js';
-import {AVENUES,plan,land,height,heading,onRoad,roadCoord,riverAt,inside,centroid,SEED,DAM,RES_Y,SITES,DOCKS,WATER_Y} from './plan.js';
+import {net,facesNear,fillNow,land,height,heading,onRoad,dirAt,headAt,mkRoad,roadCoord,riverAt,RIVER,RIVER2,power,SEED,DAM,RES_Y,SITES,PARK,DOCKS,WATER_Y} from './plan.js';
+import {inside,edgeDist} from './poly.js';
+import BAKED from './baked.js';
 import {building,colliders} from './massing.js';
 const cC=[.27,.255,.235],cD=[.17,.16,.15],cRoad=[.04,.04,.042],cRed=[.9,.05,.02],cWarm=[1,.55,.22],cWhite=[.8,.9,1],cStone=[.33,.3,.25];
 export const tileKey=(x,z)=>Math.floor(x/TILE)+','+Math.floor(z/TILE);
 
-export function buildStructures(){const pl=plan(),tiles=new Map(),forced=[],gates=[],landmarks=[],road={},noTraffic=[];for(const a of AVENUES)road[a.id]=a;
+export function buildStructures(bake){const pl=net(),tiles=new Map(),forced=[],gates=[],landmarks=[],road={},noTraffic=[];Object.assign(road,pl.by);
   const T=(x,z)=>{const k=tileKey(x,z);let t=tiles.get(k);if(!t)tiles.set(k,t={bag:new Bag(),colliders:[],fires:[],buildings:[],gates:[]});return t};
   const BIG=new Set(['box','cyl','cone','tail','tankcyl','ship','traincar','barge']);
   const out={bag:{add(type,x,y,z,yaw,p,ro,sx,sy,sz,...c){if(type==='box'){const a=[sx,sy,sz].sort((a,b)=>a-b);if(a[1]<.5)type='fine'}T(x,z).bag.add(type,x,y,z,yaw,p,ro,sx,sy,sz,...c)}},
@@ -20,27 +22,29 @@ export function buildStructures(){const pl=plan(),tiles=new Map(),forced=[],gate
   const gate=(kind,x,z,y,w,h,hd,ref)=>{const o={id:gates.length,X:x,Z:z,y,w,h,heading:hd,kind};gates.push(o);T(x,z).gates.push(o);return o};
   const mark=(name,X,Z,kind)=>landmarks.push({name,X,Z,kind});
   // frame with local x along a road, local z = its lateral axis
-  const along=(R,s,u=0)=>{const p=onRoad(R,s,u);return g.frame(p[0],p[1],Math.atan2(-R.dz,R.dx))};
+  const along=(R,s,u=0)=>{const p=onRoad(R,s,u);const d=dirAt(R,s);return g.frame(p[0],p[1],Math.atan2(-d[1],d[0]))};
   const ref=kind=>(g.ref={kind});
-  const bins=new Map();for(const b of pl.blocks){let a=1e9,c=-1e9,d=1e9,e=-1e9;for(const q of b.p){a=Math.min(a,q[0]);c=Math.max(c,q[0]);d=Math.min(d,q[1]);e=Math.max(e,q[1])}for(let i=Math.floor(a/250);i<=Math.floor(c/250);i++)for(let j=Math.floor(d/250);j<=Math.floor(e/250);j++){const k=i*1000+j;let l=bins.get(k);if(!l)bins.set(k,l=[]);l.push(b)}}
-  const blockAt=(x,z,m=0)=>(bins.get(Math.floor(x/250)*1000+Math.floor(z/250))||[]).find(b=>inside(b.p,x,z,m));
-  const inBlock=(x,z,yaw,w,d)=>{const c=Math.cos(yaw),s=Math.sin(yaw);let B=null;for(const p of[-1,1])for(const q of[-1,1]){const X=x+p*w/2*c+q*d/2*s,Z=z-p*w/2*s+q*d/2*c,b=blockAt(X,Z,1.5);if(!b||b.site||B&&b!==B||land(X,Z)<8)return null;B=b}return B};
+  // only the bake script searches; the game reads the resolved positions
+  const inBlock=(x,z,yaw,w,d)=>{const c=Math.cos(yaw),s=Math.sin(yaw);let B=null;const at=(X,Z)=>{for(const f of facesNear(X,Z))if(inside(f.p,X,Z))for(const b of fillNow(f).blocks)if(inside(b.p,X,Z))return b;return null};for(const p of[-1,0,1])for(const q of[-1,0,1]){const X=x+p*w/2*c+q*d/2*s,Z=z-p*w/2*s+q*d/2*c,b=at(X,Z);if(!b||b.site||B&&b!==B||p&&q&&edgeDist(b.p,X,Z)<1.4||land(X,Z)<8)return null;B=b}return B};
 
   // ------------------------------------------------------------ gates on avenues
-  const GATES=[['A1',-2850,'crane'],['A1',-800,'skybridge'],['A1',-190,'gate'],['A1',2650,'airship'],['A1',3500,'crane'],['A1',4500,'skybridge'],
-    ['A2',850,'skybridge'],['A2',1500,'crane'],['A2',2560,'toppled'],['A2',3720,'gantry'],
-    ['A3',800,'gate'],['A3',1500,'crane'],['A3',2640,'toppled'],['A3',3520,'skybridge'],['A3',4950,'pylons'],
-    ['A7',-1650,'crane'],['A7',-950,'pylons'],['A7',500,'skybridge'],['A7',2330,'toppled'],['A7',2900,'gate'],['A7',3420,'toppled'],
-    ['A4',560,'crane'],['A4',1080,'airliner'],['A4',1620,'crane'],['A6',-1330,'skybridge'],['A6',900,'skybridge'],['A5',-1500,'pylons'],['A8',-300,'pylons'],['A9',-3900,'pylons'],['AB',-600,'pylons']];
-  for(const[id,s0,kind]of GATES){const R=road[id],hw=R.hs+R.sw,K=KINDS[kind],hd=heading(R.dx,R.dz),r=rng(hash(SEED,40,R.i,s0+9000));let done=false;
-    for(let t=0;t<90&&!done;t++){const env={hw,gw:kind==='gate'?35:33,gh:22,type:'core',water:false,rail:0},o=K.plan(r,env);if(!o||o.gap.w<30||o.gap.h<20.2)continue;const s=s0+(t&1?1:-1)*Math.ceil(t/2)*7,q=o.req||{},need=[];
+  // [road, near x, near z, kind]
+  const GATES=[['A1',0,2850,'crane'],['A1',0,800,'skybridge'],['A1',0,190,'gate'],['A1',0,-2050,'airship'],['A1',-30,-3250,'crane'],['A1',-300,-4900,'pylons'],
+    ['A2',830,-290,'skybridge'],['A2',1330,-140,'crane'],['A2',2250,140,'toppled'],['A2',3560,475,'gantry'],
+    ['A3',-900,-300,'gate'],['A3',-1760,-110,'crane'],['A3',-2700,170,'toppled'],['A3',-3500,320,'skybridge'],['A3',-4900,610,'pylons'],
+    ['A7',1660,1650,'crane'],['A7',1640,900,'pylons'],['A7',1650,-380,'skybridge'],['A7',1870,-2350,'toppled'],['A7',1960,-2900,'gate'],
+    ['A4',480,-2780,'crane'],['A4',850,-3150,'airliner'],['A4',1330,-3750,'toppled'],['A6',-2230,600,'skybridge'],['A6',-2160,-600,'skybridge'],['A6',-2250,-4300,'skybridge'],['A5',-1500,-3600,'pylons'],['A5',-4000,-4030,'pylons'],
+    ['A8',-4120,900,'pylons'],['A8',-4600,-5000,'pylons'],['A8',-4700,-6500,'pylons'],['A9',-2700,5050,'pylons'],['A9',-4900,4900,'pylons'],['AB',1900,5500,'pylons'],['AB',1830,6450,'pylons'],['AA',-3350,4500,'pylons'],['AE',2900,5320,'pylons'],['SW',-2700,6990,'pylons'],['SE',2800,7100,'pylons'],['WR',-4900,3290,'pylons'],
+    ['A5x',-7000,-4400,'pylons'],['A9x',-8300,5900,'pylons'],['AAx',-3700,8000,'pylons'],['ABx',1900,9000,'pylons'],['SWx',-8600,7550,'pylons'],['XS',-5900,10480,'pylons'],['XS',3000,10480,'pylons'],['WM',-9000,215,'pylons'],['I2',8600,3640,'pylons'],['CNx',-9200,-7600,'pylons']];
+  for(const[id,gx,gz,kind]of GATES){const R=road[id],hw=Math.max(34,R.hs+R.sw),K=KINDS[kind],s0=Math.round(roadCoord(R,gx,gz)[0]),key=id+':'+gx+':'+gz,bk=BAKED[key],r=rng(hash(SEED,40,R.i,s0+9000));let done=false;
+    for(let t=0;t<90&&!done;t++){const env={hw,gw:kind==='gate'?35:33,gh:22,type:'core',water:false,rail:0},o=K.plan(r,env);if(!o||o.gap.w<30||o.gap.h<20.2)continue;if(bk&&!bake&&bk[1]!==t)continue;const s=s0+(t&1?1:-1)*Math.ceil(t/2)*7,q=o.req||{},need=[],hd=headAt(R,s);
       for(const k of[-1,1])if(q.towers||q.roofs||q.tower===k)need.push(k);
-      const sl=t>44?.8:1,D=(o.D>30?46:Math.max(38,o.D+12))*sl,dep=(q.roofs?40:42)*sl,P=onRoad(R,s,0);let ok=land(P[0],P[1])>60;const bl=[];for(const k of need){const c=onRoad(R,s,k*(hw+dep/2)),b=inBlock(c[0],c[1],hd,dep,D);if(!b)ok=false;bl.push([k,c,b])}
-      if(q.empty){const c=onRoad(R,s,q.empty*(hw+22));if(!inBlock(c[0],c[1],hd,42,34))ok=false}if(!ok)continue;done=true;const rr=rng(hash(SEED,41,R.i,s0+9000));
+      const sl=t>44?.8:1,D=(o.D>30?46:Math.max(38,o.D+12))*sl,dep=(q.roofs?40:42)*sl,P=onRoad(R,s,0);let ok=land(P[0],P[1])>60;if(!bk||bake){for(const e of[-250,-125,125,250]){const c=roadCoord(R,P[0]-Math.sin(hd)*e,P[1]-Math.cos(hd)*e);if(R.hs>20&&Math.abs(c[1])>R.hs-o.gap.w/2+Math.min(0,-Math.abs(o.gap.u)*.2)+12)ok=false}for(const g of gates)if(Math.hypot(g.X-P[0],g.Z-P[1])<285)ok=false;for(const n of pl.nodes)if(n.out.length>2&&(q.towers||q.roofs||q.tower||q.empty)&&Math.hypot(n.x-P[0],n.z-P[1])<90)ok=false}const bl=[];for(const k of need){const c=onRoad(R,s,k*(hw+dep/2)),b=bk&&!bake?1:inBlock(c[0],c[1],hd,dep,D);if(!b)ok=false;bl.push([k,c,power(c[0],c[1])])}
+      if(q.empty&&(!bk||bake)){const c=onRoad(R,s,q.empty*(hw+22));if(!inBlock(c[0],c[1],hd,42,34))ok=false}if(!ok)continue;done=true;const rr=rng(hash(SEED,41,R.i,s0+9000));
       for(const[k,c,b]of bl){const h=q.towers?q.towers*rr.range(1,1.2):q.roofs?q.roofs:q.h;const st=q.roofs?'brick':rr.pick(['glass','concrete','glass']),tiers=[{y0:0,y1:h,w:dep,d:D,ox:0,oz:0}];if(!q.roofs)tiers.push({y0:h,y1:h+6,w:dep*.5,d:D*.5,ox:0,oz:0});
-        put(building(c[0],c[1],hd,{id:hash(SEED,42,Math.round(c[0]),Math.round(c[1])),row:0,style:st,damage:q.tower?.7:.1,lit:b.pw?rr.range(.2,.4):.02,tiers}))}
-      g.frame(P[0],P[1],hd);g.ref={kind};K.build(g,o,rr,env);g.kind='obstacle';const c=onRoad(R,s,o.gap.u);gate(kind,c[0],c[1],o.gap.y,o.gap.w,o.gap.h,hd);g.ref.gate=gates[gates.length-1];g.ref=null;noTraffic.push([P[0],P[1],kind==='airliner'?46:kind==='toppled'?30:15])}
-    if(!done)console.warn('world: no room for gate',id,s0,kind)}
+        put(building(c[0],c[1],hd,{id:hash(SEED,42,Math.round(c[0]),Math.round(c[1])),row:0,style:st,damage:q.tower?.7:.1,lit:b?rr.range(.2,.4):.02,tiers}))}
+      g.frame(P[0],P[1],hd);g.ref={kind};K.build(g,o,rr,env);g.kind='obstacle';const c=onRoad(R,s,o.gap.u);gate(kind,c[0],c[1],o.gap.y,o.gap.w,o.gap.h,hd);if(bake)bake[key]=[Math.round(s),t];g.ref.gate=gates[gates.length-1];g.ref=null;noTraffic.push([P[0],P[1],kind==='airliner'?46:kind==='toppled'?30:15])}
+    if(!done){if(bake||!bk)console.warn('world: no room for gate',key,kind)}}
 
   // ------------------------------------------------------------ elevated roads. y(s) = deck underside, along road R from s0 to s1
   const cars=(R,s0,s1,yf,D,r,dens)=>{for(let s=s0;s<s1;s+=11)for(const u of[-D*.36,-D*.18,D*.18,D*.36])if(r.chance(dens)){along(R,s+r.range(-3,3),u);const t=r.pick(['sedan','suv','sedan','van','truck','bus']),b=r.chance(.25);if((t==='truck'||t==='bus')&&Math.abs(u)<D*.2)continue;g.put(t,0,yf(s)+1.66,0,(u<0?-Math.PI/2:Math.PI/2)+r.range(-.05,.05),1,1,1,r.pick(CARCOL),b?1+r()*.9:r.chance(.4)?2:0)}};
@@ -54,28 +58,28 @@ export function buildStructures(){const pl=plan(),tiles=new Map(),forced=[],gate
       else if(!(o.skip&&o.skip(a))&&land(...onRoad(R,a,0))>(o.pierWater?-1e9:4)){along(R,a);const y=ya,w=o.pier||3;g.box(0,y-.7,0,2.4,1.5,D*.86,CONC,col,true);if(D>14&&!o.single){for(const k of[-1,1]){g.box(0,(y-1.4)/2-1,k*D*.25,1.9,y+.6,2.6,CONC,col,true)}}else g.box(0,(y-1.4)/2-1,0,1.8,y+.6,w,CONC,col,true)}
       if(o.lamps&&i%2===0){along(R,a);const pw=landPower(lp[0],lp[1]);for(const k of[-1,1])g.put('lamp',0,ya+1.6,k*(D/2-.3),k>0?-Math.PI/2:Math.PI/2,1,.86,1,[.13,.14,.14],pw?2:0)}}
     if(o.cars)cars(R,s0,s1,yf,D,r,o.cars)}
-  const landPower=(x,z)=>{const b=blockAt(x+45,z)||blockAt(x-45,z)||blockAt(x,z+45);return b?b.pw:0};
-  const xing=(R,Q)=>{const d=R.dx*Q.dz-R.dz*Q.dx,s=((Q.x-R.x)*Q.dz-(Q.z-R.z)*Q.dx)/d;return s};
-  const FY=26,F1=road.F1,F2=road.F2,sx1=xing(F1,F2),sx2=xing(F2,F1);
-  // piers keep clear of the avenues below
-  const under=(R,ids)=>s=>ids.some(id=>{const Q=road[id],p=onRoad(R,s,0),c=roadCoord(Q,p[0],p[1]);return Math.abs(c[1])<Q.hs-9&&(!Q.when||true)});
-  { const y1=s=>s>4050?Math.max(.2,FY-(s-4050)*.058):FY,e1=4500,w1=-6900;let s0=-5900;while(s0>w1&&height(...onRoad(F1,s0,0))<FY+10)s0-=30;
-    elevated(F1,s0,e1,y1,24,{lamps:true,cars:.09,skip:under(F1,['A1','A6','A8','F2']),broken:[Math.round((900-s0)/((e1-s0)/Math.round((e1-s0)/36)))]});
-    along(F1,s0-6);g.box(0,FY+3,0,16,16,34,CONC,cC,true);g.box(8.2,FY+5,0,.6,8,24,DARK,BLACK);
-    const y2=s=>{const st=FY+13.5*(1-smooth(0,1,clamp((Math.abs(s-sx2)-60)/330)));return s>3650?Math.max(.2,FY-(s-3650)*.06):s<-6250?Math.max(.2,FY-(-6250-s)*.06):st};
-    elevated(F2,-6690,4085,y2,24,{lamps:true,cars:.08,pierWater:false,skip:s=>{const p=onRoad(F2,s,0);return under(F2,['F1','A2','PN','A9','PS','R1'])(s)||land(p[0],p[1])<14}});
-    // river crossing piers: main span 120 m
+  const landPower=power;
+  // running length on R where it meets Q (nearest to a point when they meet more than once)
+  const xing=(R,Q)=>{for(const n of pl.nodes)if(n.out.some(h=>h.e.R===R)&&n.out.some(h=>h.e.R===Q))return roadCoord(R,n.x,n.z)[0];return roadCoord(R,...onRoad(Q,Q.len/2))[0]};
+  const FY=26,F1=road.F1,F2=road.F2,sx1=xing(F1,F2),sx2=xing(F2,F1),S=(R,x,z)=>roadCoord(R,x,z)[0];
+  // piers keep clear of the roads below, wide enough to fly through
+  const meets=(R)=>{const o=[];for(const n of pl.nodes)if(n.out.some(h=>h.e.R===R)&&n.out.some(h=>h.e.R!==R&&h.e.R.cls!=='X')){const Q=n.out.find(h=>h.e.R!==R).e.R;o.push([roadCoord(R,n.x,n.z)[0],Q,n])}return o};
+  const under=R=>{const M=meets(R);return s=>M.some(([c,Q])=>{if(Math.abs(s-c)>140)return false;const p=onRoad(R,s,0);return Math.abs(roadCoord(Q,p[0],p[1])[1])<Math.max(19.5,Q.hs-9)})};
+  { const e1=F1.len-60,k0=S(F1,-9750,3300),y1=s=>Math.max(.2,Math.min(FY,FY-(s-(F1.len-520))*.058,FY-(k0+470-s)*.058)),uF=under(F1);
+    elevated(F1,k0,e1,y1,24,{lamps:true,cars:.09,skip:uF,broken:[Math.round((S(F1,900,2200)-k0)/((e1-k0)/Math.round((e1-k0)/36)))]});
+    const n0=S(F2,6050,10900),n1=F2.len-20,y2=s=>{const st=FY+13.5*(1-smooth(0,1,clamp((Math.abs(s-sx2)-60)/330)));return Math.max(.2,Math.min(st,FY-(n0+470-s)*.058,FY-(s-(n1-430))*.06))},u2=under(F2);
+    elevated(F2,n0,n1,y2,24,{lamps:true,cars:.08,skip:s=>{const p=onRoad(F2,s,0);return u2(s)||land(p[0],p[1])<14}});
     // stack: four quarter ramps
-    const c=onRoad(F1,sx1,0),ang=Math.atan2(F1.dz,F1.dx);for(let q=0;q<4;q++){const a0=ang+q*Math.PI/2,R0=210,ox=c[0]+Math.cos(a0+Math.PI/4)*R0*Math.SQRT2,oz=c[1]+Math.sin(a0+Math.PI/4)*R0*Math.SQRT2,N=9;const P=i=>{const t=a0+Math.PI+Math.PI/2*i/N;return[ox+Math.cos(t)*(R0-(q&1?9:9)),oz+Math.sin(t)*(R0-9)]};
-      for(let i=0;i<N;i++){const A=P(i),B=P(i+1),f=k=>{const v=k/N;return lerp(q&1?FY:FY+13.5,q&1?FY+13.5:FY,1-smooth(.1,.9,v))},ya=f(i),yb=f(i+1),l=Math.hypot(B[0]-A[0],B[1]-A[1]),rd={x:(A[0]+B[0])/2,z:(A[1]+B[1])/2,dx:(B[0]-A[0])/l,dz:(B[1]-A[1])/l};rd.nx=-rd.dz;rd.nz=rd.dx;elevated(rd,-l/2-.6,l/2+.6,s=>lerp(ya,yb,(s+l/2)/l),9,{single:true})}}
+    const c=onRoad(F1,sx1,0),d1=dirAt(F1,sx1),ang=Math.atan2(d1[1],d1[0]);for(let q=0;q<4;q++){const a0=ang+q*Math.PI/2,R0=210,ox=c[0]+Math.cos(a0+Math.PI/4)*R0*Math.SQRT2,oz=c[1]+Math.sin(a0+Math.PI/4)*R0*Math.SQRT2,N=9;const P=i=>{const t=a0+Math.PI+Math.PI/2*i/N;return[ox+Math.cos(t)*(R0-9),oz+Math.sin(t)*(R0-9)]};
+      for(let i=0;i<N;i++){const A=P(i),B=P(i+1),f=k=>{const v=k/N;return lerp(q&1?FY:FY+13.5,q&1?FY+13.5:FY,1-smooth(.1,.9,v))},ya=f(i),yb=f(i+1),l=Math.hypot(B[0]-A[0],B[1]-A[1]),ex=(B[0]-A[0])/l*.6,ez=(B[1]-A[1])/l*.6,rd=mkRoad({i:900+q},[[A[0]-ex,A[1]-ez],[B[0]+ex,B[1]+ez]]);elevated(rd,0,rd.len,s=>lerp(ya,yb,s/rd.len),9,{single:true})}}
     mark('Harbour Stack',c[0],c[1],'interchange');
-    // honest openings under the freeway where it crosses the avenues
-    for(const[R,ids,yf]of[[F1,['A1','A6','A8'],y1]])for(const id of ids){const Q=road[id],s=xing(R,Q),p=onRoad(R,s,0);gate('freeway',p[0],p[1],15.25,Q.cls==='A'?42:30,yf(s)-.6-5.2,heading(Q.dx,Q.dz));gates[gates.length-1].y=5.2+(yf(s)-.6-5.2)/2;noTraffic.push([p[0],p[1],0])}
-    {const s=roadCoord(F2,...(()=>{const q=riverAt(...onRoad(F2,3200,0));return[q.x,q.z]})())[0],p=onRoad(F2,s,0),v=riverAt(p[0],p[1]);riverGate('freeway',F2,p,v,FY-.8,110)}}
+    // honest openings under the freeways where roads pass below
+    for(const[R,yf]of[[F1,y1],[F2,y2]])for(const[s,Q,n]of meets(R)){if(Q===F1||Q===F2||Q.cls==='R'||Q.cls==='C'||s<k0&&R===F1||yf(s)<FY-1)continue;const sq=roadCoord(Q,n.x,n.z)[0],hd=headAt(Q,sq),w=Q.cls==='A'?42:30.5,bend=[-250,250].some(e=>{const c=roadCoord(Q,n.x-Math.sin(hd)*e,n.z-Math.cos(hd)*e);return Q.hs>20&&Math.abs(c[1])>Q.hs-w/2+4});if(bend||land(n.x-Math.sin(hd)*200,n.z-Math.cos(hd)*200)<0)continue;if(gates.some(g=>Math.hypot(g.X-n.x,g.Z-n.z)<270))continue;const h=yf(s)-.6-5.2;gate('freeway',n.x,n.z,5.2+h/2,w,h,hd)}
+    for(const L of[RIVER,RIVER2]){let b=null;for(let s=n0+500;s<n1-300;s+=15){const p=onRoad(F2,s,0),v=riverAt(p[0],p[1],{},L);if(!b||v.d<b[0].d)b=[v,p,s]}if(b[0].d<30)riverGate('freeway',F2,b[1],b[0],FY-.8,L===RIVER?110:Math.min(60,b[0].half*1.5))}}
   function riverGate(kind,R,p,v,top,w){let hd=heading(v.dx,v.dz);const h=top-1.2;gate(kind,p[0],p[1],1.2+h/2,w,h,hd)}
 
   // ------------------------------------------------------------ river bridges with ramps
-  function bridge(R,kind){let best=null;for(let s=-2500;s<4500;s+=20){const p=onRoad(R,s,0),q=riverAt(p[0],p[1]);if((!best||q.d<best.d)&&p[0]<4300&&p[0]>-5900&&(R.id!=='A1'||true))best={d:q.d,s}}const s0=best.s;let a=s0,b=s0;while(land(...onRoad(R,a,0))<2)a-=4;while(land(...onRoad(R,b,0))<2)b+=4;const m=(a+b)/2,span=b-a,r=rng(hash(SEED,60,R.i));
+  function bridge(R,kind){let best=null;for(let s=20;s<R.len;s+=20){const p=onRoad(R,s,0),q=riverAt(p[0],p[1]);if((!best||q.d<best.d)&&p[0]<4300&&p[0]>-5900)best={d:q.d,s}}const s0=best.s;let a=s0,b=s0;while(land(...onRoad(R,a,0))<2)a-=4;while(land(...onRoad(R,b,0))<2)b+=4;const m=(a+b)/2,span=b-a,r=rng(hash(SEED,60,R.i));
     const P=onRoad(R,m,0),v=riverAt(P[0],P[1]);g.ref={kind};
     if(kind==='arch'){along(R,m);const D=2*R.hs-8,L=span+14,col=[.1,.035,.03];g.box(0,-.62,0,L,1.4,D,STEEL,col,true);g.box(0,.1,0,L,.1,D-3,DARK,cRoad);for(const k of[-1,1]){const z=k*(D/2-1),N=16,h=x=>1+17*(1-(2*x/L)**2);for(let i=0;i<N;i++){const x0=-L/2+L*i/N,x1=x0+L/N;g.beam(x0,h(x0),z,x1,h(x1),z,1,1.3,STEEL,col,true);if(i)g.beam(x0,0,z,x0,h(x0),z,.3,.3,STEEL,col)}g.box(0,.9,k*(D/2-.2),L,.9,.3,STEEL,col)}for(const x of[-span/6,span/6])g.box(x,-2.5,0,4,4,D-4,CONC,cC);for(let i=1;i<8;i++){const x=-L/2+L*i/8,y=1+17*(1-(2*x/L)**2);if(y>11)g.beam(x,y,-D/2+1,x,y,D/2-1,.5,.5,STEEL,col)}
       g.solid(0,15,0,L*.5,6,D);mark(R.name+' Bridge',P[0],P[1],'bridge');g.ref=null;return}
@@ -92,11 +96,25 @@ export function buildStructures(){const pl=plan(),tiles=new Map(),forced=[],gate
     mark(sus?'Aske Mouth Bridge':R.name+' Bridge',P[0],P[1],'bridge');g.ref=null}
   bridge(road.A1,'truss');bridge(road.A7,'suspension');bridge(road.A6,'truss');bridge(road.A8,'arch');
 
-  // ------------------------------------------------------------ railway viaduct
-  { const R=road.R1,y=9.4,a=-5900,b=4300,ov=['A1','A7','A6','A8','F2'],cuts=ov.map(id=>[xing(R,road[id]),road[id].hs+3,id]).sort((p,q)=>p[0]-q[0]);let s=a;g.ref={kind:'viaduct'};
-    for(const[c,h]of[...cuts,[b,0]]){elevated(R,s,c-h,()=>y,10.5,{rail:true,single:true,pier:6,col:[.2,.13,.1]});if(h){along(R,c);trussSpan(g,-h,h,y+.2,11,9,[.08,.095,.115],RUST,9)}s=c+h}
-    const r=rng(71);for(const[s0,n]of[[-3900,7],[-1500,8],[600,6],[2300,7]])for(let i=0;i<n;i++){along(R,s0+i*20.6,i%9<9?2.5:-2.5);const burnt=r.chance(.3);g.put('traincar',0,y+1.75,0,Math.PI/2,1,1,1,[.35,.36,.38],burnt?1.4:r.chance(.4)?2:0);g.solid(0,y+3.7,0,20,3.8,3);if(burnt&&r.chance(.5))g.fire(0,y+5,0,6,false)}
+  // low bridges for every other road that meets water
+  for(const e of pl.edges){const R=e.R;if('XFAR'.includes(R.cls)||R.bridge)continue;const s0=e.S[0],s1=e.S[e.S.length-1];let a=-1;for(let s=s0;s<=s1;s+=6){const p=onRoad(R,s),w=land(p[0],p[1])<1;if(w&&a<0)a=s;if((!w||s+6>s1)&&a>=0){const b=s,L=b-a+10,m=(a+b)/2;a=-1;if(L>420){sea(R,m-L/2,m+L/2);continue}if(L<8)continue;const n=Math.max(1,Math.round(L/34)),D=2*R.hs+2.4;g.ref={kind:'bridge'};for(let i=0;i<n;i++){along(R,m-L/2+L*(i+.5)/n);const l=L/n+.4;g.box(0,-.52,0,l,1.1,D,CONC,cC,true);g.box(0,.06,0,l,.08,D-1.6,DARK,cRoad);for(const k of[-1,1]){g.box(0,.75,k*(D/2-.2),l,1,.35,CONC,cStone);g.beam(-l/2,-3.2,k*(D/2-.6),0,-1,k*(D/2-.6),.8,.8,CONC,cD);g.beam(l/2,-3.2,k*(D/2-.6),0,-1,k*(D/2-.6),.8,.8,CONC,cD)}if(i)g.box(-l/2,-3,0,2.4,4.6,D-1,CONC,cStone)}}}}
+  // the long crossing to the island: viaduct with a cable-stayed main span
+  function sea(R,s0,s1){const y=s=>Math.max(.2,Math.min(27,(s-s0+60)*.06,(s1+60-s)*.06)),D=22,m=(s0+s1)/2,H=96;g.ref={kind:'bridge'};elevated(R,s0-60,s1+60,y,D,{lamps:true,cars:.07,single:true,pier:7,pierWater:true,skip:s=>Math.abs(s-m)<150&&Math.abs(Math.abs(s-m)-150)>17});noTraffic.push({R,s0:s0-70,s1:s0+20,u:D/2+2},{R,s0:s1-20,s1:s1+70,u:D/2+2});
+    for(const k of[-1,1]){along(R,m+k*150);for(const q of[-1,1]){g.beam(0,-4,q*(D/2+4),0,H,q*1.2,3,3.4,CONC,cC);g.solid(0,H*.3,q*(D/2+1.6),3,H*.6,5)}g.solid(0,H*.78,0,3,H*.45,6);g.box(0,22,0,3,3,D+6,CONC,cC,true);hazard(g,0,H+1.4,0,1.4);g.box(0,-1,0,9,5,D+16,CONC,cD,true);for(let i=1;i<9;i++)for(const e of[-1,1])for(const q of[-1,1])g.beam(0,H-3-i*2.6,0,e*i*16,28.6,q*(D/2-.6),.16,.16,DARK,[.3,.3,.3],false,'cable')}
+    const p=onRoad(R,m),hd=headAt(R,m)+Math.PI/2;gate('seabridge',p[0],p[1],14,120,24,hd);mark('Gannet Bridge',p[0],p[1],'bridge');g.ref=null}
+
+  // ------------------------------------------------------------ railway viaduct through the city, embankment outside
+  { const R=road.R1,y=9.4,a=S(R,-5760,1480),b=R.len-10,cuts=meets(R).filter(m=>m[0]>a+60&&m[0]<b-40).map(([s,Q])=>[s,Q.hs+5]).sort((p,q)=>p[0]-q[0]);let s=a;g.ref={kind:'viaduct'};
+    elevated(R,a-190,a,s=>Math.max(.3,y-(a-s)*.05),10.5,{rail:true,single:true,pier:6,col:[.2,.13,.1]});for(const[c,h]of[...cuts,[b,0]]){if(c-h>s)elevated(R,s,c-h,()=>y,10.5,{rail:true,single:true,pier:6,col:[.2,.13,.1]});if(h){along(R,c);trussSpan(g,-h,h,y+.2,11,9,[.08,.095,.115],RUST,9)}s=c+h}
+    for(let q=30;q<a-190;q+=30){along(R,q);const p=onRoad(R,q);if(land(p[0],p[1])<3)continue;for(const u of[-3.2,-1.77,1.77,3.2])g.beam(-15.1,.3,u,15.1,.3,u,.5,.14,RUST,[.1,.07,.05])}
+    const r=rng(71);for(const[x,z,n]of[[-4300,1330,7],[-1600,1165,8],[600,1275,6],[2300,1415,7],[-7400,1360,9],[-9900,1500,8]]){const s0=S(R,x,z),lo=s0<a-190;for(let i=0;i<n;i++){along(R,s0+i*20.6,2.5);const burnt=r.chance(.3),Y=lo?.1:y+1.75;g.put('traincar',0,Y,0,Math.PI/2,1,1,1,[.35,.36,.38],burnt?1.4:r.chance(.4)?2:0);g.solid(0,Y+2,0,20,3.8,3);if(burnt&&r.chance(.5))g.fire(0,Y+3,0,6,false)}}
     for(let q=a+20;q<b;q+=44){along(R,q);g.beam(0,y+1.6,-4.9,0,y+8.4,-4.9,.22,.22,STEEL,[.1,.11,.11]);g.beam(0,y+8,-4.9,0,y+8,4,.14,.14,STEEL,[.1,.11,.11])}g.ref=null}
+
+  // ------------------------------------------------------------ countryside: aqueduct, power station, wind farm, lighthouse
+  { const X=-640,Z=8700,v=riverAt(X,Z,{},RIVER2),hd=heading(v.dx,v.dz),st=[.34,.3,.24];g.frame(v.x,v.z,hd);g.ref={kind:'aqueduct'};mark('Saltway Aqueduct',v.x,v.z,'bridge');const N=11,P=42,H=34;for(let i=0;i<=N;i++){const x=(i-N/2)*P;g.box(x,H/2-2,0,7,H+4,8,CONC,st,true);g.box(x,1,0,9,2,10,CONC,st)}for(let i=0;i<N;i++){const x=(i-(N-1)/2)*P,R=17.4;for(let k=0;k<8;k++){const a=Math.PI*k/8,b=Math.PI*(k+1)/8;g.beam(x+Math.cos(a)*R,H-9+Math.sin(a)*9,0,x+Math.cos(b)*R,H-9+Math.sin(b)*9,0,7.4,1.6,CONC,st)}g.box(x,H+1.4,0,P,3.2,8,CONC,st,true);g.box(x,H-1.2,0,P-7,2.2,7.2,CONC,st,true);g.box(x,H+3.6,0,P,1.2,8.8,CONC,[.3,.27,.22]);for(const k of[-1,1])g.box(x+k*16,H-5,0,4,8,7,CONC,st,true)}for(const i of[3,5,7]){const x=(i-(N-1)/2)*P,c=[v.x+x*Math.cos(hd),v.z-x*Math.sin(hd)];gate('aqueduct',c[0],c[1],4+20.6/2,30.4,20.6,hd)}}
+  { const X=-2350,Z=7980;g.ref={kind:'tower'};mark('Aske Power Station',X,Z,'power');const r=rng(61);for(let i=0;i<4;i++){const x=X+(i-1.5)*150;g.frame(x,Z,0);const prof=[[0,40],[18,34],[40,28],[66,24.5],[88,25],[112,27.5]];for(let k=0;k<prof.length-1;k++){const[y0,r0]=prof[k],[y1,r1]=prof[k+1];for(let q=0;q<18;q++){if(i===2&&k>2&&q>3&&q<10)continue;const a=(q+.5)/18*6.2832,m=(r0+r1)/2,l=Math.hypot(y1-y0,r1-r0);g.box(Math.cos(a)*m,(y0+y1)/2,Math.sin(a)*m,.8,l+.4,m*.362,CONC,[.36,.35,.33],false,-a,0,Math.atan2(r0-r1,y1-y0))}g.solid(0,(y0+y1)/2,0,(r0+r1)*.86,y1-y0,(r0+r1)*.86)}if(i===2)g.fire(8,60,0,10,true);if(i<3)gate('coolingtowers',x+75,Z,30,52,50,0)}
+    g.frame(X-20,Z+310,0);g.box(0,17,0,170,34,46,CONC,[.26,.25,.24],true);g.box(0,38,-6,170,8,24,STEEL,[.22,.24,.26],true);for(const x of[-52,38]){g.cyl(x,0,46,5,150,CONC,[.36,.33,.3],true);g.cyl(x,128,46,5.2,7,STEEL,[.42,.05,.03]);hazard(g,x,151,46,2)}for(let i=0;i<14;i++)g.box(-78+i*12,14,-23.3,7,20,.4,GLASS,[.12,.13,.14]);noTraffic.push([X,Z,430])}
+  { mark('High Moor Wind Farm',-10900,-6500,'wind');g.ref={kind:'turbine'};const r=rng(83);for(let i=0;i<11;i++){const x=-11900+(i%4)*430+r.range(-60,60),z=-7300+Math.floor(i/4)*560+r.range(-60,60);if(land(x,z)<120)continue;const y=height(x,z);g.frame(x,z,.6);g.cyl(0,y-2,0,2.2,82,CONC,[.62,.63,.64]);g.solid(0,y+40,0,4,84,4);g.box(0,y+81,-1,3.6,3.6,9,STEEL,[.6,.61,.62],true);const a0=r()*2;if(i!==6)for(let k=0;k<3;k++){const a=a0+k*2.094;g.beam(0,y+81,-6,Math.cos(a)*40,y+81+Math.sin(a)*40,-6,.8,2.2,STEEL,[.62,.63,.64])}else g.fire(0,y+82,0,6,true);hazard(g,0,y+83.6,1,.9)}}
 
   // ------------------------------------------------------------ landmark sites
   const site=t=>SITES.find(s=>s[0]===t);const stand=(x,z,an)=>g.frame(x,z,-an); // local x along the site's long axis
@@ -119,12 +137,12 @@ export function buildStructures(){const pl=plan(),tiles=new Map(),forced=[],gate
     g.box(-57,20,0,1,14,13,CONC,st);g.put('cyl',-57.3,24,0,0,9,.5,9,[.12,.1,.1],GLASS,Math.PI/2,0);g.put('cone',20,52,0,.785,8,26,8,sl,STEEL);g.fire(-49,60,13,9,true)}
   { const[, x,z]=site('meridian');mark('Meridian Tower',x,z,'tower');const id=hash(SEED,90);put(building(x,z,0,{id,row:0,style:'glass',damage:.3,lit:.42,tiers:[{y0:0,y1:26,w:88,d:96,ox:0,oz:0},{y0:26,y1:190,w:58,d:58,ox:0,oz:0},{y0:190,y1:318,w:48,d:48,ox:0,oz:0},{y0:318,y1:404,w:36,d:36,ox:0,oz:0},{y0:404,y1:430,w:20,d:20,ox:0,oz:0}]}));
     g.frame(x,z,0);g.ref={kind:'mast'};lattice(g,0,430,492,0,4,[.35,.06,.04],STEEL,.4);g.solid(0,461,0,4,62,4);hazard(g,0,494,0,2.4);for(const k of[-1,1])hazard(g,k*17,405,17,1.4)}
-  { const[, x,z,,,an]=site('tanks');stand(x,z,an);g.ref={kind:'tank'};mark('Aske Tank Farm',x,z,'tanks');const r=rng(37);for(let i=0;i<5;i++)for(let j=0;j<4;j++){if(i===4&&j===3)continue;const X=-300+i*146+r.range(-5,5),Z=-205+j*136,R=r.range(24,36),h=r.range(14,21),b=(i===1&&j===1)||(i===2&&j===1)||(i===3&&j===2);g.put('tankcyl',X,b?-2:0,Z,r()*6,R,b?h*.8:h,R,r.pick([[.42,.42,.4],[.36,.37,.37],[.4,.33,.25]]),b?1.5:0);g.solid(X,h/2,Z,R*1.72,h,R*1.72);if(b)g.fire(X,h*.7,Z,20,i!==2)}
+  { const[, x,z,,,an]=site('tanks');stand(x,z,an);g.ref={kind:'tank'};mark('Aske Tank Farm',x,z,'tanks');const r=rng(37);for(let i=0;i<5;i++)for(let j=0;j<4;j++){if(i===4&&j===3)continue;const X=-280+i*140+r.range(-5,5),Z=-190+j*126,R=r.range(24,34),h=r.range(14,21),b=(i===1&&j===1)||(i===2&&j===1)||(i===3&&j===2);g.put('tankcyl',X,b?-2:0,Z,r()*6,R,b?h*.8:h,R,r.pick([[.42,.42,.4],[.36,.37,.37],[.4,.33,.25]]),b?1.5:0);g.solid(X,h/2,Z,R*1.72,h,R*1.72);if(b)g.fire(X,h*.7,Z,20,i!==2)}
     for(let i=0;i<4;i++)for(const k of[-.5,0,.5])g.beam(-370,1.2,-137+i*136-66+k*1.2,370,1.2,-137+i*136-66+k*1.2,.5,.5,STEEL,[.3,.3,.28]);for(const X of[-385,390]){g.cyl(X,0,-250,2.4,78,CONC,[.34,.3,.27],true);g.box(X,79,-250,.9,.9,.9,BLINK,cRed)}}
   { const[, x,z,,,an]=site('wheel');stand(x,z,an);g.ref={kind:'wheel'};mark('Bay Wheel',x,z,'wheel');const R=54,H=62,N=36,c=[.42,.42,.42];for(const q of[-1,1]){for(let i=0;i<N;i++){const a=i/N*6.2832,b=(i+1)/N*6.2832,p=(t,r)=>[Math.cos(t)*r,H+Math.sin(t)*r];g.beam(...p(a,R),q*2.6,...p(b,R),q*2.6,.6,.6,STEEL,c);g.beam(...p(a,R-5),q*2.6,...p(b,R-5),q*2.6,.35,.5,STEEL,c);if(i%2===0)g.beam(0,H,q*1.6,...p(a,R),q*2.6,.16,.16,DARK,[.2,.2,.2],false,'cable');g.box(...p(a,R+.6),q*2.6,.5,.5,.5,GLOW,i%3?cWhite:cWarm)}for(const k of[-1,1]){g.beam(k*30,0,q*13,0,H,q*4,1.7,1.7,STEEL,c,true)}}
     for(let i=0;i<N;i+=2){const a=i/N*6.2832;g.box(Math.cos(a)*(R+2.6),H+Math.sin(a)*(R+2.6),0,3,2.6,3.6,GLASS,[.12,.13,.14])}g.beam(0,H,-6,0,H,6,3.4,3.4,STEEL,c,true);g.solid(0,H,0,2*R*.72,2*R*.72,6);g.solid(0,H,0,2*R,2*R*.3,6);g.solid(0,H,0,2*R*.3,2*R,6)}
   // interchange, park monument
-  { const[, x,z,l,w,an]=site('park');mark('Cinder Park',x,z,'park');stand(x,z,an);g.ref={kind:'monument'};g.box(0,2,0,18,4,18,CONC,cStone,true);g.box(0,26,0,5.4,44,5.4,CONC,cStone,true);g.put('cone',0,51,0,.785,7.6,7,7.6,cStone,CONC);g.fire(-420,1,140,14,true);g.fire(300,1,-220,10,false)}
+  { const x=-800,z=1640;mark('Cinder Park',PARK[0],PARK[1],'park');stand(x,z,0);g.ref={kind:'monument'};g.box(0,2,0,18,4,18,CONC,cStone,true);g.box(0,26,0,5.4,44,5.4,CONC,cStone,true);g.put('cone',0,51,0,.785,7.6,7,7.6,cStone,CONC);g.fire(-420,1,140,14,true);g.fire(300,1,-220,10,false)}
 
   // ------------------------------------------------------------ port: ship-to-shore cranes, ships, breakwater light
   { const r=rng(41);mark('Aske Container Terminal',4650,545,'port');const col=[[.07,.14,.27],[.42,.16,.03],[.36,.36,.34]];
@@ -138,6 +156,6 @@ export function buildStructures(){const pl=plan(),tiles=new Map(),forced=[],gate
   // ------------------------------------------------------------ dam and ridge masts
   { const{X,Z,h}=DAM;mark('Kessler Dam',X,Z,'dam');g.ref={kind:'dam'};const N=22,W=620;for(let i=0;i<N;i++){const t=(i+.5)/N*2-1,z=Z+t*W/2,x=X-34*(1-t*t),gate=Math.abs(t)<.24;g.frame(x,z,Math.PI/2+t*.22);const w=W/N*1.05,H=gate?h-7:h;g.box(0,H/2-6,0,w,H+12,9,CONC,cC,true);g.box(0,H*.32-6,9,w,H*.64+12,12,CONC,cC,true);g.box(0,H*.14-6,19,w,H*.28+12,12,CONC,cD,true);if(gate){g.box(0,h-3.4,1,w*.86,5.4,1,STEEL,[.1,.14,.16]);g.box(w/2,h-2,0,2,12,8,CONC,cC);g.box(0,h+4,0,w,1.2,6,CONC,cC)}else{for(const k of[-1,1])g.box(0,h+.5,k*4.2,w,1,.4,CONC,cC);if(i%3===0)g.put('lamp',0,h,3.8,1.57,1,.8,1,[.13,.14,.14],2)}}
     g.frame(X+90,Z+120,1.57);g.box(0,9,0,90,22,26,CONC,cC,true);for(let i=0;i<8;i++)g.box(-38+i*11,9,13.2,5,9,.4,GLASS,[.12,.13,.14]);
-    for(const[x,z,H]of[[-7250,560,118],[-7060,820,92],[-7420,1180,104]]){const y=height(x,z);g.frame(x,z,0);g.ref={kind:'mast'};lattice(g,0,y-1,y+H,0,3.2,[.4,.05,.03],STEEL,.34,4.6);g.solid(0,y+H/2,0,3.4,H,3.4);for(const f of[.33,.66,1])hazard(g,0,y+H*f+.6,0,1.6);for(let k=0;k<3;k++){const a=k*2.094+.4;g.cable(0,y+H*.8,0,Math.cos(a)*62,height(x+Math.cos(a)*62,z+Math.sin(a)*62),Math.sin(a)*62,1.5,.05,6)}g.box(9,y+2,3,9,5,6,CONC,cC,true);for(let k=0;k<4;k++)g.put('cyl',0,y+H*(.5+k*.1),2.2,k*1.6,2.8,.8,2.8,[.5,.5,.5],STEEL,Math.PI/2,0)}mark('Ridge Masts',-7250,850,'mast')}
+    for(const[x,z,H]of[[-10950,-1650,118],[-10800,-1420,92],[-11150,-1950,104]]){const y=height(x,z);g.frame(x,z,0);g.ref={kind:'mast'};lattice(g,0,y-1,y+H,0,3.2,[.4,.05,.03],STEEL,.34,4.6);g.solid(0,y+H/2,0,3.4,H,3.4);for(const f of[.33,.66,1])hazard(g,0,y+H*f+.6,0,1.6);for(let k=0;k<3;k++){const a=k*2.094+.4;g.cable(0,y+H*.8,0,Math.cos(a)*62,height(x+Math.cos(a)*62,z+Math.sin(a)*62),Math.sin(a)*62,1.5,.05,6)}g.box(9,y+2,3,9,5,6,CONC,cC,true);for(let k=0;k<4;k++)g.put('cyl',0,y+H*(.5+k*.1),2.2,k*1.6,2.8,.8,2.8,[.5,.5,.5],STEEL,Math.PI/2,0)}mark('Ridge Masts',-10950,-1650,'mast')}
   g.ref=null;
-  return{tiles,forced,gates,landmarks,noTraffic,blockAt}}
+  return{tiles,forced,gates,landmarks,noTraffic}}

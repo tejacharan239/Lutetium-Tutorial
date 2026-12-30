@@ -38,14 +38,25 @@ export function makeKitMaterial(ctx,tiles,cyl){const m=new THREE.MeshStandardMat
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=kR;').replace('#include <metalnessmap_fragment>','float metalnessFactor=kM;')};
   m.customProgramCacheKey=()=>'ash-kit'+cyl;return m}
 
+// Pitched roofs: a prism whose ridge can be shortened (hip) or pushed to one side (saw-tooth). aK: colour, ridge length 0..1 (+2 = saw-tooth).
+function roofGeo(){const A=[-.5,-.5,-.5],B=[.5,-.5,-.5],C=[.5,-.5,.5],D=[-.5,-.5,.5],E=[0,.5,-.5],F=[0,.5,.5],p=[];for(const t of[[B,E,F],[B,F,C],[A,D,F],[A,F,E],[A,E,B],[D,C,F]])for(const v of t)p.push(...v);const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));const n=[];for(let i=0;i<p.length/3;i++)n.push(0,1,0);g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.setIndex([...Array(p.length/3).keys()]);return g}
+export function makeRoofMaterial(ctx,tiles){const m=new THREE.MeshStandardMaterial({roughness:.85}),U={tConc:{value:tiles.concrete},tDetail:{value:tiles.detail}};m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aK;flat varying vec4 vK;varying vec3 vRp;varying float vUp;').replace('#include <begin_vertex>','#include <begin_vertex>\n{vK=aK;if(position.y>0.){transformed.z*=fract(aK.w/2.001)*2.001;if(aK.w>1.9)transformed.x=.46;}vec3 sc=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));vRp=transformed*sc;vUp=position.y+.5;}');
+    s.fragmentShader=s.fragmentShader.replace('#include <clipping_planes_pars_fragment>','#include <clipping_planes_pars_fragment>\nflat varying vec4 vK;varying vec3 vRp;varying float vUp;uniform sampler2D tConc,tDetail;float kR;')
+      .replace('#include <map_fragment>',`{vec3 dn=normalize(cross(dFdx(vRp),dFdy(vRp)));float gab=step(.93,abs(dn.z)),gl=vK.w>1.9?step(.75,abs(dn.x)):0.;vec2 p=abs(dn.x)>abs(dn.z)?vec2(vRp.z,vRp.y*1.7):vec2(vRp.x,vRp.y*1.7);vec4 t=texture2D(tConc,p/3.1),d=texture2D(tDetail,p/vec2(11.,19.)+vK.r*7.);
+ vec2 g=p/vec2(.28,.34);g.x+=.5*step(.5,fract(floor(g.y)*.5));vec2 fw=fwidth(g);float ff=1.-smoothstep(.3,.9,max(fw.x,fw.y));vec3 c=vK.rgb*(.62+.65*t.r)*(.7+.5*d.a);c*=mix(1.,(.62+.5*fract(g.y))*(.85+.3*fract(sin(dot(floor(g),vec2(12.9,78.2)))*43758.5)),ff);c=mix(c,vec3(.05,.055,.03),smoothstep(.6,.85,d.r+.25*(1.-vUp))*.5);
+ if(gab>.5)c=mix(vec3(.30,.27,.23),vK.rgb*1.4,.35)*(.6+.6*t.r);if(gl>.5){vec2 w=abs(fract(p/vec2(1.3,1.6))-.5);c=mix(vec3(.035,.045,.05),vec3(.12),step(.44,max(w.x,w.y)));}kR=gl>.5?.18:mix(.72,.95,t.a);diffuseColor.rgb=c;}`)
+      .replace('#include <roughnessmap_fragment>','float roughnessFactor=kR;').replace('#include <normal_fragment_begin>',THREE.ShaderChunk.normal_fragment_begin+'\n normal=normalize(cross(dFdx(-vViewPosition),dFdy(-vViewPosition)));if(!gl_FrontFacing)normal=normal;nonPerturbedNormal=normal;')};
+  m.customProgramCacheKey=()=>'ash-roof';m.side=THREE.DoubleSide;return m}
+
 function tierGeo(){const g=new THREE.BoxGeometry(1,1,1),i=[...g.index.array].filter((_,k)=>Math.floor(k/6)!==3);g.setIndex(i);return g} // no underside
 const shade=(c,k)=>[c[0]*k,c[1]*k,c[2]*k];
 
 export function createKit(ctx,mats,lattice){
-  const tg=tierGeo(),bg=new THREE.BoxGeometry(1,1,1),cg=new THREE.CylinderGeometry(.5,.5,1,ctx.q.detail>0?10:7,1),free=[],used=new Map(),q=ctx.q;
+  const rg=roofGeo(),tg=tierGeo(),bg=new THREE.BoxGeometry(1,1,1),cg=new THREE.CylinderGeometry(.5,.5,1,ctx.q.detail>0?10:7,1),free=[],used=new Map(),q=ctx.q;
   const lat=lattice.at,texel=(k,c)=>lattice.texture.image.data[k*4+c]/255;
   const holeF=(x,y,sd)=>lat(x/13+sd*61,y/13+sd*37,0)*.68+lat(x/4.7+sd*23,y/4.7+sd*51,1)*.32,holeT=d=>1.02+(.63-1.02)*d;
-  const mk=()=>{const o={fac:new Pool(tg,mats.facade.solid,['aA','aB','aC'],96,true),box:new Pool(bg,mats.kitBox,['aK'],q.detail>1?8192:4096,true),cyl:new Pool(cg,mats.kitCyl,['aK'],512,true),ruin:null};return o};
+  const mk=()=>{const o={fac:new Pool(tg,mats.facade.solid,['aA','aB','aC'],96,true),box:new Pool(bg,mats.kitBox,['aK'],q.detail>1?8192:4096,true),cyl:new Pool(cg,mats.kitCyl,['aK'],512,true),roof:new Pool(rg,mats.roof,['aK'],128,true),ruin:null};return o};
   let P=null; // chunk being filled
   const warm=new Pool(tg,mats.facade.ruin,['aA','aB','aC'],1,false);warm.M.set([1e-3,0,0,0,0,1e-3,0,0,0,0,1e-3,0,0,-50,0,1]);warm.n=1;warm.flush();warm.mesh.frustumCulled=false;
   // building frame
@@ -76,6 +87,11 @@ export function createKit(ctx,mats,lattice){
     w=shade(w,.85+.3*S[3]);const G=H>22?(st===0?7:5.6):Math.min(4.2,H*.4),nf=Math.max(1,Math.round((H-G-1.5)/(st===2?3.3:st===3?3.55:3.75))),FH=Math.max(2.4,(H-G-1.5)/nf);
     return{S,st,w,tr,bw,pw,d1,m,G,FH,bays(W){const Wn=Math.max(W-2*m,1),n=Math.max(1,Math.floor(Wn/bw+.5));return{n,bw:Wn/n}}}}
 
+  const RC=[[.27,.105,.065],[.22,.085,.055],[.32,.15,.09],[.115,.11,.115],[.085,.088,.095],[.17,.13,.10],[.20,.19,.175]];
+  // the tier's roof; axis 0: ridge along local z
+  function pitched(b,t){const[k,h,ax]=t.r,s=b.seed,col=shade(RC[k===2?6:b.style==='deco'?3+(s>>3)%2:(s>>3)%6],.8+.4*((s>>7)%16)/16),e=k===2?0:.45,W=(ax?t.d:t.w)+e*2,D=(ax?t.w:t.d)+(k===0?.5:e*2),n=k===2?Math.max(2,Math.round(D/7.5)):1;
+    for(let i=0;i<n;i++){const l=k===2?D/n:W,ln=k===2?W:D,o=k===2?(i+.5-n/2)*D/n:0,axs=k===2?!ax:!!ax,j=put(P.roof,t.ox+(k===2?(axs?0:o):0)*1,t.y1+h/2-(k===2?0:.12),t.oz+(k===2?(axs?o:0):0)*1,l,h+(k===2?0:.12),ln,1,axs?Math.PI/2:0)*4,a=P.roof.A[0].array;a[j]=col[0];a[j+1]=col[1];a[j+2]=col[2];a[j+3]=k===2?3.99:k===0?1:Math.max(.02,1-W/Math.max(W+.01,D))}}
+  function chimney(b,t,r){const[k,h,ax]=t.r;if(k===2||r()<.25)return;const n=ax?(t.w>26?3:1):(t.d>26?3:1);for(let i=0;i<n;i++){const u=((i+.5)/n-.5+r.range(-.1,.1))*(ax?t.w:t.d)*.8,v=r.range(-.2,.2)*(ax?t.d:t.w);box(t.ox+(ax?u:v),t.y1+h*.8,t.oz+(ax?v:u),.7,h*.9+1.2,.9,[.2,.13,.1])}}
   function rooftop(b,L,t,H,r,top){const y=t.y1,w=t.w,d=t.d,a=Math.min(w,d);if(a<7)return;const wall=shade(L.w,.85);
     const at=(kx,kz)=>[t.ox+kx*w*.5,t.oz+kz*d*.5];
     // plant room, lift overrun
@@ -98,7 +114,7 @@ export function createKit(ctx,mats,lattice){
     else if(top)for(let i=0;i<3;i++){const[x,z]=at(r.range(-.8,.8),r.range(-.8,.8)),h=r.range(2,6);cyl(x,y+h/2,z,.1,h,DARK,1)}
     if(top&&H>110)for(const[i,k]of[[1,1],[-1,-1]]){cyl(t.ox+i*(w/2-.4),y+1.6,t.oz+k*(d/2-.4),.4,.5,[r(),0,0],3)}
   }
-  function essential(b,L,t,ti,tiers,H,r){const y=t.y1,top=ti===tiers.length-1,W=L.w,cop=shade(L.st>=2?L.tr:W,1.02);
+  function essential(b,L,t,ti,tiers,H,r){if(t.r){pitched(b,t);chimney(b,t,r);return}const y=t.y1,top=ti===tiers.length-1,W=L.w,cop=shade(L.st>=2?L.tr:W,1.02);
     const ph=L.st===0?.9:1.15;ring(t,y,ph,0,.34,W);ring(t,y+ph,.14,.1,.55,cop);
     if(L.st===2||L.st===3){ring(t,y-.75,.55,.55,.9,cop);ring(t,y-1.25,.5,.28,.6,shade(cop,.9))}
     else if(L.st===1)ring(t,y-.6,.5,.22,.5,shade(W,1.05));
@@ -109,7 +125,7 @@ export function createKit(ctx,mats,lattice){
       if(H>90){const h=r.range(8,24);cyl(t.ox,yy+h/2,t.oz,Math.min(w,3.2),h,L.tr,1,.05);cyl(t.ox,yy+h+.2,t.oz,.5,.5,[r(),0,0],3)}
       for(const i of[-1,1])for(const k of[-1,1])box(t.ox+i*(t.w/2-.7),y+1.5,t.oz+k*(t.d/2-.7),1.4,3.4,1.4,cop);
     }else if(top)rooftop(b,L,t,H,r,true);
-    else{const n=tiers[ti+1];if((t.w-n.w)*(t.d-n.d)>60&&r()<.7){for(let i=0;i<3;i++){const x=t.ox+(t.w/2-1.8)*r.sign(),z=t.oz+t.d*r.range(-.4,.4);box(x,y+.9,z,r.range(1.2,2),1.6,r.range(1.4,3),shade(GALV,r.range(.6,1)),1)}}}
+    else{const n=tiers[ti+1];if(n.y0>=t.y1-1&&(t.w-n.w)*(t.d-n.d)>60&&r()<.7){for(let i=0;i<3;i++){const x=t.ox+(t.w/2-1.8)*r.sign(),z=t.oz+t.d*r.range(-.4,.4);box(x,y+.9,z,r.range(1.2,2),1.6,r.range(1.4,3),shade(GALV,r.range(.6,1)),1)}}}
   }
   function near(b,L,t,ti,H,r,side){const h=t.y1-t.y0,dam=b.damage||0,row0=(b.row??0)===0,hot=(x,y,f)=>dam>.22&&holeF(x+f*211,y,sd)>holeT(dam)-.05;
     for(let f=0;f<4;f++){if(f===3&&b.row)continue;const W=f<2?t.d:t.w,B=L.bays(W),y0=Math.max(t.y0,L.G),hh=t.y1-1.3-y0,av=f===side;if(hh<4)continue;
@@ -127,7 +143,7 @@ export function createKit(ctx,mats,lattice){
           const[nx,nz,tx,tz]=FACES[f],n=(f<2?t.w:t.d)/2+.75,kk=u-W/2,len=Math.hypot(L.FH,w*.7),an=Math.atan2(L.FH,w*.7)*g*(f===0||f===3?-1:1);
           if(f<2)box(t.ox+nx*n,y+.7+L.FH/2,t.oz+tz*kk,.55,.07,len,DARK,1,0,-an*tz*(f?1:-1));else box(t.ox+tx*kk,y+.7+L.FH/2,t.oz+nz*n,len,.07,.55,DARK,1,2,an)}}
         const n=Math.min(36,h*W*.012);for(let k=0;k<n;k++){const i=r.int(0,B.n-1),fl=r.int(1,Math.floor((t.y1-L.G)/L.FH)-1),y=L.G+fl*L.FH+1.1;if(y<t.y0+1||y>t.y1-3)continue;onFace(t,f,L.m+(i+.5)*B.bw,y,.68,.45,.42,.2,GALV,1)}}
-      if(t.y0<1&&f!==3){const n=Math.max(1,Math.round(W/8));for(let i=0;i<n;i++)if(r()<.45){const u=(i+.5)*W/n,w=W/n*.62,cc=r.pick([[.20,.045,.035],[.05,.09,.07],[.30,.27,.22],[.07,.08,.12],[.12,.12,.12]]);onFace(t,f,u,L.G-1.35,w,.1,1.7,0,cc,2,0);onFace(t,f,u,L.G-1.6,w,.45,1.7,-1.66,cc,2)}}
+      if(t.y0<1&&f!==3&&(H>13||row0)){const n=Math.max(1,Math.round(W/8));for(let i=0;i<n;i++)if(r()<.45){const u=(i+.5)*W/n,w=W/n*.62,cc=r.pick([[.20,.045,.035],[.05,.09,.07],[.30,.27,.22],[.07,.08,.12],[.12,.12,.12]]);onFace(t,f,u,L.G-1.35,w,.1,1.7,0,cc,2,0);onFace(t,f,u,L.G-1.6,w,.45,1.7,-1.66,cc,2)}}
       // torn slabs and reinforcement at blown-out bays
       if(dam>.28){let k=0;const cap=q.detail>1?46:22;for(let y=y0+L.FH;y<t.y1-2&&k<cap;y+=L.FH)for(let u=1.2;u<W-1&&k<cap;u+=2.3){const v=holeF(u+f*211,y,sd)-holeT(dam);if(v<.01||r()<.35)continue;k++;const o=r.range(.1,1.3)*(v<.06?1:.5);
           onFace(t,f,u+r.range(-.6,.6),y-.02,r.range(.8,2.6),.3,o,.8,shade(CONC,r.range(.35,1)),0,0);
@@ -149,7 +165,7 @@ export function createKit(ctx,mats,lattice){
   function signs(b,L,t,r){if((b.row??0)||L.st===3||r()>.5)return;const n=r.int(1,2);for(let i=0;i<n;i++){const f=r.int(0,2),W=f<2?t.d:t.w,h=r.range(5,13),y=L.G+h/2+r.range(.5,4);if(y+h/2>t.y1-2)continue;const c=r.pick([[.95,.30,.16],[.30,.62,.95],[.95,.80,.45],[.35,.85,.55],[.92,.90,.85]]),u=r.pick([1.2,W-1.2]);
     onFace(t,f,u,y,.45,h,1.9,-.25,DARK,1);onFace(t,f,u,y,.52,h-.7,1.7,-.45,c,b.lit>.02&&r()<.75?5:1)}}
   // full detail, one set of meshes per near tile
-  function fill(tile){P=free.pop()||mk();P.fac.n=P.box.n=P.cyl.n=0;if(P.ruin)P.ruin.n=0;let minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9,maxy=10;const bs=tile.buildings,Ls=[];
+  function fill(tile){P=free.pop()||mk();P.fac.n=P.box.n=P.cyl.n=P.roof.n=0;if(P.ruin)P.ruin.n=0;let minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9,maxy=10;const bs=tile.buildings,Ls=[];
     for(const b of bs){frame(b);const T=b.tiers,H=T.reduce((m,t)=>Math.max(m,t.y1),0),L=look(b,H),r=rng(b.seed^0x5bd1);Ls.push([L,H]);
       T.forEach((t,ti)=>{const y1=cutTier(b,t),dam=b.damage||0;
         if(y1>t.y0+.2)addTier(P.fac,b,t,t.y0,y1,H,L.FH,L.G,1e4,dam,ti);
@@ -157,14 +173,14 @@ export function createKit(ctx,mats,lattice){
         const e=Math.hypot(t.w,t.d)/2+Math.abs(t.ox)+Math.abs(t.oz)+Math.abs(sl)*t.y1;minx=Math.min(minx,b.x-e);maxx=Math.max(maxx,b.x+e);minz=Math.min(minz,b.z-e);maxz=Math.max(maxz,b.z+e);maxy=Math.max(maxy,t.y1+46)})}
     P.nBox=P.box.n;P.nCyl=P.cyl.n;trim=.5;
     if(q.detail>0)bs.forEach((b,i)=>{if((b.row??0)>(q.detail>2?1:0))return;frame(b);const[L,H]=Ls[i],r=rng(b.seed^0x77e1),side=r.int(0,2);b.tiers.forEach((t,ti)=>{const y1=cutTier(b,t);if(!ti)signs(b,L,t,r);if(y1>t.y0+6)near(b,L,y1===t.y1?t:{...t,y1},ti,H,r,side)})});
-    trim=0;const cen=[(minx+maxx)/2,maxy/2,(minz+maxz)/2],rad=Math.hypot(maxx-minx,maxy,maxz-minz)/2;P.pools=[P.fac,P.box,P.cyl];if(P.ruin)P.pools.push(P.ruin);
+    trim=0;const cen=[(minx+maxx)/2,maxy/2,(minz+maxz)/2],rad=Math.hypot(maxx-minx,maxy,maxz-minz)/2;P.pools=[P.fac,P.box,P.cyl,P.roof];if(P.ruin)P.pools.push(P.ruin);
     for(const p of P.pools){p.flush();p.mesh.boundingSphere.center.set(...cen);p.mesh.boundingSphere.radius=bs.length?rad:0;p.mesh.userData.slot=P;tile.group.add(p.mesh)}
     hook(P);P.tile=tile;used.set(tile,P);const o=P;P=null;return o}
 
   // everything beyond: plain instanced boxes with the cheap facade shader, one mesh pair per 1600 m cell of the map
-  const CELL=1600,cells=new Map(),cellFree=[],far=new Map(),scratch={fac:null,box:null,cyl:null,ruin:null};
+  const CELL=1600,cells=new Map(),cellFree=[],far=new Map(),scratch={fac:null,box:null,cyl:null,roof:null,ruin:null};
   const grab=(p,k)=>({m:p.M.slice(0,p.n*16),a:p.A.map(x=>x.array.slice(0,p.n*4)),n:p.n});
-  function farExtras(b,L,T,H,r,lod){const t=T[T.length-1],W=L.w,tall=H>75;
+  function farExtras(b,L,T,H,r,lod){let any=false;for(const t of T)if(t.r){pitched(b,t);any=true}if(any)return;const t=T[T.length-1],W=L.w,tall=H>75;
     if(b.ruin){const n=lod<2?7:3,t0=T.find(t=>t.y1>b.ruin.y)||t;for(let i=0;i<n;i++){const k=r.range(.12,.38),h=(H-b.ruin.y)*r.range(.25,1);box(t0.ox+t0.w*r.range(-.5+k/2,.5-k/2),b.ruin.y+h/2,t0.oz+t0.d*r.range(-.5+k/2,.5-k/2),t0.w*k,h,t0.d*r.range(.1,.35),shade(CONC,r.range(.25,.6)))}return}
     if(lod>1&&!tall)return;const y=t.y1;
     if(L.st===3&&t.w>9){let w=t.w*.72,d=t.d*.72,yy=y,hh=r.range(3,6);for(let i=0;i<3;i++){const h=hh*(1-i*.18);box(t.ox,yy+h/2,t.oz,w,h,d,W);yy+=h;w*=.68;d*=.68}if(H>90){const h=r.range(8,24);box(t.ox,yy+h*.3,t.oz,w*.6,h*.6,w*.6,L.tr,1);box(t.ox,yy+h*.75,t.oz,w*.25,h*.5,w*.25,L.tr,1)}}
@@ -173,13 +189,13 @@ export function createKit(ctx,mats,lattice){
       else if(lod<2&&L.st>1&&r()<.6)box(t.ox+t.w*.3*r.sign(),y+4.5,t.oz+t.d*.3*r.sign(),3.4,5,3.4,shade(WOOD,1),2)}
     if(lod<2&&q.detail>0)for(const e of T){ring(e,e.y1,L.st===0?.9:1.3,L.st>1?.4:0,.7,shade(L.st>=2?L.tr:W,1))}}
   function addFar(tile){const kx=Math.floor(tile.X/CELL),kz=Math.floor(tile.Z/CELL),key=kx*1000+kz;let C=cells.get(key);if(!C){C=cellFree.pop()||mkCell();C.X=(kx+.5)*CELL;C.Z=(kz+.5)*CELL;C.key=key;cells.set(key,C);place(C);ctx.scene.add(C.g)}
-    scratch.fac??=new Pool(tg,mats.facade.far,['aA','aB','aC'],256,false);scratch.box??=new Pool(bg,mats.kitBox,['aK'],1024,false);P=scratch;P.fac.n=P.box.n=0;let top=0;const dx=tile.X-C.X,dz=tile.Z-C.Z;
+    scratch.fac??=new Pool(tg,mats.facade.far,['aA','aB','aC'],256,false);scratch.box??=new Pool(bg,mats.kitBox,['aK'],1024,false);scratch.roof??=new Pool(rg,mats.roof,['aK'],512,false);P=scratch;P.fac.n=P.box.n=P.roof.n=0;let top=0;const dx=tile.X-C.X,dz=tile.Z-C.Z;
     for(const b of tile.buildings){frame(b,dx,dz);const T=b.tiers,H=T.reduce((m,t)=>Math.max(m,t.y1),0),L=look(b,H),r=rng(b.seed^0x5bd1);top=Math.max(top,H+40);
       T.forEach((t,ti)=>{const y1=cutTier(b,t);if(y1>t.y0+.2)addTier(P.fac,b,t,t.y0,y1,H,L.FH,L.G,1e4,b.damage||0,ti)});farExtras(b,L,T,H,r,tile.lod)}
-    const e={C,top,fac:grab(P.fac),box:grab(P.box)};P=null;C.tiles.set(tile,e);C.dirty=true;far.set(tile,e)}
-  function mkCell(){const g=new THREE.Group();g.userData.ash='cell';const o={g,tiles:new Map(),dirty:false,fac:new Pool(tg,mats.facade.far,['aA','aB','aC'],512,true),box:new Pool(bg,mats.kitBox,['aK'],1024,false)};return o}
+    const e={C,top,fac:grab(P.fac),box:grab(P.box),roof:grab(P.roof)};P=null;C.tiles.set(tile,e);C.dirty=true;far.set(tile,e)}
+  function mkCell(){const g=new THREE.Group();g.userData.ash='cell';const o={g,tiles:new Map(),dirty:false,fac:new Pool(tg,mats.facade.far,['aA','aB','aC'],512,true),box:new Pool(bg,mats.kitBox,['aK'],1024,false),roof:new Pool(rg,mats.roof,['aK'],512,false)};return o}
   const place=C=>C.g.position.set(C.X-ctx.origin.x,0,C.Z-ctx.origin.z);
-  function rebuild(C){C.dirty=false;let top=20;for(const k of['fac','box']){const p=C[k];let n=0;for(const e of C.tiles.values())n+=e[k].n;while(p.cap<n)p.alloc(p.cap*2);let o=0;for(const e of C.tiles.values()){const d=e[k];p.M.set(d.m,o*16);d.a.forEach((a,i)=>p.A[i].array.set(a,o*4));o+=d.n;top=Math.max(top,e.top)}
+  function rebuild(C){C.dirty=false;let top=20;for(const k of['fac','box','roof']){const p=C[k];let n=0;for(const e of C.tiles.values())n+=e[k].n;while(p.cap<n)p.alloc(p.cap*2);let o=0;for(const e of C.tiles.values()){const d=e[k];p.M.set(d.m,o*16);d.a.forEach((a,i)=>p.A[i].array.set(a,o*4));o+=d.n;top=Math.max(top,e.top)}
       p.n=n;p.flush();p.mesh.userData.slot=C;if(p.mesh.parent!==C.g)C.g.add(p.mesh);p.mesh.boundingSphere.center.set(0,top/2,0);p.mesh.boundingSphere.radius=Math.hypot(CELL*.72,top/2)}}
   function dropFar(tile){const e=far.get(tile);if(!e)return;far.delete(tile);const C=e.C;C.tiles.delete(tile);C.dirty=true;if(!C.tiles.size){cells.delete(C.key);C.g.removeFromParent();cellFree.push(C)}}
 
