@@ -6,7 +6,9 @@ export const TIERS={
  high:  {name:'high',  pixelRatio:1.25,minPixels:1.7e6,shadow:2048,volSteps:40,volScale:.5,particles:1,  detail:2,viewDist:4800,bloom:true, ao:true},
  ultra: {name:'ultra', pixelRatio:2,minPixels:2.6e6,shadow:4096,volSteps:64,volScale:.5, particles:1.5,detail:3,viewDist:6000,bloom:true, ao:true}};
 // Choice order: ?q=, the player's setting, what the last visit measured (ashAuto2), then a guess from the graphics card.
-function guess(){if(matchMedia('(pointer:coarse)').matches)return'low';let g='';try{const gl=document.createElement('canvas').getContext('webgl'),x=gl.getExtension('WEBGL_debug_renderer_info');g=String(gl.getParameter(x?x.UNMASKED_RENDERER_WEBGL:gl.RENDERER));gl.getExtension('WEBGL_lose_context')?.loseContext()}catch{}
+// Phones start low, except screens that only iPhones with an A18 chip or newer have. If one of those is still too slow, main.js steps down (ashAuto2).
+const FAST=['402x874','420x912','440x956'];
+function guess(){if(matchMedia('(pointer:coarse)').matches)return/iPhone/.test(navigator.userAgent)&&FAST.includes(Math.min(screen.width,screen.height)+'x'+Math.max(screen.width,screen.height))?'medium':'low';let g='';try{const gl=document.createElement('canvas').getContext('webgl'),x=gl.getExtension('WEBGL_debug_renderer_info');g=String(gl.getParameter(x?x.UNMASKED_RENDERER_WEBGL:gl.RENDERER));gl.getExtension('WEBGL_lose_context')?.loseContext()}catch{}
  if(/swiftshader|llvmpipe|basic render/i.test(g))return'low';
  return/nvidia|geforce|rtx|gtx|radeon (rx|pro)|arc\b.*a\d|apple m\d/i.test(g)?'high':'medium'}
 export function pickTier(){const pick=n=>TIERS[n]&&{...TIERS[n]};

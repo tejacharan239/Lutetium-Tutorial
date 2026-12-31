@@ -54,7 +54,7 @@ export function createUI(ctx){
       const db=m==='fly'?null:MS.debrief();$('sum').innerHTML=db?db.map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join(''):m==='dead'||MS.card?`<div><b>${R.score.toLocaleString('en-US')}</b>SCORE</div><div><b>${(R.distance/1000).toFixed(1)} KM</b>FLOWN</div><div><b>${R.kills}</b>SHOT DOWN</div><div><b>${R.best.toLocaleString('en-US')}</b>${R.newBest?'NEW BEST':'BEST'}</div>`:m==='home'&&R.best?`<div><b>${R.best.toLocaleString('en-US')}</b>BEST SCORE</div>`:'';if(m==='fly')$('settings').hidden=true;g.clearRect(0,0,cv.width,cv.height)},
     update(dt){dead+=dt;document.body.classList.toggle('late',dead>.9);if(ctx.mode!=='fly'){if(ctx.mode!=='pause')g.clearRect(0,0,cv.width,cv.height);return}hud()}};
   const C='#fff3dc',OR='#ff7a35',WARN='#ff4a2e',GOOD='#a6f0da';
-  function txt(s,x,y,size,align='left',col=C,font='Ash'){g.font=font==='Ash'?`${size}px Ash,sans-serif`:`bold ${size}px ui-monospace,Menlo,Consolas,monospace`;g.textAlign=align;g.fillStyle=col;g.fillText(s,x,y)}
+  function txt(s,x,y,size,align='left',col=C,font='Ash'){g.font=font==='Ash'?`${size}px Ash,sans-serif`:`bold ${size}px ui-monospace,Menlo,Consolas,monospace`;g.textAlign=align;g.fillStyle=col;g.fillText(s,x,y);if(size<20)g.fillText(s,x,y)}
   const DH=createDuelHud(ctx,g,txt);
   function proj(p){v.copy(p).project(ctx.camera);return v.z<1&&v.z>-1?{x:(v.x*.5+.5)*W,y:(-v.y*.5+.5)*H}:null}
   const m3=new THREE.Vector3();
@@ -87,7 +87,7 @@ export function createUI(ctx){
   const shown={};function store(id,lab,n,f,on){const k=n+'|'+(on?Math.round(f*20):-1);if(shown[id]===k)return;shown[id]=k;const b=$(id);b.innerHTML=lab+'<br>'+n;b.style.setProperty('--f',on?Math.round(f*20)*5+'%':'0%');b.classList.toggle('none',!n)}
   const thr=$('thr'),tf=thr.children[0],tb=thr.children[1];let tv=-1;
   function hud(){if(tv!==I.throttle){tv=I.throttle;tf.style.height=tv*100+'%';tb.style.bottom=`calc(${tv} * (100% - 28px))`;tb.textContent=Math.round(tv*100)}
-    const j=ctx.jet.state,u=clamp(Math.min(W/1280,H/720),.62,1.5),cx=W/2,cy=H*.46,m=Math.max(18,W*.04),small=W<760,t=R.time||0;g.setTransform(pr,0,0,pr,0,0);g.clearRect(0,0,W,H);g.shadowColor='#000a';g.shadowBlur=5;g.lineWidth=1.5*u;g.strokeStyle=C;
+    const j=ctx.jet.state,u=clamp(Math.min(W/1280,H/720),.62,1.5),cx=W/2,cy=H*.46,m=Math.max(18,W*.04),small=W<760,t=R.time||0;g.setTransform(pr,0,0,pr,0,0);g.clearRect(0,0,W,H);g.shadowColor='#060a10f0';g.shadowBlur=5;g.lineWidth=1.5*u;g.strokeStyle=C;
     // score and hull
     const mx=Math.max(m,SA.l+8),mr=Math.max(m,SA.r+8);txt(String(R.score).padStart(6,'0'),mx,m+24*u,36*u);txt((R.distance/1000).toFixed(2)+' KM'+(R.combo>1?'   ×'+R.combo:''),mx,m+46*u,12*u,'left',R.combo>1?OR:C,'m');
     // speed / altitude either side of the aiming mark

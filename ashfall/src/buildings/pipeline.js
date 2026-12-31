@@ -49,7 +49,7 @@ void main(){vec3 a=s(-2.,2.),b=s(0.,2.),c=s(2.,2.),d=s(-2.,0.),e=s(0.,0.),f=s(2.
  else gl_FragColor=vec4(A*.5+(B+C+D+E)*.125,1.);}`;
 const UP=/*glsl*/`varying vec2 v;uniform sampler2D tC,tB;uniform vec2 uPx;uniform float uMix;vec3 s(float x,float y){return texture2D(tC,v+vec2(x,y)*uPx).rgb;}
 void main(){vec3 u=(s(-1.,1.)+s(1.,1.)+s(-1.,-1.)+s(1.,-1.)+2.*(s(0.,1.)+s(-1.,0.)+s(1.,0.)+s(0.,-1.))+4.*s(0.,0.))/16.;gl_FragColor=vec4(mix(texture2D(tB,v).rgb,u,uMix),1.);}`;
-const GRADE=/*glsl*/`varying vec2 v;uniform sampler2D tC,tB,tE;uniform float uExp,uBloom,uDmg,uFlash,uBoost,uAsp,uSat,uCon;uniform vec3 uLo,uHi;
+const GRADE=/*glsl*/`varying vec2 v;uniform sampler2D tC,tB,tE;uniform float uExp,uBloom,uDmg,uFlash,uBoost,uAsp,uSat,uCon,uWhite;uniform vec3 uLo,uHi;
 // AgX (Troy Sobotka), minimal polynomial fit, with a mild film look
 vec3 agx(vec3 c){const mat3 I=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);
  c=I*c;c=clamp((log2(max(c,vec3(1e-10)))+12.47393)/(4.026069+12.47393),0.,1.);vec3 x=c*c,y=x*x;return 15.5*y*x-40.14*y*c+31.96*y-6.868*x*c+.4298*x+.1191*c-.00232;}
@@ -61,7 +61,7 @@ h+=vec3(1.,.72,.42)*uFlash*(1.4-r2*.5);
  h*=uExp*texture2D(tE,vec2(.5)).r*(1.-.30*r2*r2-.12*r2);h=mix(h,h*vec3(.62,.16,.11)+vec3(.05,.004,.0),uDmg*smoothstep(.12,.9,r2)*.9);
  float pk=max(h.r,max(h.g,h.b));if(pk>1.4)h*=(1.4+(pk-1.4)/(1.+(pk-1.4)*.3))/pk;// long shoulder: glare keeps its colour
  vec3 t=agx(max(h,0.));float l=dot(t,vec3(.2126,.7152,.0722));
- t=pow(max(t,0.),vec3(uCon));t*=mix(uLo,uHi,smoothstep(.08,.62,l));l=dot(t,vec3(.2126,.7152,.0722));t=l+(t-l)*(uSat-.45*uDmg*r2);
+ t=pow(max(t,0.),vec3(uCon));t*=uWhite;t=mix(t,1.-exp(-(t-.8)/.2)*.2,step(.8,t));t*=mix(uLo,uHi,smoothstep(.08,.62,l));l=dot(t,vec3(.2126,.7152,.0722));t=l+(t-l)*(uSat-.45*uDmg*r2);
  t=agxEotf(t);t=clamp(t,0.,1.);gl_FragColor=vec4(t,dot(t,vec3(.299,.587,.114)));}`;
 // one texel of adapted exposure: log average of a small bloom level, slow, and only part-way towards the key
 const ADAPT=/*glsl*/`uniform sampler2D tB,tP;uniform float uK,uKey;void main(){float s=0.,w=0.;for(int y=0;y<7;y++)for(int x=0;x<7;x++){vec2 u=(vec2(x,y)+.5)/7.;float g=1.-.5*abs(u.x-.5)-.35*u.y;vec3 c=texture2D(tB,u).rgb;s+=g*log2(clamp(dot(c,vec3(.25,.6,.15)),.004,6.));w+=g;}
@@ -116,7 +116,7 @@ export function createPipeline(ctx,light){const{renderer,scene,camera,q}=ctx;
   const mAO=mat(AO,{tD:D,uNF:nf,uPx:pxh,uTan:tan}),mAB=mat(AOBLUR,{tA:ao1?.texture,uPx:pxh}),rs=ssr?RT():null,mSS=mat(SSR,{tC:rt.texture,tD:D,uNF:nf,uTan:tan,uUp:new THREE.Vector3()},{STEPS:q.detail>1?24:18}),mAM=mat(LIT,{tC:rt.texture,tA:ao2?.texture,tS:rs?.texture,uPx:pxh},{...(ssr&&{REFL:1}),...(q.ao&&{AOON:1})});
   const near1={minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter},ex=[RT(near1),RT(near1)];let exI=0,exT=-1,exCut=true;for(const e of ex)e.setSize(1,1);
   const mMB=mat(MB,{tC:null,tD:D,uNF:nf,uRe:new THREE.Matrix4(),uAmt:0,uNear:45,uBoost:0,uRes:res},{TAPS:q.detail>1?10:9,JIT:q.detail>1?'1.':'.35'}),mD=mat(DOWN,{tC:null,uPx:new V2(),uFirst:0}),mU=mat(UP,{tC:null,tB:null,uPx:new V2(),uMix:.6});
-  const mX=mat(ADAPT,{tB:null,tP:null,uK:1,uKey:.2}),mG=mat(GRADE,{tC:null,tB:null,tE:null,uSat:1.1,uCon:1.16,uLo:new THREE.Vector3(1,1,1),uHi:new THREE.Vector3(1,1,1),uExp:1,uBloom:.09,uDmg:0,uFlash:0,uBoost:0,uAsp:1.78}),mF=mat(FXAA,{tC:ldr.texture,uPx:px,uT:0},{GRAIN:1}),mF2=mat(FXAA,{tC:ldr.texture,uPx:px,uT:0}),mS=mat(UPS,{tC:ldr2.texture,uRes:res,uT:0,uSharp:.35});let scaled=false;
+  const mX=mat(ADAPT,{tB:null,tP:null,uK:1,uKey:.2}),mG=mat(GRADE,{tC:null,tB:null,tE:null,uSat:1.1,uCon:1.16,uWhite:1,uLo:new THREE.Vector3(1,1,1),uHi:new THREE.Vector3(1,1,1),uExp:1,uBloom:.09,uDmg:0,uFlash:0,uBoost:0,uAsp:1.78}),mF=mat(FXAA,{tC:ldr.texture,uPx:px,uT:0},{GRAIN:1}),mF2=mat(FXAA,{tC:ldr.texture,uPx:px,uT:0}),mS=mat(UPS,{tC:ldr2.texture,uRes:res,uT:0,uSharp:.35});let scaled=false;
   const pass=(m,dst)=>{tri.material=m;renderer.setRenderTarget(dst);renderer.render(tri,cam)};
   const curVP=new THREE.Matrix4(),prevVP=new THREE.Matrix4(),curPos=new THREE.Vector3(),prevPos=new THREE.Vector3(1e9,0,0),view=new THREE.Matrix4(),inv=new THREE.Matrix4();let shutter=0;
   const src={texture:rA.texture,depthTexture:D,width:4,height:4,isWebGLRenderTarget:true};
@@ -132,8 +132,8 @@ export function createPipeline(ctx,light){const{renderer,scene,camera,q}=ctx;
     render(){const fx=P.fx,W=ctx.weather;
       const grade=()=>{// exposure and colour follow the weather: cold storm -> warm dawn -> neutral morning
         const g=mG.uniforms,w=W.sunI,storm=Math.min(1,Math.max(0,1-w*1.6-Math.max(0,W.ambient-.45)*1.4)),dawn=Math.min(1,w*1.3)*Math.min(1,Math.max(0,(13.5-W.sunElev)/6)),m=Math.max(0,1-storm-dawn),mix=(a,b,c)=>a*storm+b*dawn+c*m;
-        g.uLo.value.set(mix(.90,.90,.94),mix(.99,.99,1),mix(1.12,1.13,1.08));g.uHi.value.set(mix(1.0,1.035,1.01),mix(1,1,1),mix(1.0,.95,.98));g.uSat.value=mix(1.04,1.22,1.20);g.uCon.value=mix(1.24,1.32,1.32);P.gradeExposure=mix(1.18,1,.92);
-        const t=ctx.time,dt=Math.max(0,Math.min(.25,t-exT));if(exCut||dt>0||exT<0){exT=t;mX.uniforms.tB.value=(dn[3]||rA).texture;mX.uniforms.tP.value=ex[exI].texture;mX.uniforms.uK.value=exCut?1:1-Math.exp(-dt*.7);mX.uniforms.uKey.value=mix(.125,.21,.23);exI^=1;pass(mX,ex[exI]);exCut=false}g.tE.value=ex[exI].texture};light.beforeRender();nf.set(camera.near,camera.far);tan.y=Math.tan(camera.fov*Math.PI/360)/camera.zoom;tan.x=tan.y*camera.aspect;
+        g.uLo.value.set(mix(.90,.97,.97),mix(.99,.965,.975),mix(1.12,1.12,1.09));g.uHi.value.set(mix(1.0,1.025,1.012),1,mix(1.0,.965,.985));g.uSat.value=mix(1.04,1.24,1.24);g.uCon.value=mix(1.28,1.84,1.84);g.uWhite.value=mix(1.02,1.12,1.13);P.gradeExposure=mix(1.28,2.05,2.05);
+        const t=ctx.time,dt=Math.max(0,Math.min(.25,t-exT));if(exCut||dt>0||exT<0){exT=t;mX.uniforms.tB.value=(dn[3]||rA).texture;mX.uniforms.tP.value=ex[exI].texture;mX.uniforms.uK.value=exCut?1:1-Math.exp(-dt*.7);mX.uniforms.uKey.value=mix(.135,.26,.28);exI^=1;pass(mX,ex[exI]);exCut=false}g.tE.value=ex[exI].texture};light.beforeRender();nf.set(camera.near,camera.far);tan.y=Math.tan(camera.fov*Math.PI/360)/camera.zoom;tan.x=tan.y*camera.aspect;
       renderer.setRenderTarget(rt);renderer.clear();renderer.render(scene,camera);
       let s=rt;if(q.ao){pass(mAO,ao1);pass(mAB,ao2)}
       const wet=ssr&&ctx.weather.wet>.02;if(ssr){const e=camera.matrixWorldInverse.elements;mSS.uniforms.uUp.value.set(e[4],e[5],e[6]);if(wet)pass(mSS,rs);else if(P._ssr){renderer.setRenderTarget(rs);renderer.clear()}P._ssr=wet}

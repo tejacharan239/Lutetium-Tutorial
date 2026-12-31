@@ -101,7 +101,7 @@ vec3 asphalt(vec2 P,vec4 na,vec4 nb,vec4 nc){gR=.86;float g=texture2D(tN,P*1.9).
 vec3 paving(vec2 q,float z,float o,vec2 P,vec3 b,vec4 na,vec4 nb,vec4 nc){vec2 g=q/vec2(z,z*o);g.x+=o>1.1?.5*step(.5,fract(floor(g.y)*.5)):0.;vec2 f=fwidth(g);float ff=1.-smoothstep(.25,.7,max(f.x,f.y));vec2 e=abs(fract(g)-.5);
   vec3 c=b*(.66+.5*na.r)*(.8+.4*nc.a);c*=mix(1.,.8+.4*hsh(floor(g)),ff);float j=max(smoothstep(.485-f.x,.495,e.x),smoothstep(.485-f.y,.495,e.y));c*=1.-.6*j*ff;c*=.84+.32*texture2D(tN,P*1.3).g;gH=-j*.01*ff;gR=.84;return mix(c,vec3(.03,.028,.026),smoothstep(.55,.85,nb.a*.5+na.a*.5)*.4);}
 vec3 setts(vec2 q,vec4 na){vec2 g=q/vec2(.24,.16);g.x+=.5*step(.5,fract(floor(g.y)*.5));vec2 f=fwidth(g);float ff=1.-smoothstep(.3,.9,max(f.x,f.y));vec2 e=abs(fract(g)-.5);float j=max(smoothstep(.36,.5,e.x),smoothstep(.34,.5,e.y));gH=-j*.03*ff;gR=.78;return vec3(.13,.12,.108)*(.62+.6*na.r)*mix(.82,(.7+.6*hsh(floor(g)))*(1.-.7*j),ff);}
-vec3 turf(vec2 P,vec4 na,vec4 nb,vec4 nc){float g=texture2D(tN,P*.55).g,t=smoothstep(.38,.68,na.a*.55+nb.r*.45);vec3 c=mix(vec3(.05,.06,.022),vec3(.10,.08,.046),t)*(.55+.9*g);gH=g*.05;gR=.97;return mix(c,vec3(.02,.018,.016),smoothstep(.62,.72,nc.a*.5+nb.a*.5));}`);
+vec3 turf(vec2 P,vec4 na,vec4 nb,vec4 nc){float g=texture2D(tN,P*.55).g,t=smoothstep(.38,.68,na.a*.55+nb.r*.45);vec3 c=mix(vec3(.064,.062,.020),vec3(.135,.095,.040),t)*(.55+.9*g);gH=g*.05;gR=.97;return mix(c,vec3(.02,.018,.016),smoothstep(.62,.72,nc.a*.5+nb.a*.5));}`);
     rep(s,'fragmentShader','#include <color_fragment>',`
  int ty=int(vB.x+.5);bool blk=ty>=32;if(blk)ty-=32;vec2 P=vWp.xz+uOrigin;vec4 na=texture2D(tN,P/41.),nb=texture2D(tN,P/9.7+.37),nc=texture2D(tN,P/233.);float W=vA.w,lat=vA.x,fl=fwidth(lat)+1e-4,fa=fwidth(vA.y)+1e-4;vec3 c;gPud=0.;gH=0.;gE=vec3(0);
  if(ty>=4&&ty!=5&&ty!=6&&ty!=7&&ty!=9&&ty!=15){vec2 Q=vec2(P.x*.8-P.y*.6,P.x*.6+P.y*.8);na=mix(na,texture2D(tN,Q/127.+.21),.62);nb=mix(nb,texture2D(tN,Q/26.3+.13),.5);}
@@ -140,7 +140,7 @@ vec3 turf(vec2 P,vec4 na,vec4 nb,vec4 nc){float g=texture2D(tN,P*.55).g,t=smooth
   float wl=step(vNg.y,.6);vec2 T=normalize(vec2(-vNg.z,vNg.x)+1e-4),U=mix(P,vec2(dot(P,T),vWp.y*1.15),wl)/8.6,fw=fwidth(U),bo=vec2(0.);U=mat2(.83,.56,-.56,.83)*U*(1.-wl)+U*wl+(texture2D(tW,P/900.).rg-.5)*5.*(1.-wl);vec2 f0=floor(U-.5);float bd=9.,id=.5;
   for(int k=0;k<4;k++){vec2 q=f0+vec2(float(k%2),float(k/2));float a=hsh(q),b=hsh(q+37.7);vec2 o=(U-q-.5-(vec2(a,b)-.5)*.72)/(.50+.36*fract(a*7.3+b));float d=dot(o,o);if(d<bd){bd=d;bo=o;id=a;}}
   float far=smoothstep(.22,.75,max(fw.x,fw.y)),dome=sqrt(max(0.,1.-bd)),leaf=texture2D(tN,P/4.1+vWp.y*.13).r,cl=texture2D(tN,P/74.).a*.6+texture2D(tN,P/210.+.3).r*.4,sp=smoothstep(.44,.58,texture2D(tN,P/600.).r+.12*(id-.5));
-  vec3 co=mix(vec3(.050,.066,.021),vec3(.020,.036,.018),sp);co=mix(co,mix(vec3(.105,.072,.022),vec3(.062,.050,.034),step(.965,id)),step(.90,id)*(1.-sp*.7)*(1.-far));
+  float gv=texture2D(tN,P/330.+.17).a*.72+texture2D(tN,P/97.).r*.28,au=gv+(id-.5)*.42*(1.-far);vec3 co=mix(vec3(.060,.064,.024),vec3(.125,.108,.026),smoothstep(.24,.32,au));co=mix(co,vec3(.215,.135,.024),smoothstep(.32,.40,au));co=mix(co,vec3(.205,.092,.020),smoothstep(.55,.63,au));co=mix(co,vec3(.135,.050,.018),smoothstep(.72,.78,au));co=mix(co,vec3(.020,.036,.018),sp*.85);
   c=co*mix((.10+1.05*dome)*(.55+1.1*id)*(.55+.9*leaf),.36+.95*cl,far);
   c*=.72+.62*cl;c*=mix(1.,mix(.16,1.,smoothstep(.12,.7,(vWp.y-vC.y)/max(vC.z,1.))),wl);
   gC=mix(vec3(bo.x,0.,bo.y),vec3(T.x*bo.x,bo.y,T.y*bo.x),wl)*1.15*(1.-far);gR=.96;pv=0.;wetK=.3;}
