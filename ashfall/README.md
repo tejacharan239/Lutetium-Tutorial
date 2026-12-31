@@ -7,6 +7,7 @@ An open-world fighter jet game: take off from a ruined airport in the rain and f
     node dev/play.mjs          # plays the built file: clicks, keys, pause, crash, restart
     node dev/bot.mjs 300       # autopilot flies missions for 300 s (--air skips the take-off)
     node dev/bot.mjs --duel all --seeds 5  # dogfights to the debrief, then rematches; dev/dogfight.mjs: fights by skill, simulation only
+    node dev/devices.mjs           # one player on two devices, and a new version arriving in flight (src/game/sync.js)
     node dev/gates.mjs         # flies through every gate, both ways
     node dev/phone.mjs /tmp/shots  # touch controls and phone pictures
     node dev/moves.mjs flip 90 # one-tap flips from random places in the real city; `land 30`: a simulated beginner lands

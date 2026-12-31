@@ -1,0 +1,10 @@
+import {mergeDevices,total,mergeCampaign,canon,only} from './sync.js';import {loadProgress} from './missions/save.js';
+let bad=0;const ok=(n,c)=>{console.log(c?'ok  ':'FAIL',n);if(!c)bad++};
+const a={laptop1:only({xp:1000,gold:2})},b={iphone1:only({xp:500,gold:1}),laptop1:only({xp:900,gold:1})};
+ok('devices add up, older numbers do not win',total(mergeDevices(a,b)).xp===1500&&total(mergeDevices(a,b)).gold===3);
+ok('order does not matter',canon(mergeDevices(a,b))===canon(mergeDevices(b,a)));ok('merging twice changes nothing',canon(mergeDevices(mergeDevices(a,b),b))===canon(mergeDevices(a,b)));
+ok('strange entries are ignored',canon(mergeDevices({},{'<x>':{xp:5},laptop1:{xp:-4,gold:'9'}}))===canon({laptop1:only()}));
+const P=o=>loadProgress(JSON.stringify(o),['c1','c2'],['d1']),x=P({done:{c1:{medal:'bronze',t:90}},fails:{c2:2},patrol:3,duel:{d1:{w:2,l:1,medal:'silver',t:100}}}),y=P({done:{c1:{medal:'gold',t:40},c2:{medal:'silver',t:70}},patrol:1,duel:{d1:{w:1,l:4,medal:'gold',t:60,wave:0}}});
+const m=mergeCampaign(P(x),y),n=mergeCampaign(P(y),x);ok('best medal and time win',m.done.c1.medal==='gold'&&m.done.c1.t===40&&!!m.done.c2&&!m.fails.c2&&m.patrol===3);ok('dogfight record',m.duel.d1.medal==='gold'&&m.duel.d1.t===60&&m.duel.d1.w===2&&m.duel.d1.l===4);
+ok('campaign: order does not matter',canon({...m,pick:'',radio:1})===canon({...n,pick:'',radio:1}));
+if(bad)process.exit(1);

@@ -93,10 +93,18 @@ export function createMissions(ctx,R){
   /** A fight is over. how: win | loss | draw. Surviving is measured in waves. */
   function book(m,how){if(!isDuel(m)||m.booked)return;m.booked=how;const e=rec(m);if(m.def.duel.fight==='survive'){const w=m.waves,k=w>=WAVES[2]?'gold':w>=WAVES[1]?'silver':w>=WAVES[0]?'bronze':'';m.record=w>e.wave;e.wave=Math.max(e.wave,w);e.l++;e.s=w?0:e.s+1;if(k){m.medal=k;R.career.award(k);if(!e.medal||better({medal:e.medal},{medal:k}).medal!==e.medal)e.medal=k}}
     else if(how==='win'){e.w++;e.s=0;const b=better(e.medal?{medal:e.medal,t:e.t}:null,{medal:m.medal||'bronze',t:Math.round(m.t)});e.medal=b.medal;e.t=b.t}else if(how==='loss'){e.l++;e.s++}else e.s++;SV.save()}
+  // ---- after a reload (sync.js): the flight that was interrupted
+  /** What it takes to go on with this flight, as plain data; null when there is nothing to go on with. */
+  M.flight=()=>{if(after)return null;const m=M.cur||sheet;if(isDuel(m))return M.cur?{duel:[m.def.duel.opp,m.def.duel.fight]}:null;if(check&&check.n>=0&&M.cur){const{def,...c}=check;return{mission:c}}return roam?{free:1}:null};
+  let back=null,updated=false;/** Offer it on the title screen. */
+  M.offer=(f,upd)=>{updated=upd;back=null;if(Array.isArray(f?.duel)&&Object.hasOwn(OPP,f.duel[0])&&Object.hasOwn(FIGHTS,f.duel[1]))back={go:()=>M.duel(f.duel[0],f.duel[1]),head:`DOGFIGHT: ${OPP[f.duel[0]].name}, ${FIGHTS[f.duel[1]].name}`,text:'The fight starts again from the merge.'};
+    else if(f?.free)back={go:()=>M.play('free',{air:true}),head:'FREE PATROL',text:'You go on in the air.'};
+    else if(f?.mission){const c=f.mission,d=CAMPAIGN[c.n],s=c.spawn,F1=Number.isFinite;if(d&&M.unlocked(c.n)&&c.stage>=0&&c.stage<d.stages.length&&s&&[s.X,s.Z,s.heading,c.seed,c.t].every(F1)&&Math.abs(s.X)<HALF&&Math.abs(s.Z)<HALF)back={go:()=>M.play(c.n,c),head:d.title,text:c.stage?`You go on at part ${c.stage+1} of ${d.stages.length}.`:'You start at the beginning of the mission.'}}};
+  M.save=()=>SV.save();M.ids=CAMPAIGN.map(d=>d.id);M.duelIds=DUELS;
   M.free=o=>M.play('free',o);
   Object.defineProperty(M,'next',{get(){for(let i=0;i<N;i++)if(!SV.d.done[CAMPAIGN[i].id])return i;return'free'}});
   /** What the big button does in the menus. */
-  M.go=()=>{const c=M.card;if(c?.kind==='done'&&isDuel(c.m))return M.retry();if(c?.kind==='done')return M.play(c.n>=0&&c.n+1<N?c.n+1:M.next);if(ctx.mode==='home')return M.play(M.next);return M.retry()};
+  M.go=()=>{const c=M.card;if(c?.kind==='done'&&isDuel(c.m))return M.retry();if(c?.kind==='done')return M.play(c.n>=0&&c.n+1<N?c.n+1:M.next);if(ctx.mode==='home'){if(back)return back.go();return M.play(M.next)}return M.retry()};
 
   // ctx.start(spawn) without a plan (tests, screenshots): the next campaign mission, from wherever the spawn is.
   M.reset=spawn=>{clear();M.radio=null;queue.length=0;MK.length=0;told={};chat.reset();far=away=0;hz=null;after=null;M.card=null;M.done=0;streak=0;part=null;M.cur=null;S.awake=false;M.ease=0;S.jet=J();sync();
@@ -188,7 +196,8 @@ export function createMissions(ctx,R){
     if(c?.kind==='failed')return{tag:'NO WINNER',title:'DRAW',go,again,duel,head:n,text:'They ran out of fuel. Cut inside their turn, and use a missile when they fly straight.'};
     return{tag:'FLIGHT ON HOLD',title:'PAUSED',go:'RESUME',again:go,duel:false,head:n,text:M.cur?lower(M.cur.text)+'.':''}}
   M.menu=mode=>{const c=M.card,m=M.cur||c?.m||sheet,i=x=>typeof x==='number'?`MISSION ${x+1} OF ${N}`:'FREE PATROL';
-    if(mode==='home'){const n=M.next,f=M.info(n);return{tag:i(n),title:null,go:'TAKE OFF',again:'DOGFIGHT',duel:true,head:f.title,text:f.brief,bonus:f.bonus}}
+    if(mode==='home'&&back)return{tag:updated?'GAME UPDATED':'WELCOME BACK',title:null,go:'CONTINUE',again:'DOGFIGHT',duel:true,head:back.head,text:back.text+' Your progress is saved.'};
+    if(mode==='home'){const n=M.next,f=M.info(n);return{tag:updated?'GAME UPDATED':i(n),title:null,go:'TAKE OFF',again:'DOGFIGHT',duel:true,head:f.title,text:f.brief,bonus:f.bonus}}
     if(isDuel(m))return duelMenu(mode,m);
     if(c?.kind==='done'){const n=c.n+1<N?c.n+1:'free',f=M.info(n);return{tag:c.n+1<N?'MISSION COMPLETE':'CAMPAIGN COMPLETE',title:c.m.medal?c.m.medal.toUpperCase():'DONE',go:n==='free'?'FREE PATROL':'NEXT MISSION',again:'FLY IT AGAIN',done:true,t:c.m.t,bonusText:c.m.def.bonus?.text,bonusOk:c.m.bonus,head:`NEXT: ${f.title}`,text:f.brief}}
     if(mode==='dead'||c?.kind==='failed')return{tag:mode==='dead'?R.cause||'JET LOST':'MISSION FAILED',title:mode==='dead'?'JET DOWN':'NOT YET',go:'TRY AGAIN',again:m?'FROM THE START':'',head:mode==='dead'?m?.title:c.why,text:m?(check?.stage?`You start again at: ${lower(m.text)}.`:'You start again at the beginning of the mission.')+(mode==='dead'&&R.focus?' '+advice():''):''};

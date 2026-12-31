@@ -15,6 +15,7 @@ import {createInput} from './game/input.js';
 import {createUI} from './game/ui.js';
 import {createAudio} from './game/audio.js';
 import {createRules} from './game/rules.js';
+import {createSync} from './game/sync.js';
 
 const params=new URLSearchParams(location.search);
 const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('view'),antialias:false,powerPreference:'high-performance',stencil:false,depth:false});
@@ -76,7 +77,7 @@ function resize(){const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),d=dev
   ctx.buildings.pipeline.setSize(Math.round(w*pr),Math.round(h*pr),Math.floor(w*out),Math.floor(h*out));ctx.ui.resize?.(w,h)}
 addEventListener("resize",()=>{resize();if(ctx.mode==="pause")ctx.draw()});ctx.resize=resize;ctx.auto=auto;
 ctx.setScale=s=>{scale=s;resize()};
-ctx.reset(SPAWN);
+ctx.reset(SPAWN);ctx.sync=createSync(ctx);
 resize();ctx.setMode('home');if(params.has('w'))ctx.weather.set(+params.get('w'));
 window.__game=ctx;
 // iOS drops the graphics context of pages in the background now and then: keep the score, say so, start afresh.
