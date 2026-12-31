@@ -24,7 +24,7 @@ void ashWetSurface(vec3 wp,float dist,vec3 gn,inout vec3 n,inout vec3 dif,inout 
  float wet=uA[3].z,rain=uA[3].w,up=smoothstep(.45,.9,gn.y),por=smoothstep(.2,.75,rough),pud=0.;
 #ifndef ASH_FILM
  vec2 p=wp.xz+uA[3].xy;
- if(gn.y>.9){float a=texture2D(uAshT[0],p/37.).r*.62+texture2D(uAshT[0],p/8.7+.37).r*.38,lv=mix(.74,.545,wet);pud=ashPud*smoothstep(lv-.03,lv+.17,a+.07*(texture2D(uAshT[0],p/2.1).g-.5))*(1.-smoothstep(110.,300.,dist))*smoothstep(.965,.992,gn.y)*smoothstep(.08,.4,wet);}
+ if(gn.y>.965&&dist<300.){float a=texture2D(uAshT[0],p/37.).r*.62+texture2D(uAshT[0],p/8.7+.37).r*.38,lv=mix(.74,.545,wet);pud=ashPud*smoothstep(lv-.03,lv+.17,a+.07*(texture2D(uAshT[0],p/2.1).g-.5))*(1.-smoothstep(110.,300.,dist))*smoothstep(.965,.992,gn.y)*smoothstep(.08,.4,wet);}
 #endif
  dif*=mix(1.,mix(.92,.5,por),wet*(.45+.55*up));
  rough=mix(rough,max(.16,rough*mix(.42,.52,up)),wet*(.3+.7*up));
@@ -66,31 +66,39 @@ float ashIn(vec3 c){vec2 e=min(c.xy,1.-c.xy);return c.z<.998&&c.z>.002?smoothste
 #define SZ(i) directionalLightShadows[i].shadowMapSize
 // Near maps only hold casters within K metres; the wide map adds everything further towards the sun, softly, which is
 // also what a real penumbra does. On high the penumbra width follows the measured blocker distance.
-float ashSun(float wy){
- float s=mix(1.,smoothstep(gCity.x*.45,gCity.x*1.2,wy),gCity.y);
+// Each map is read only where it decides something: a nearer map that covers the pixel completely replaces the wider ones.
+#ifdef ASH_LITE
+#define ashN ash4
+#else
+#define ashN ash16
+#endif
+#if NUM_DIR_LIGHT_SHADOWS > 2
+#define ML directionalShadowMap[2]
+#define SL SZ(2)
+#else
+#define ML directionalShadowMap[1]
+#define SL SZ(1)
+#endif
+float ashSun(float wy){float s=1.;
+ vec3 c0=vDirectionalShadowCoord[0].xyz,cL=vDirectionalShadowCoord[LAST].xyz;float w0=ashIn(c0),wL=ashIn(cL);
  #if NUM_DIR_LIGHT_SHADOWS > 2
- vec3 cL=vDirectionalShadowCoord[2].xyz;float wL=ashIn(cL);float full=1.;
- #define ML directionalShadowMap[2]
- #define SL SZ(2)
- if(wL>0.){full=ash16(ML,SL,cL+BI(2));s=mix(s,full,wL);}
- vec3 c1=vDirectionalShadowCoord[1].xyz;float w1=ashIn(c1),s1=1.;
- if(w1>0.){s1=ash16(directionalShadowMap[1],SZ(1),c1+BI(1));float f=wL>0.?ash4(ML,SL,vec3(cL.xy,cL.z-uA[5].y)):1.;s=mix(s,s1*f,w1);}
+ vec3 c1=vDirectionalShadowCoord[1].xyz;float w1=ashIn(c1);
+ if(w0<1.){
+  if(w1<1.){if(wL<1.)s=mix(1.,smoothstep(gCity.x*.45,gCity.x*1.2,wy),gCity.y);if(wL>0.)s=mix(s,ashN(ML,SL,cL+BI(2)),wL);}
+  if(w1>0.){float f=wL>0.?ash4(ML,SL,vec3(cL.xy,cL.z-uA[5].y)):1.;if(f>0.)f*=ashN(directionalShadowMap[1],SZ(1),c1+BI(1));s=mix(s,f,w1);}}
  #else
- vec3 cL=vDirectionalShadowCoord[1].xyz;float wL=ashIn(cL);
- #define ML directionalShadowMap[1]
- #define SL SZ(1)
- if(wL>0.)s=mix(s,ash4(ML,SL,cL+BI(1)),wL);
+ if(w0<1.){if(wL<1.)s=mix(1.,smoothstep(gCity.x*.45,gCity.x*1.2,wy),gCity.y);if(wL>0.)s=mix(s,ash4(ML,SL,cL+BI(1)),wL);}
  #endif
- vec3 c0=vDirectionalShadowCoord[0].xyz;float w0=ashIn(c0);
- if(w0>0.){float s0=ash16(directionalShadowMap[0],SZ(0),c0+BI(0)),f=wL>0.?ash4(ML,SL,vec3(cL.xy,cL.z-uA[5].x)):1.,h=s0;
-  #if ASH_Q > 1 && NUM_DIR_LIGHT_SHADOWS > 2
+ if(w0>0.){float f=wL>0.?ash4(ML,SL,vec3(cL.xy,cL.z-uA[5].x)):1.;if(f>0.){float h=ashN(directionalShadowMap[0],SZ(0),c0+BI(0));
+  #if ASH_Q > 1 && NUM_DIR_LIGHT_SHADOWS > 2 && !defined( ASH_LITE )
   if(w1>0.){vec2 e=2.6/SZ(1);float z=c1.z-.0012,d=0.,k=0.,b;
    #define B(X,Y) b=z-SD(directionalShadowMap[1],c1.xy+vec2(X,Y)*e);if(b>0.){d+=b;k+=1.;}
    B(0.,0.) B(1.,.3) B(-.3,1.) B(-1.,-.3) B(.3,-1.)
    #undef B
-   if(k>0.){float l=log2(max(d/k*uA[5].w*.011,.01)/.30);h=l<1.7?mix(s0,s1,clamp(l/1.7,0.,1.)):mix(s1,full,clamp((l-1.7)/2.,0.,1.));}}
+   if(k>0.){float l=log2(max(d/k*uA[5].w*.011,.01)/.30);
+    if(l>0.){float s1=l<3.7?ash16(directionalShadowMap[1],SZ(1),c1+BI(1)):0.;h=l<1.7?mix(h,s1,l/1.7):mix(s1,wL>0.?ash16(ML,SL,cL+BI(2)):1.,min((l-1.7)/2.,1.));}}}
   #endif
-  s=mix(s,min(h*f,1.),w0);}
+  f*=h;}s=mix(s,f,w0);}
  return s;}
 #endif
 `;
@@ -103,11 +111,21 @@ vec3 ashWP=ashWorldPos(geometryPosition);if(gCity.x==0.)gCity.xy=ashCity(ashWP.x
  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
  if(receiveShadow)directLight.color*=ashSun(ashWP.y);
  #endif
- RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );} }
+RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );} }
 #endif
 `+a.slice(i1);
+  C.lights_fragment_maps=C.lights_fragment_maps.replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );',`
+  #if defined( USE_ENVMAP ) && defined( STANDARD ) && defined( ENVMAP_TYPE_CUBE_UV )
+  #ifdef ASH_LITE
+  radiance+=iblIrradiance*RECIPROCAL_PI;
+  #else
+  if(material.roughness<.95)radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);else radiance+=iblIrradiance*RECIPROCAL_PI;
+  #endif
+  #endif`);
   C.lights_physical_fragment+=/*glsl*/`
-#ifndef ASH_OWNWET
+#ifdef ASH_LITE
+ material.diffuseColor*=1.-.3*uA[3].z;material.roughness=mix(material.roughness,.55,.7*uA[3].z);if(uA[3].z>.02)material.specularF90=.72;// leaves: darker and a little glossier, no more
+#elif !defined( ASH_OWNWET )
 if(uA[3].z>.02){vec3 aw=ashWorldPos(-vViewPosition);ashWetSurface(aw,length(vViewPosition),inverseTransformDirection(nonPerturbedNormal,viewMatrix),normal,material.diffuseColor,material.roughness,material.specularColor);
  material.specularF90=min(material.specularF90,mix(.62,1.,gWetS));
  gWetF=gWetS*(.03+.97*pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.));}
@@ -124,15 +142,15 @@ if(uA[3].z>.02){vec3 aw=ashWorldPos(-vViewPosition);ashWetSurface(aw,length(vVie
  float lv=smoothstep(-.1,1.,ashWP.y/gCity.x);
  // sunlit walls behind the camera and sunlit ground throw warm light into the shade; street lamps and shop fronts from below
  irradiance+=uA[1].xyz*(gCity.y*(.5-.5*dot(ashN.xz,uA[2].xy))*(.5+.5*lv)*.8+(.5-.5*ashN.y)*(uA[2].z*2.+.12)*mix(1.,lv,gCity.y));
- irradiance+=uA[0].xyz*gCity.y*((.6-.4*ashN.y)*exp(-max(ashWP.y,0.)*.055)*1.1+.35*exp(-max(ashWP.y,0.)*.009));
- irradiance+=vec3(.70,.82,1.15)*uA[4].w*(max(dot(ashN,uA[4].xyz),0.)*9.+.6)*mix(1.,cv,.7);
+ if(gCity.y>0.)irradiance+=uA[0].xyz*gCity.y*((.6-.4*ashN.y)*exp(-max(ashWP.y,0.)*.055)*1.1+.35*exp(-max(ashWP.y,0.)*.009));
+ if(uA[4].w>0.)irradiance+=vec3(.70,.82,1.15)*uA[4].w*(max(dot(ashN,uA[4].xyz),0.)*9.+.6)*mix(1.,cv,.7);
  vec3 fl=vec3(0.),fs=vec3(0.);
  #if defined( STANDARD )
  vec3 fR=reflect(-geometryViewDir,geometryNormal),fU=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;
  #endif
- for(int i=0;i<FIRE_N;i++){vec4 A=uFL[i*2],B=uFL[i*2+1];vec3 L=A.xyz-geometryPosition;float d2=dot(L,L),k=d2*B.w;
+ for(int i=0;i<FIRE_N;i++){vec4 A=uFL[i*2],B=uFL[i*2+1];vec3 L=A.xyz-geometryPosition;if(B.w<=0.)break;float d2=dot(L,L),k=d2*B.w;
   if(k<1.){float d=sqrt(d2)+1e-3,w=A.w/(A.w+d),nl=clamp((dot(geometryNormal,L)/d+w)/(1.+w),0.,1.);k=1.-k;fl+=B.xyz*(nl*k*k/(d2+A.w*A.w*.6+1.));
-  #if defined( STANDARD )
+  #if defined( STANDARD ) && !defined( ASH_LITE )
   if(gWetF>.004){vec3 D=L/d-fR;float sy=dot(D,fU),sz=A.w/d,h=.0009+sz*sz*.12;D-=fU*sy;fs+=B.xyz*(k*exp(-dot(D,D)/h-sy*sy/(.05+sz*sz*.8))/(A.w*A.w*3.+3.));}
   #endif
  }}

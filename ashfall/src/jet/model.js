@@ -1,5 +1,6 @@
 // The aircraft: an original twin-engine, twin-tail fighter. Lofted from section curves, ~18 m long, 13 m span.
 import * as THREE from 'three';
+import {cluster,cascadeOf,parts} from '../world/lod.js';
 import {Builder,curve,resample,lerp,clamp,smooth} from './geo.js';
 import {bakeSkin,uvTop,uvBot,uvSide,uvTail} from './paint.js';
 const PI=Math.PI,sin=Math.sin,cos=Math.cos,rad=PI/180;
@@ -230,11 +231,11 @@ export function patch(mat,U,kind){mat.onBeforeCompile=s=>{Object.assign(s.unifor
   mat.customProgramCacheKey=()=>'jet-'+kind;return mat}
 
 export function createModel(ctx){
-  const {renderer,q}=ctx,low=(q.detail??2)<1,geo=buildGeometry(low?.48:q.detail===1?.8:1),max=renderer.capabilities.maxTextureSize,size=Math.min(max,q.detail>=3?4096:2048);
+  const {renderer,q}=ctx,low=(q.detail??2)<1,geo=buildGeometry(low?.48:q.detail===1||q.touch?.8:1),max=renderer.capabilities.maxTextureSize,size=Math.min(max,q.detail>=3?4096:2048);
   const tex=bakeSkin(renderer,size,{wing:WING,stab:STAB,tail:TAIL,body:cW},low?.5:1),U={uJetInv:{value:new THREE.Matrix4()},uJetInvN:{value:new THREE.Matrix3()},uAB:{value:0},uDry:{value:.3},uFlick:{value:1}};
   const root=new THREE.Group(),body=new THREE.Group();root.add(body);
   const skin=patch(new THREE.MeshStandardMaterial({map:tex.map,roughnessMap:tex.orm,metalnessMap:tex.orm,normalMap:tex.normal,roughness:1,metalness:1,normalScale:new THREE.Vector2(.8,.8)}),U,'skin');
-  const detail=patch(new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.FrontSide}),U,'detail');
+  const mkDetail=()=>patch(new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.FrontSide}),U,'detail'),detail=mkDetail();
   const glass=new THREE.MeshStandardMaterial({color:0x0a0806,roughness:.035,metalness:0,transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,side:THREE.FrontSide,envMapIntensity:1.25});
   glass.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor=vec3(.115,.088,.055);') // thin gold film
     .replace('#include <opaque_fragment>','float fz=pow(1.-saturate(abs(dot(normal,normalize(vViewPosition)))),3.);gl_FragColor=vec4(outgoingLight+vec3(.0016,.0011,.0004),mix(.46,.95,fz));')};
@@ -243,11 +244,20 @@ export function createModel(ctx){
   const B={},list=geo.bones.map((b,i)=>{const o=new THREE.Bone(),p=b.parent>=0?geo.bones[b.parent].at:[0,0,0];o.position.set(b.at[0]-p[0],b.at[1]-p[1],b.at[2]-p[2]);o.userData.axis=b.axis;o.userData.home=o.position.clone();B[b.name]=o;return o});
   geo.bones.forEach((b,i)=>(b.parent>=0?list[b.parent]:body).add(list[i]));root.updateMatrixWorld(true);const sk=new THREE.Skeleton(list);
   const add=(g,m,sh=true,rig=false)=>{const o=rig?new THREE.SkinnedMesh(g,m):new THREE.Mesh(g,m);o.castShadow=sh;o.receiveShadow=sh;body.add(o);if(rig){o.bind(sk,new THREE.Matrix4());o.frustumCulled=false}return o};
-  add(geo.skin,skin,true,true);add(geo.detail,detail,true,true);const gl=add(geo.glass,glass,false);gl.renderOrder=5;gl.receiveShadow=true;add(geo.lights,lights,false);
-  const noz=add(geo.nozzle,detail);noz.morphTargetInfluences=[0];
+  // Index order: airframe | undercarriage legs and wheels (left out while they are retracted) | airframe for the near shadow map | for the wide ones.
+  const legs=new Set(geo.bones.map((b,i)=>/Leg|Piston|Wheel/.test(b.name)?i:-1)),rigs=[];let down=true;
+  const rigged=(g,m)=>{const o=add(g,m,true,true),I=g.index.array,S=g.attributes.skinIndex.array,P=g.attributes.position.array,B0=[],L=[];for(let i=0;i<I.length;i+=3)(legs.has(S[I[i]*4])?L:B0).push(I[i],I[i+1],I[i+2]);
+    const bone=i=>S[i*4],[[,n],[,l],near,far]=parts(g,B0,L,cluster(P,B0,.14,bone),cluster(P,B0,.45,bone)),main=()=>g.setDrawRange(0,down?n+l:n);main();rigs.push(main);
+    o.onBeforeShadow=(re,ob,ca,sc)=>{const k=cascadeOf(ctx,sc);if(k>0)g.setDrawRange(far[0],far[1]);else if(!down)g.setDrawRange(near[0],near[1])};o.onAfterShadow=main;o.customDepthMaterial=rigDepth;return n+l};
+  // Own depth materials: with the common one, the renderer sets its program up again whenever a rigged, a morphed and an instanced mesh follow each other.
+  const depth=()=>new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}),rigDepth=depth();
+  const full=rigged(geo.skin,skin)+rigged(geo.detail,detail);const gl=add(geo.glass,glass,false);gl.renderOrder=5;gl.receiveShadow=true;add(geo.lights,lights,false);
+  const noz=add(geo.nozzle,mkDetail()); // its own material: one shared by a rigged and a morphed mesh is set up from scratch at every change, twice a frame
+  noz.morphTargetInfluences=[0];noz.customDepthMaterial=depth();
+  {const g=geo.nozzle,I=Array.from(g.index.array),P=g.attributes.position.array,L=parts(g,I,cluster(P,I,.14),cluster(P,I,.45)),set=k=>g.setDrawRange(L[k][0],L[k][1]);set(0);noz.onBeforeShadow=(re,ob,ca,sc)=>set(cascadeOf(ctx,sc)>0?2:1);noz.onAfterShadow=()=>set(0)}
   const shown=[1,1,1,1],setStore=(i,v)=>{if(shown[i]===v)return;shown[i]=v;B['store'+i].scale.setScalar(v||1e-4)};
   const set=(n,a)=>B[n].quaternion.setFromAxisAngle(B[n].userData.axis,a),zq=new THREE.Quaternion(),Z=new THREE.Vector3(0,0,1);
-  let tris=0,calls=0;body.traverse(o=>{if(o.isMesh){calls++;tris+=o.geometry.index.count/3}});let spin=0;
+  let tris=0,calls=0;body.traverse(o=>{if(o.isMesh){calls++;if(!o.isSkinnedMesh)tris+=Math.min(o.geometry.drawRange.count,o.geometry.index.count)/3}});tris+=full/3;let spin=0;
   const range=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
   return{root,body,uniforms:U,lights:lights.uniforms.uL.value,setStore,stats:{tris,calls},gun:geo.gun,pylons:geo.pylons,materials:[skin,detail,glass],bones:B,
     /** Control positions from the flight model, -1..1 (lef, flap, airbrake, nozzle 0..1). Positive aileron = roll right, stab = nose up, rudder = yaw right. */
@@ -255,7 +265,7 @@ export function createModel(ctx){
       set('stabR',-c.stab*.30-a*.12);set('stabL',-c.stab*.30+a*.12);set('lefR',-c.lef*.45);set('lefL',-c.lef*.45);
       set('rudderR',c.rudder*.5+c.airbrake*.22);set('rudderL',c.rudder*.5-c.airbrake*.22);set('brake',-c.airbrake*.95);noz.morphTargetInfluences[0]=open},
     /** g 0 up .. 1 down; struts = compression in metres [nose, left, right]; steer rad; v = wheel speed. */
-    gear(g,struts,steer,v,dt){const d=range(0,.28,g),l=range(.2,1,g),on=g>.03;spin=(spin+v*dt)%(2*PI*28);
+    gear(g,struts,steer,v,dt){const d=range(0,.28,g),l=range(.2,1,g),on=g>.03;if(on!==down){down=on;for(const f of rigs)f()}spin=(spin+v*dt)%(2*PI*28);
       set('noseDoorR',d*1.55);set('noseDoorL',-d*1.55);set('noseLeg',(1-l)*1.74);B.noseLeg.scale.setScalar(on?1:1e-4);B.nosePiston.position.copy(B.nosePiston.userData.home);B.nosePiston.position.y+=struts[0];set('nosePiston',steer);set('noseWheel',-spin/.28);
       for(const s of['L','R']){const k=s==='R'?1:-1,leg=B['mainLeg'+s];set('mainDoor'+s,-k*d*1.62);set('mainLeg'+s,-(1-l)*2.0);zq.setFromAxisAngle(Z,-k*(1-l)*.30);leg.quaternion.multiply(zq);leg.scale.setScalar(on?1:1e-4);
         const p=B['mainPiston'+s];p.position.copy(p.userData.home);p.position.y+=struts[k>0?2:1];set('mainWheel'+s,-spin/.40)}}};

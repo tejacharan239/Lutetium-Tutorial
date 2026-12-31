@@ -1,4 +1,5 @@
-// HOW TO FLY: one short page, opened from the title and the pause screen. Styles: #how in page.css (shares the look of #ops).
+// HOW TO FLY: one short page, opened from the title and the pause screen. Styles: #how in page.css .
+import {icon,page} from './kit.js';
 export function createHelp(ctx,el,coarse){
   const T=coarse?[
     ['TAKE OFF','Push the lever on the edge all the way up. When the jet rolls fast, drag up with the other thumb.'],
@@ -17,6 +18,7 @@ export function createHelp(ctx,el,coarse){
     ['FLARES','When it says MISSILE, press <kbd>R</kbd> once. One press stops one missile.'],
     ['RELOAD','Missiles and flares come back by themselves: a flare every 8 seconds, a missile every 20. For everything at once and a repair, fly over the runway below 120 m. The green BASE marker leads there.'],
     ['LAND','1. Near the airport, hold <kbd>Z</kbd> until the throttle is at 0.<br>2. Fly through the green frames towards the runway.<br>3. When it says HOLD, let go. It lands and brakes by itself.<br>4. Hold <kbd>SHIFT</kbd> to take off again.']];
+  const IC=['boost','roll','flip','gun','duel','flr','again','hangar'];
   const H={get open(){return!el.hidden},close(){el.hidden=true},back(){if(el.hidden)return false;H.close();return true},
-    toggle(){if(!el.hidden)return H.close();el.innerHTML='<h2>HOW TO FLY</h2>'+T.map(([h,t])=>`<h3>${h}</h3><p>${t}</p>`).join('')+'<button id="hoX">CLOSE</button>';el.hidden=false;el.scrollTop=0;el.querySelector('#hoX').onclick=()=>H.close()}};
+    toggle(){if(!el.hidden)return H.close();el.innerHTML=page('hoX','HOW TO FLY',T.map(([h,t],i)=>`<div class="step">${icon(IC[i])}<h3>${h}</h3><p>${t}</p></div>`).join(''));el.hidden=false;el.querySelector('#hoX').onclick=()=>H.close()}};
   return H}

@@ -67,12 +67,15 @@ export function createPlumes(ctx,cu,sheets,max){
   return{mesh,at,set(n){g.instanceCount=n;mesh.visible=n>0;if(n)for(const k in at){at[k].clearUpdateRanges();at[k].addUpdateRange(0,n*4);at[k].needsUpdate=true}}}}
 // The same path on the CPU (for billows near the camera, and to know what stands behind a plume)
 const st=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)},f={x:0,y:0,z:0,a:0,b:0,c:0,R:0};
-function at(p,t,wind,time,sway=true){const y=p.H*(1-Math.exp(-Math.pow(t*p.w/p.H,p.bend))),h=y/p.H,R=p.r0*(1.05-.35*Math.exp(-y/(p.r0*2)))+(.21*y+.55*Math.pow(t,.72)*h*h)*p.spread,k=(t-7*(1-Math.exp(-t/7)))*(.62+.62*h)*p.ws,c=Math.cos(p.veer*h),s=Math.sin(p.veer*h);
+// tau and time travel in a typed array: as arguments every call would create two number objects
+const I=new Float64Array(2),EYE=new Float64Array(4); // EYE: camera x, y, z and the time, set once per frame
+export const plumeEye=(x,y,z,time)=>{EYE[0]=x;EYE[1]=y;EYE[2]=z;EYE[3]=time};const len=(x,y,z)=>Math.sqrt(x*x+y*y+z*z);
+function at(p,wind,sway){const t=I[0],time=I[1],y=p.H*(1-Math.exp(-Math.pow(t*p.w/p.H,p.bend))),h=y/p.H,R=p.r0*(1.05-.35*Math.exp(-y/(p.r0*2)))+(.21*y+.55*Math.pow(t,.72)*h*h)*p.spread,k=(t-7*(1-Math.exp(-t/7)))*(.62+.62*h)*p.ws,c=Math.cos(p.veer*h),s=Math.sin(p.veer*h);
   const b=time-t,sd=p.seed*61;let P=9,u=0,mx=0,my=0,mz=0;if(sway)for(let i=0;i<5;i++){const x=t/P,a=st(.05,.3,x)*(1-st(.45,1.05,x));if(a>0){const q=b*6.2832/P+sd*(i+1);mx+=a*Math.sin(q);my+=a*.3*Math.sin(q*.71+sd);mz+=a*Math.cos(q*.83+sd);u+=a*Math.sin(q*1.37+sd*2)}P*=2.7}
   f.x=(wind.x*c-wind.z*s)*k;f.y=y;f.z=(wind.x*s+wind.z*c)*k;f.a=mx*R*.13;f.b=my*R*.13;f.c=mz*R*.13;f.R=R*(1+.10*p.pulse*u)}
 // how sharply the strip turns at o as seen from c, the same number as Row.k in the shader. o: plumePoint of the same tau
-export function plumeBend(o,p,tau,wind,time,cx,cy,cz){const t=tau*1.1+.6;at(p,t,wind,time);const X=f.x,Y=f.y,Z=f.z,qx=p.x+X+f.a,qy=p.y+Y+f.b,qz=p.z+Z+f.c;at(p,t*1.02+.12,wind,time,false);const dx=f.x-X,dy=f.y-Y,dz=f.z-Z;
+export function plumeBend(o,p,wind){const cx=EYE[0],cy=EYE[1],cz=EYE[2],t=o.tau*1.1+.6;I[1]=EYE[3];I[0]=t;at(p,wind,true);const X=f.x,Y=f.y,Z=f.z,qx=p.x+X+f.a,qy=p.y+Y+f.b,qz=p.z+Z+f.c;I[0]=t*1.02+.12;at(p,wind,false);const dx=f.x-X,dy=f.y-Y,dz=f.z-Z;
   const vx=cx-o.x,vy=cy-o.y,vz=cz-o.z,ux=cx-qx,uy=cy-qy,uz=cz-qz,ax=o.ty*vz-o.tz*vy,ay=o.tz*vx-o.tx*vz,az=o.tx*vy-o.ty*vx,bx=dy*uz-dz*uy,by=dz*ux-dx*uz,bz=dx*uy-dy*ux;
-  let Ax=vy*az-vz*ay,Ay=vz*ax-vx*az,Az=vx*ay-vy*ax;const l=1/(Math.hypot(Ax,Ay,Az)+1e-6),b=1/(Math.hypot(bx,by,bz)+1e-6);Ax*=l;Ay*=l;Az*=l;return Math.abs((bx*Ax+by*Ay+bz*Az)*b)*o.w/Math.max((qx-o.x)*Ax+(qy-o.y)*Ay+(qz-o.z)*Az,1)}
-export function plumePoint(o,p,tau,wind,time){const d=tau*.02+.12;at(p,tau+d,wind,time,false);let tx=f.x,ty=f.y,tz=f.z;at(p,tau,wind,time);tx-=f.x;ty-=f.y;tz-=f.z;const l=Math.hypot(tx,ty,tz)||1e-6;
+  let Ax=vy*az-vz*ay,Ay=vz*ax-vx*az,Az=vx*ay-vy*ax;const l=1/(len(Ax,Ay,Az)+1e-6),b=1/(len(bx,by,bz)+1e-6);Ax*=l;Ay*=l;Az*=l;return Math.abs((bx*Ax+by*Ay+bz*Az)*b)*o.w/Math.max((qx-o.x)*Ax+(qy-o.y)*Ay+(qz-o.z)*Az,1)}
+export function plumePoint(o,p,tau,wind){const d=tau*.02+.12;o.tau=tau;I[1]=EYE[3];I[0]=tau+d;at(p,wind,false);let tx=f.x,ty=f.y,tz=f.z;I[0]=tau;at(p,wind,true);tx-=f.x;ty-=f.y;tz-=f.z;const l=len(tx,ty,tz)||1e-6;
   o.sp=Math.max(1,l/d);o.tx=tx/l;o.ty=ty/l;o.tz=tz/l;o.w=f.R*1.42;o.x=p.x+f.x+f.a;o.y=p.y+f.y+f.b;o.z=p.z+f.z+f.c;o.sx=f.a;o.sy=f.b;o.sz=f.c;o.R=f.R;return o}

@@ -4,17 +4,18 @@
 import * as THREE from 'three';
 import {rng} from '../core/rng.js';
 import {LAT} from './materials.js';
+import {onCascade} from '../world/lod.js';
 
 const FACES=[[1,0,0,-1],[-1,0,0,1],[0,1,1,0],[0,-1,-1,0]]; // nx,nz,tx,tz  (order matches the facade shader)
 class Pool{ // one InstancedMesh with extra per-instance vec4s
   constructor(geo,mat,attrs,cap,shadow){Object.assign(this,{geo,mat,attrs,shadow});this.n=0;this.alloc(cap)}
   alloc(cap){const old=this.mesh,oa=this.A,g=new THREE.BufferGeometry();g.setIndex(this.geo.index.clone());for(const k of['position','normal'])g.setAttribute(k,this.geo.attributes[k].clone());
     this.A=this.attrs.map(k=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(k,a);return a});
-    const m=new THREE.InstancedMesh(g,this.mat,cap);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.castShadow=this.shadow;m.receiveShadow=true;m.matrixAutoUpdate=false;m.boundingSphere=new THREE.Sphere();
+    const m=new THREE.InstancedMesh(g,this.mat,cap);m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.castShadow=this.shadow;m.receiveShadow=true;m.matrixAutoUpdate=false;m.matrixWorldNeedsUpdate=true;m.boundingSphere=new THREE.Sphere();
     if(old){m.instanceMatrix.array.set(old.instanceMatrix.array);this.A.forEach((a,i)=>a.array.set(oa[i].array));m.boundingSphere.copy(old.boundingSphere);old.parent?.add(m);old.parent?.remove(old);old.geometry.dispose();old.dispose();if(this.onAlloc)this.onAlloc(m)}
     this.cap=cap;this.mesh=m;this.M=m.instanceMatrix.array}
   next(){if(this.n>=this.cap)this.alloc(this.cap*2);return this.n++}
-  flush(){const m=this.mesh;for(const a of[m.instanceMatrix,...this.A]){a.clearUpdateRanges();a.addUpdateRange(0,this.n*a.itemSize);a.needsUpdate=true}m.count=this.n;m.visible=this.n>0}
+  flush(from=0){const m=this.mesh,up=a=>{if(!from)a.clearUpdateRanges();if(this.n>from){a.addUpdateRange(from*a.itemSize,(this.n-from)*a.itemSize);a.needsUpdate=true}};up(m.instanceMatrix);for(const a of this.A)up(a);m.count=this.n;m.visible=this.n>0}
 }
 
 const KV=/*glsl*/`attribute vec4 aK;flat varying vec4 vK;varying vec3 vKp;flat varying vec3 vKn;`;
@@ -164,21 +165,23 @@ export function createKit(ctx,mats,lattice){
   const cutTier=(b,t)=>b.ruin&&t.y1>b.ruin.y+1?Math.max(t.y0,b.ruin.y):t.y1;
   function signs(b,L,t,r){if((b.row??0)||L.st===3||r()>.5)return;const n=r.int(1,2);for(let i=0;i<n;i++){const f=r.int(0,2),W=f<2?t.d:t.w,h=r.range(5,13),y=L.G+h/2+r.range(.5,4);if(y+h/2>t.y1-2)continue;const c=r.pick([[.95,.30,.16],[.30,.62,.95],[.95,.80,.45],[.35,.85,.55],[.92,.90,.85]]),u=r.pick([1.2,W-1.2]);
     onFace(t,f,u,y,.45,h,1.9,-.25,DARK,1);onFace(t,f,u,y,.52,h-.7,1.7,-.45,c,b.lit>.02&&r()<.75?5:1)}}
-  // full detail, one set of meshes per near tile
-  function fill(tile){P=free.pop()||mk();P.fac.n=P.box.n=P.cyl.n=P.roof.n=0;if(P.ruin)P.ruin.n=0;let minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9,maxy=10;const bs=tile.buildings,Ls=[];
-    for(const b of bs){frame(b);const T=b.tiers,H=T.reduce((m,t)=>Math.max(m,t.y1),0),L=look(b,H),r=rng(b.seed^0x5bd1);Ls.push([L,H]);
+  // Full detail, one set of meshes per near tile. A generator: thousands of parts are too much for one frame of a phone. Other work may use P and trim in between.
+  const drive=g=>{while(!g.next().done);};
+  function* fill(tile){const own=P=free.pop()||mk();let k=0;P.fac.n=P.box.n=P.cyl.n=P.roof.n=0;if(P.ruin)P.ruin.n=0;let minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9,maxy=10;const bs=tile.buildings,Ls=[];
+    for(const b of bs){if(++k%6===0){yield own;P=own;trim=0}frame(b);const T=b.tiers,H=T.reduce((m,t)=>Math.max(m,t.y1),0),L=look(b,H),r=rng(b.seed^0x5bd1);Ls.push([L,H]);
       T.forEach((t,ti)=>{const y1=cutTier(b,t),dam=b.damage||0;
         if(y1>t.y0+.2)addTier(P.fac,b,t,t.y0,y1,H,L.FH,L.G,1e4,dam,ti);
         if(y1<t.y1)ruined(b,L,t,Math.max(t.y0,y1),t.y1,H,r);else if(!(b.ruin&&t.y0>b.ruin.y))essential(b,L,t,ti,T,H,r);
         const e=Math.hypot(t.w,t.d)/2+Math.abs(t.ox)+Math.abs(t.oz)+Math.abs(sl)*t.y1;minx=Math.min(minx,b.x-e);maxx=Math.max(maxx,b.x+e);minz=Math.min(minz,b.z-e);maxz=Math.max(maxz,b.z+e);maxy=Math.max(maxy,t.y1+46)})}
-    P.nBox=P.box.n;P.nCyl=P.cyl.n;trim=.5;
-    if(q.detail>0)bs.forEach((b,i)=>{if((b.row??0)>(q.detail>2?1:0))return;frame(b);const[L,H]=Ls[i],r=rng(b.seed^0x77e1),side=r.int(0,2);b.tiers.forEach((t,ti)=>{const y1=cutTier(b,t);if(!ti)signs(b,L,t,r);if(y1>t.y0+6)near(b,L,y1===t.y1?t:{...t,y1},ti,H,r,side)})});
+    P.nBox=P.box.n;P.nCyl=P.cyl.n;trim=.5;const sd0=sd;
+    if(q.detail>0)for(let i=0;i<bs.length;i++){const b=bs[i];if((b.row??0)>(q.detail>2?1:0))continue;if(++k%2===0){yield own;P=own;trim=.5;sd=sd0}frame(b);const[L,H]=Ls[i],r=rng(b.seed^0x77e1),side=r.int(0,2);b.tiers.forEach((t,ti)=>{const y1=cutTier(b,t);if(!ti)signs(b,L,t,r);if(y1>t.y0+6)near(b,L,y1===t.y1?t:{...t,y1},ti,H,r,side)})}
     trim=0;const cen=[(minx+maxx)/2,maxy/2,(minz+maxz)/2],rad=Math.hypot(maxx-minx,maxy,maxz-minz)/2;P.pools=[P.fac,P.box,P.cyl,P.roof];if(P.ruin)P.pools.push(P.ruin);
-    for(const p of P.pools){p.flush();p.mesh.boundingSphere.center.set(...cen);p.mesh.boundingSphere.radius=bs.length?rad:0;p.mesh.userData.slot=P;tile.group.add(p.mesh)}
-    hook(P);P.tile=tile;used.set(tile,P);const o=P;P=null;return o}
+    for(const p of P.pools){p.flush();p.mesh.boundingSphere.center.set(...cen);p.mesh.boundingSphere.radius=bs.length?rad:0;p.mesh.userData.slot=P;tile.group.add(p.mesh);p.mesh.matrixWorldNeedsUpdate=true}if(!tile.group.parent)ctx.scene.add(tile.group); // the world keeps empty tiles out of the scene
+    hook(P);P.tile=tile;used.set(tile,P);P=null}
+  let job=null;const cancel=tile=>{if(job?.t!==tile)return;if(job.slot)free.push(job.slot);job=null};
 
   // everything beyond: plain instanced boxes with the cheap facade shader, one mesh pair per 1600 m cell of the map
-  const CELL=1600,cells=new Map(),cellFree=[],far=new Map(),scratch={fac:null,box:null,cyl:null,roof:null,ruin:null};
+  const CELL=1600,cells=new Map(),cellFree=[],far=new Map(),scratch={fac:null,box:null,trim:null,cyl:null,roof:null,ruin:null},KINDS=['fac','box','roof','trim'],TRIM=(q.touch?[700,800,900,1500]:[900,1000,1300,2300])[q.detail];
   const grab=(p,k)=>({m:p.M.slice(0,p.n*16),a:p.A.map(x=>x.array.slice(0,p.n*4)),n:p.n});
   function farExtras(b,L,T,H,r,lod){let any=false;for(const t of T)if(t.r){pitched(b,t);any=true}if(any)return;const t=T[T.length-1],W=L.w,tall=H>75;
     if(b.ruin){const n=lod<2?7:3,t0=T.find(t=>t.y1>b.ruin.y)||t;for(let i=0;i<n;i++){const k=r.range(.12,.38),h=(H-b.ruin.y)*r.range(.25,1);box(t0.ox+t0.w*r.range(-.5+k/2,.5-k/2),b.ruin.y+h/2,t0.oz+t0.d*r.range(-.5+k/2,.5-k/2),t0.w*k,h,t0.d*r.range(.1,.35),shade(CONC,r.range(.25,.6)))}return}
@@ -187,17 +190,21 @@ export function createKit(ctx,mats,lattice){
     else{const pw=t.w*r.range(.28,.45),pd=t.d*r.range(.28,.45),ph=r.range(3.2,6.5),px=t.ox+t.w*.5*r.range(-.3,.3),pz=t.oz+t.d*.5*r.range(-.3,.3);box(px,y+ph/2,pz,pw,ph,pd,L.st===0?GREY:shade(W,.85));
       if(H>150){const h=r.range(16,42);box(px,y+ph+h*.3,pz,1.1,h*.6,1.1,GREY,1);box(px,y+ph+h*.8,pz,.6,h*.4,.6,GREY,1);if(lod<2)box(px,y+ph+h,pz,1.5,1.5,1.5,[r(),0,0],3)}
       else if(lod<2&&L.st>1&&r()<.6)box(t.ox+t.w*.3*r.sign(),y+4.5,t.oz+t.d*.3*r.sign(),3.4,5,3.4,shade(WOOD,1),2)}
-    if(lod<2&&q.detail>0)for(const e of T){ring(e,e.y1,L.st===0?.9:1.3,L.st>1?.4:0,.7,shade(L.st>=2?L.tr:W,1))}}
+    if(lod<2&&q.detail>0){const keep=P.box;P.box=P.trim;for(const e of T)ring(e,e.y1,L.st===0?.9:1.3,L.st>1?.4:0,.7,shade(L.st>=2?L.tr:W,1));P.box=keep}} // parapets: a pixel high at 1300 m, drawn only for cells nearer than TRIM
   function addFar(tile){const kx=Math.floor(tile.X/CELL),kz=Math.floor(tile.Z/CELL),key=kx*1000+kz;let C=cells.get(key);if(!C){C=cellFree.pop()||mkCell();C.X=(kx+.5)*CELL;C.Z=(kz+.5)*CELL;C.key=key;cells.set(key,C);place(C);ctx.scene.add(C.g)}
-    scratch.fac??=new Pool(tg,mats.facade.far,['aA','aB','aC'],256,false);scratch.box??=new Pool(bg,mats.kitBox,['aK'],1024,false);scratch.roof??=new Pool(rg,mats.roof,['aK'],512,false);P=scratch;P.fac.n=P.box.n=P.roof.n=0;let top=0;const dx=tile.X-C.X,dz=tile.Z-C.Z;
+    scratch.fac??=new Pool(tg,mats.facade.far,['aA','aB','aC'],256,false);scratch.box??=new Pool(bg,mats.kitBox,['aK'],1024,false);scratch.trim??=new Pool(bg,mats.kitBox,['aK'],1024,false);scratch.roof??=new Pool(rg,mats.roof,['aK'],512,false);P=scratch;P.fac.n=P.box.n=P.roof.n=P.trim.n=0;let top=0;const dx=tile.X-C.X,dz=tile.Z-C.Z;
     for(const b of tile.buildings){frame(b,dx,dz);const T=b.tiers,H=T.reduce((m,t)=>Math.max(m,t.y1),0),L=look(b,H),r=rng(b.seed^0x5bd1);top=Math.max(top,H+40);
       T.forEach((t,ti)=>{const y1=cutTier(b,t);if(y1>t.y0+.2)addTier(P.fac,b,t,t.y0,y1,H,L.FH,L.G,1e4,b.damage||0,ti)});farExtras(b,L,T,H,r,tile.lod)}
-    const e={C,top,fac:grab(P.fac),box:grab(P.box),roof:grab(P.roof)};P=null;C.tiles.set(tile,e);C.dirty=true;far.set(tile,e)}
-  function mkCell(){const g=new THREE.Group();g.userData.ash='cell';const o={g,tiles:new Map(),dirty:false,fac:new Pool(tg,mats.facade.far,['aA','aB','aC'],512,true),box:new Pool(bg,mats.kitBox,['aK'],1024,false),roof:new Pool(rg,mats.roof,['aK'],512,false)};return o}
-  const place=C=>C.g.position.set(C.X-ctx.origin.x,0,C.Z-ctx.origin.z);
-  function rebuild(C){C.dirty=false;let top=20;for(const k of['fac','box','roof']){const p=C[k];let n=0;for(const e of C.tiles.values())n+=e[k].n;while(p.cap<n)p.alloc(p.cap*2);let o=0;for(const e of C.tiles.values()){const d=e[k];p.M.set(d.m,o*16);d.a.forEach((a,i)=>p.A[i].array.set(a,o*4));o+=d.n;top=Math.max(top,e.top)}
-      p.n=n;p.flush();p.mesh.userData.slot=C;if(p.mesh.parent!==C.g)C.g.add(p.mesh);p.mesh.boundingSphere.center.set(0,top/2,0);p.mesh.boundingSphere.radius=Math.hypot(CELL*.72,top/2)}}
-  function dropFar(tile){const e=far.get(tile);if(!e)return;far.delete(tile);const C=e.C;C.tiles.delete(tile);C.dirty=true;if(!C.tiles.size){cells.delete(C.key);C.g.removeFromParent();cellFree.push(C)}}
+    const e={C,top,fac:grab(P.fac),box:grab(P.box),roof:grab(P.roof),trim:grab(P.trim)};P=null;C.tiles.set(tile,e);C.fresh.push(e);far.set(tile,e)}
+  function mkCell(){const g=new THREE.Group();g.userData.ash='cell';const o={g,tiles:new Map(),dirty:false,fresh:[],fac:new Pool(tg,mats.facade.far,['aA','aB','aC'],512,true),box:new Pool(bg,mats.kitBox,['aK'],1024,false),roof:new Pool(rg,mats.roof,['aK'],512,false),trim:new Pool(bg,mats.kitBox,['aK'],64,false)};return o}
+  const place=C=>{C.g.position.set(C.X-ctx.origin.x,0,C.Z-ctx.origin.z);C.g.matrixAutoUpdate=false;C.g.updateMatrix()};
+  // New tiles go behind the others and only they are uploaded; when a tile left or changed, the whole cell is packed again.
+  function rebuild(C){const all=C.dirty,add=C.fresh;let top=all?20:C.top;for(const k of KINDS){const p=C[k];let o=all?0:p.n,n=o;const L=all?C.tiles.values():add;for(const e of all?C.tiles.values():add)n+=e[k].n;const cap=p.cap;while(p.cap<n)p.alloc(p.cap*2);const o0=p.cap!==cap?0:o;
+      for(const e of L){const d=e[k];p.M.set(d.m,o*16);for(let i=0;i<d.a.length;i++)p.A[i].array.set(d.a[i],o*4);o+=d.n;top=Math.max(top,e.top)}
+      p.n=n;if(all||n>o0||p.mesh.parent!==C.g)p.flush(o0);p.mesh.userData.slot=C;if(p.mesh.parent!==C.g)C.g.add(p.mesh);p.mesh.matrixWorldNeedsUpdate=true}
+    C.top=top;C.dirty=false;add.length=0;let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const t of C.tiles.keys()){const x=t.X-C.X,z=t.Z-C.Z;a=Math.min(a,x-330);b=Math.max(b,x+330);c=Math.min(c,z-330);d=Math.max(d,z+330)} // buildings reach at most 127 m over the edge of their tile
+    C.box4=[a+130,b-130,c+130,d-130];for(const k of KINDS){const s=C[k].mesh.boundingSphere;s.center.set((a+b)/2,top/2,(c+d)/2);s.radius=Math.hypot((b-a)/2,(d-c)/2,top/2)}}
+  function dropFar(tile){const e=far.get(tile);if(!e)return;far.delete(tile);const C=e.C;C.tiles.delete(tile);C.dirty=true;C.fresh.length=0;if(!C.tiles.size){cells.delete(C.key);C.g.removeFromParent();cellFree.push(C)}}
 
   let cascade=()=>0;const hook=S=>{for(const p of[S.box,S.cyl]){const m=p.mesh;m.onBeforeShadow=(re,o,ca,sc)=>{m._n=m.count;m.count=cascade(sc)>0?0:q.detail>1&&S.close?m.count:Math.min(m.count,p===S.box?S.nBox:S.nCyl)};m.onAfterShadow=()=>{m.count=m._n}}};
   // Other modules' meshes only cast into cascades where they matter. World-wide instance pools: near and middle map.
@@ -208,18 +215,19 @@ export function createKit(ctx,mats,lattice){
     o.onBeforeShadow=(re,ob,ca,sc,ge)=>{const i=cascade(sc);if(pool){if(i<1?(!heavy||q.detail>1):i<2&&!heavy)return}else{const p=g.position;if(Math.max(0,Math.abs(cam.x-p.x)-200,Math.abs(cam.z-p.z)-200)<=REACH[i])return}
       cut=true;if(o.isInstancedMesh){keep=o.count;o.count=0}else{keep=ge.drawRange.count;ge.drawRange.count=-1}};
     o.onAfterShadow=(re,ob,ca,sc,ge)=>{if(!cut)return;cut=false;if(o.isInstancedMesh)o.count=keep;else ge.drawRange.count=keep}})};
-  const release=tile=>{const S=used.get(tile);if(!S)return;used.delete(tile);for(const p of S.pools)p.mesh.removeFromParent();S.tile=null;free.push(S)};
-  const queue=[],nearR=[0,190,360,480][q.detail],midR=[300,480,1200,1500][q.detail];
-  return{used,far,cells,warm:warm.mesh,setCascadeIndex(f){cascade=f},scan(){while(used.size+free.length<22)free.push(mk());limit(ctx.camera.position)},
-    add(tile){tile.group.userData.ash='tile';scanT=Math.min(scanT,2);if(tile.lod===0)fill(tile);else addFar(tile)},
-    remove(tile){release(tile);dropFar(tile);const i=queue.indexOf(tile);if(i>=0)queue.splice(i,1)},
+  const release=tile=>{const S=used.get(tile);if(!S)return;used.delete(tile);for(const p of S.pools)p.mesh.removeFromParent();if(!tile.group.children.length)tile.group.removeFromParent();S.tile=null;free.push(S)};
+  const queue=[],nearR=[0,190,360,480][q.detail],midR=[300,480,1200,1500][q.detail],castR=[1,60,260,260][q.detail];
+  return{used,far,cells,warm:warm.mesh,setCascadeIndex(f){cascade=f},scan(){onCascade(ctx,i=>{for(const S of used.values()){S.box.mesh.castShadow=S.cb&&!i;S.cyl.mesh.castShadow=S.cy&&!i}});while(used.size+free.length<22)free.push(mk());limit(ctx.camera.position)},
+    add(tile){tile.group.userData.ash='tile';scanT=Math.min(scanT,2);if(tile.lod===0)drive(fill(tile));else addFar(tile)},
+    remove(tile){cancel(tile);release(tile);dropFar(tile);const i=queue.indexOf(tile);if(i>=0)queue.splice(i,1)},
     // one change per frame: until its turn a tile keeps the look it had
-    setLod(tile){if(tile.lod!==0&&used.has(tile)){release(tile);dropFar(tile);addFar(tile)}else if(!queue.includes(tile))queue.push(tile)},
+    setLod(tile){if(tile.lod!==0)cancel(tile);if(tile.lod!==0&&used.has(tile)){release(tile);dropFar(tile);addFar(tile)}else if(!queue.includes(tile))queue.push(tile)},
     shift(){for(const C of cells.values())place(C)},
-    update(cam){for(let n=0;n<4&&queue.length;n++){// at most one full tile, or a few distant ones
-        let i=n?queue.findIndex(t=>t.lod!==0):queue.findIndex(t=>t.lod===0);if(i<0){if(n)break;i=0}const t=queue.splice(i,1)[0];if(t.lod===0){if(!used.has(t)){fill(t);dropFar(t)}break}dropFar(t);addFar(t)}
-      for(const C of cells.values())if(C.dirty)rebuild(C);
-      for(const S of used.values()){const p=S.tile.group.position,d=Math.hypot(Math.max(0,Math.abs(cam.x-p.x)-200),Math.max(0,cam.y-150),Math.max(0,Math.abs(cam.z-p.z)-200));const B=S.box.mesh,Y=S.cyl.mesh;
-        B.count=d<nearR?S.box.n:d<midR?S.nBox:0;Y.count=d<midR?S.nCyl:0;S.close=d<130;B.visible=B.count>0;Y.visible=Y.count>0;B.castShadow=d<[1,60,260,260][q.detail];Y.castShadow=q.detail>0&&B.castShadow}
+    update(cam){if(job){const e=performance.now()+1.2;let r;do{r=job.g.next();if(!r.done)job.slot=r.value}while(!r.done&&performance.now()<e);if(r.done){dropFar(job.t);job=null}}
+      else for(let n=0;n<4&&queue.length;n++){// at most one full tile, or a few distant ones
+        let i=n?queue.findIndex(t=>t.lod!==0):queue.findIndex(t=>t.lod===0);if(i<0){if(n)break;i=0}const t=queue.splice(i,1)[0];if(t.lod===0){if(!used.has(t))job={t,g:fill(t),slot:null};break}dropFar(t);addFar(t)}
+      for(const C of cells.values()){if(C.dirty||C.fresh.length)rebuild(C);const x=cam.x-C.X+ctx.origin.x,z=cam.z-C.Z+ctx.origin.z,B=C.box4,dx=Math.max(0,B[0]-x,x-B[1]),dz=Math.max(0,B[2]-z,z-B[3]);C.trim.mesh.visible=C.trim.n>0&&dx*dx+dz*dz+cam.y*cam.y<TRIM*TRIM}
+      for(const S of used.values()){const p=S.tile.group.position,dx=Math.max(0,Math.abs(cam.x-p.x)-200),dy=Math.max(0,cam.y-150),dz=Math.max(0,Math.abs(cam.z-p.z)-200),d=Math.sqrt(dx*dx+dy*dy+dz*dz);const B=S.box.mesh,Y=S.cyl.mesh;
+        B.count=d<nearR?S.box.n:d<midR?S.nBox:0;Y.count=d<midR?S.nCyl:0;S.close=d<130;B.visible=B.count>0;Y.visible=Y.count>0;B.castShadow=S.cb=d<castR;Y.castShadow=S.cy=q.detail>0&&S.cb}
       if(scanT--<=0){scanT=30;limit(cam)}},
     stats(){let b=0,n=0,y=0,f=0,ff=0,fb=0;for(const S of used.values()){b+=S.box.n;n+=S.nBox;y+=S.cyl.n;f+=S.fac.n}for(const C of cells.values()){ff+=C.fac.n;fb+=C.box.n}return{near:used.size,pooled:free.length,far:far.size,cells:cells.size,cellPool:cellFree.length,tiers:f,boxes:b,essential:n,cylinders:y,farTiers:ff,farBoxes:fb}}}}

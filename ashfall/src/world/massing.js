@@ -1,7 +1,7 @@
 // Buildings of a block: lots inside the convex block polygon, stacked-box massing. Pure maths, absolute coordinates.
 import {rng,hash,lerp,clamp} from '../core/rng.js';
 import {DIST,land,beach,vnoise} from './plan.js';
-import {inside,edgeDist} from './poly.js';
+import {hyp,inside,edgeDist} from './poly.js';
 
 export function pickStyle(r,m){let q=r();for(const k in m){q-=m[k];if(q<=0)return k}return Object.keys(m)[0]}
 // Stacked boxes. w = local x, d = local z.
@@ -18,7 +18,7 @@ export function tiersFor(style,h,w,d,r,lm){const t=[],add=(y0,y1,w,d,ox=0,oz=0)=
   if(style==='concrete'&&h>38){if(r.chance(.35)&&d>34){const m=h*r.range(.5,.85);add(0,m,w,d);add(m,h,w,d*.5,0,d*.25*r.sign())}else add(0,h,w,d);const l=t[t.length-1];add(h,h+r.range(3.5,7),l.w*.4,l.d*.35,0,l.oz);return t}
   add(0,h,w,d);if(r.chance(.5))add(h,h+r.range(2.8,4.5),w*.3,d*.24,w*r.range(-.2,.2),d*r.range(-.3,.3));return t}
 export function building(x,z,yaw,o){const top=o.tiers[o.tiers.length-1].y1,b={id:o.id,seed:o.id&0x3fffffff,x,z,yaw,row:o.row??1,style:o.style,damage:o.damage||0,lit:o.lit||0,tiers:o.tiers,top};if(o.lean)b.lean=o.lean;if(o.obstacle)b.obstacle=true;
-  if(b.damage>.62&&top>26&&!o.obstacle)b.ruin={y:top-Math.min(16,top*(.08+.12*(o.id%97)/97)),seed:o.id%1000003};let R=0;for(const t of b.tiers)if(t.r)b.top=Math.max(b.top,t.y1+t.r[1]);for(const t of b.tiers)R=Math.max(R,Math.hypot(t.w/2+Math.abs(t.ox),t.d/2+Math.abs(t.oz)));b.r=R;return b}
+  if(b.damage>.62&&top>26&&!o.obstacle)b.ruin={y:top-Math.min(16,top*(.08+.12*(o.id%97)/97)),seed:o.id%1000003};let R=0;for(const t of b.tiers)if(t.r)b.top=Math.max(b.top,t.y1+t.r[1]);for(const t of b.tiers)R=Math.max(R,hyp(t.w/2+Math.abs(t.ox),t.d/2+Math.abs(t.oz)));b.r=R;return b}
 // Colliders of a building (lean turns the whole stack about the local z axis through its foot)
 export function colliders(b,out=[],ref=b){const c=Math.cos(b.yaw),s=Math.sin(b.yaw),l=b.lean||0,cl=Math.cos(l),sl=Math.sin(l);for(const t of b.tiers){const y=(t.y0+t.y1)/2,lx=t.ox*cl-y*sl,ly=t.ox*sl+y*cl;
     out.push({x:b.x+lx*c+t.oz*s,y:ly,z:b.z-lx*s+t.oz*c,hx:t.w/2,hy:(t.y1-t.y0)/2,hz:t.d/2,yaw:b.yaw,pitch:0,roll:l,kind:b.obstacle?'obstacle':'building',ref});
@@ -32,15 +32,15 @@ const pitched=(r,w,d,k,s)=>{const ax=w>d?1:0;return[k??(r.chance(.36)?1:0),Math.
 export function blockBuildings(B,forced){const out=[],K=DIST[B.t],r=rng(B.seed),p=B.p,[cx,cz]=B.c,kind=B.kind;
   if(['park','green','square','island','copse','wood','heath','crop','pasture','commons','allot','stadium','station','cathedral','meridian','tanks','wheel'].includes(kind)&&!(kind==='square'&&B.A>1500))return out;
   // frontage: edge list with lengths, pavement widths and the importance of the road
-  const n=p.length,E=[];let per=0,best=-1,D=[1,0],main=false;for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%n],l=Math.hypot(b[0]-a[0],b[1]-a[1]),R=B.e[i],dx=(b[0]-a[0])/l,dz=(b[1]-a[1])/l;if(l<.05)continue;E.push({a,l,s:per,dx,dz,R});per+=l;if(R?.main&&l>20)main=true}
-  {const acc=[];for(const e of E){const w=e.l*(e.R?.cls==='A'?4:e.R?.main?2.6:e.R?1:.6),an=Math.atan2(e.dz,e.dx);let o=acc.find(o=>Math.abs(Math.sin(o.an-an))<.12);if(!o)acc.push(o={an,w:0,x:0,z:0});const sg=Math.cos(o.an-an)<0?-1:1;o.w+=w;o.x+=e.dx*w*sg;o.z+=e.dz*w*sg}for(const o of acc)if(o.w>best){best=o.w;const l=Math.hypot(o.x,o.z);D=[o.x/l,o.z/l]}}
+  const n=p.length,E=[];let per=0,best=-1,D=[1,0],main=false;for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%n],l=hyp(b[0]-a[0],b[1]-a[1]),R=B.e[i],dx=(b[0]-a[0])/l,dz=(b[1]-a[1])/l;if(l<.05)continue;E.push({a,l,s:per,dx,dz,R});per+=l;if(R?.main&&l>20)main=true}
+  {const acc=[];for(const e of E){const w=e.l*(e.R?.cls==='A'?4:e.R?.main?2.6:e.R?1:.6),an=Math.atan2(e.dz,e.dx);let o=acc.find(o=>Math.abs(Math.sin(o.an-an))<.12);if(!o)acc.push(o={an,w:0,x:0,z:0});const sg=Math.cos(o.an-an)<0?-1:1;o.w+=w;o.x+=e.dx*w*sg;o.z+=e.dz*w*sg}for(const o of acc)if(o.w>best){best=o.w;const l=hyp(o.x,o.z);D=[o.x/l,o.z/l]}}
   const sw=e=>Math.max(e.R?.sw||0,K.sw||2);
   // every corner inside the block and clear of the pavement; near any water nothing
   const minSW=Math.min(...E.map(sw)),clear=(x,z,m)=>{if(!inside(p,x,z))return false;for(const e of E){const ux=x-e.a[0],uz=z-e.a[1],t=ux*e.dx+uz*e.dz;if(t<-1||t>e.l+1)continue;const d=Math.abs(-e.dz*ux+e.dx*uz);if(d<sw(e)+m-.02)return false}return!(B.shore&&land(x,z)<beach(x,z)+9)};
   const fits=(x,z,yaw,w,d,m)=>{const c=Math.cos(yaw),s=Math.sin(yaw);for(const[a,b]of[[-1,-1],[1,-1],[1,1],[-1,1],[0,-1],[0,1],[-1,0],[1,0]]){const u=a*w/2,v=b*d/2;if(!clear(x+u*c+v*s,z-u*s+v*c,m))return false}return true};
   const pw=B.pw,cl=vnoise(cx/260,cz/260),hood=vnoise(cx/420+7,cz/420);let id=0;
   const push=(x,z,yaw,style,tiers,o={})=>{const q=rng(hash(B.seed,id,7)),dam=o.dam??(q()<K.dam?q.range(.35,1):q.range(0,.14)),e=building(x,z,yaw,{id:hash(B.seed,id++,5),row:o.row??1,style,damage:dam,lit:pw?q.range(...K.lit)*(dam>.5?.35:1)*(q.chance(.15)?.1:1):q.chance(.12)?.02:0,tiers});
-    for(const f of out)if(Math.hypot(f.x-x,f.z-z)<f.r+e.r&&obb(f,e,o.gap??.5))return null;if(forced)for(const f of forced)if(Math.hypot(f.x-x,f.z-z)<f.r+e.r&&obb(f,e))return null;if(o.lean)e.lean=o.lean;out.push(e);return e};
+    for(const f of out)if(hyp(f.x-x,f.z-z)<f.r+e.r&&obb(f,e,o.gap??.5))return null;if(forced)for(const f of forced)if(hyp(f.x-x,f.z-z)<f.r+e.r&&obb(f,e))return null;if(o.lean)e.lean=o.lean;out.push(e);return e};
   const st=()=>pickStyle(r,K.style);
   // walk along the outline: f(s) -> {w: depth, d: frontage, back: set-back, make(tiers..)}
   const walk=(f,m0=0)=>{let s=r.range(0,8);for(let g=0;g<400&&s<per;g++){const q=f();if(!q)break;const mid=s+q.d/2;if(mid>=per)break;let e=E[0];for(const k of E)if(k.s<=mid)e=k;if(q.skip||!e.R&&!q.any||e.R&&e.R.cls==='R'){s+=q.d+(q.gap||0);continue}const t=mid-e.s,b=sw(e)+q.back+q.w/2,x=e.a[0]+e.dx*t-e.dz*b,z=e.a[1]+e.dz*t+e.dx*b,yaw=Math.atan2(e.dx,e.dz); // local z along the street, local x across

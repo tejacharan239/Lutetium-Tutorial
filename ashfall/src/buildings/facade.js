@@ -148,7 +148,7 @@ void facade(){
 #ifdef FAR
  tx=vec4(.5,.5,.5,.6);
 #else
- if(bricky>.5)tx=textureGrad(tBrick,tuv/2.4,dux/2.4,duy/2.4);else tx=textureGrad(tConc,tuv/3.7+sd*7.,dux/3.7,duy/3.7);
+ tx=vec4(.5,.5,.5,.6);if(max(fu,fh)<.9){if(bricky>.5)tx=textureGrad(tBrick,tuv/2.4,dux/2.4,duy/2.4);else tx=textureGrad(tConc,tuv/3.7+sd*7.,dux/3.7,duy/3.7);}
 #endif
  vec4 dt=texture2D(tDetail,tuv/29.+sd*3.),st=texture2D(tDetail,vec2(tuv.x/17.,tuv.y/130.)+sd*5.);
  vec3 W=wallC*(bricky>.5?.25+tx.r*1.5:.62+tx.r*.75);float wR=mix(.78,.98,tx.a);vec2 wn=(tx.gb*2.-1.)*(bricky>.5?.9:.55);
@@ -201,7 +201,7 @@ void facade(){
  if(dam>.04){float bn=nz(vec2(gci+vD.w*37.,cf)/3.7+sd*41.).b;burntR=step(1.-dam*.62,bn*.62+hw.w*.42);burntR=mix(burntR,dam*.4,far);
 #ifndef FAR
   // soot plumes above burnt windows (this floor's window and the one below)
-  if(hole<.5&&ground<.5){float col=ci+vD.w*37.,k=floor((y-wy1)/FHc),sw=1.-smoothstep(wx*.7,wx+.75,abs(x0+(dt.r-.5)*1.4));
+  if(hole<.5&&ground<.5&&far<.97){float col=ci+vD.w*37.,k=floor((y-wy1)/FHc),sw=1.-smoothstep(wx*.7,wx+.75,abs(x0+(dt.r-.5)*1.4));
    for(int i=0;i<(FQ>1?3:1);i++){float f=k-float(i);vec4 hb=h4(vec2(col,f+floor(sd*4099.)));float b=step(1.-dam*.62,nz(vec2(col,f)/3.7+sd*41.).b*.62+hb.w*.42);
     float dy=y-(f*FHc+wy1);soot=max(soot,b*sw*exp(-dy/(1.6+3.*hb.x))*(.55+.6*st.a)*step(-.01,dy)*(1.-far)+far*dam*.12);}}
 #endif
@@ -217,12 +217,13 @@ void facade(){
 #ifdef FAR
   vec3 rc=vec3(0.);float farR=1.;
 #else
-  float farR=far;gShop=ground*(1.-hole);vec3 rc=far<.98?room(vec2(rx,clamp(p2.y,0.,R.y-.01)),s,R,hr.yzwx,lit,max(burntR,hole),z):vec3(0.);
+  float farR=far;gShop=ground*(1.-hole);float seeR=1.-step(160.,dist)*(1.-step(.5,lit))*(1.-hole);vec3 rc=far<.98&&seeR>.5?room(vec2(rx,clamp(p2.y,0.,R.y-.01)),s,R,hr.yzwx,lit,max(burntR,hole),z):vec3(0.);if(seeR<.5)farR=1.;
 #endif
   vec3 avg=mix(uSkyFill*.035,mix(vec3(1.,.66,.36),vec3(1.,.88,.7),hr.y)*.62,lit)*(1.-.7*burntR);rc=mix(rc,avg*(.55+.9*mix(hr.z,.5,far)),farR);
   vec3 dif=vec3(.015);
   // blinds and curtains just behind the pane
-  float bk=step(.42,hw.x)*(1.-burntR)*(1.-hole)*(1.-ground),bd=mix(wy1,wy0,hw.x>.86?1.:hw.y*hw.y*.9),onB=bk*stepAA(bd,p2.y,fh)*(1.-far)+far*bk*.3;
+  if(style<.5)hw.xyz=vec3(hr.y*.86+.10*step(.93,hw.x),hr.z,.5);// an office draws its blinds together, not pane by pane
+  float bk=step(style<.5?.56:.42,hw.x)*(1.-burntR)*(1.-hole)*(1.-ground),bd=mix(wy1,wy0,hw.x>.86?1.:hw.y*hw.y*.9),onB=bk*stepAA(bd,p2.y,fh)*(1.-far)+far*bk*.3;
   if(style>1.5&&hw.z>.6){float cw=wx*(.25+.4*hw.y);onB=max(onB*step(hw.z,.8),(1.-stepAA(cw*.6,wx-abs(p2.x),fu))*bk*(1.-far));}
 #ifdef FAR
   float sl=.5;
@@ -237,12 +238,12 @@ void facade(){
   // panes: gone, cracked or whole
   float gone=max(hole,burntR);
 #ifndef FAR
-  if(dam>.05){float shard=texture2D(tDetail,p2/2.3+hw.xy).r,e=min(wx-abs(p2.x),min(p2.y-wy0,wy1-p2.y));float br=step(1.-dam*.75,hw.y);gone=max(gone,br*step(.10+.5*hw.x*shard,e+.12*shard)*(1.-far)+far*br*.6);}
+  if(dam>.05&&(hw.y>1.-dam*.75||far>0.)){float shard=dist<400.?texture2D(tDetail,p2/2.3+hw.xy).r:.5,e=min(wx-abs(p2.x),min(p2.y-wy0,wy1-p2.y));float br=step(1.-dam*.75,hw.y);gone=max(gone,br*step(.10+.5*hw.x*shard,e+.12*shard)*(1.-far)+far*br*.6);}
 #endif
   // reflection: every panel sits at its own slight angle and bows a little
   vec2 tl=(h4(vec2(ci+vD.w*37.,cf*3.+step(wy0,p2.y))+sd*999.).xy-.5)*(style<.5?.022:.045),bow=vec2(p2.x/max(wx,.1),(p2.y-.5*(wy0+wy1))/max(wy1-wy0,.1))*(style<.5?.0075:.012);
 #ifndef FAR
-  bow+=(texture2D(tDetail,(p2+hw.xy*40.)/9.).rg-.5)*.012*(style<.5?1.:1.6);
+  if(dist<350.)bow+=(texture2D(tDetail,(p2+hw.xy*40.)/9.).rg-.5)*.012*(style<.5?1.:1.6);
 #endif
   vec3 gn=normalize(vec3((tl+bow)*(1.-far*.6),1.));float ndv=max(dot(gn,V),.0);vec3 rd=reflect(-V,gn);
   float F0g=style<.5?.17+.13*S2.x:.075;vec3 F0c=mix(vec3(F0g),tint*F0g*1.15,style<.5?.8:.2);

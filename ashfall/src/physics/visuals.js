@@ -31,7 +31,7 @@ export function createVisuals(ctx,bodies){
     const region=(x,y,z)=>{const j=(h(Math.round(x*2.3),Math.round(z*2.1+y*3))-.5),u=(z-z0)/len+j*.045,a=Math.abs(x)+j*.5;
       if(u>.7&&(a>X*.3||y>1.15+j*.2))return x<0?5:6;if(a>X*.27&&u>.32)return x<0?3:4;return u<.34?0:u<.66?1:2};
     const buckets=new Map();
-    for(const o of src){const g=o.geometry,ix=g.index,pa=g.attributes.position,n=ix?ix.count:pa.count;M.multiplyMatrices(inv,o.matrixWorld);NM.getNormalMatrix(M);const flip=M.determinant()<0,names=Object.keys(g.attributes),groups=g.groups.length&&Array.isArray(o.material)?g.groups:[{start:0,count:n,materialIndex:0}];
+    for(const o of src){const g=o.geometry,ix=g.index,pa=g.attributes.position,n=Math.min(ix?ix.count:pa.count,g.drawRange.count)/* behind it: coarse copies for the shadow maps */;M.multiplyMatrices(inv,o.matrixWorld);NM.getNormalMatrix(M);const flip=M.determinant()<0,names=Object.keys(g.attributes),groups=g.groups.length&&Array.isArray(o.material)?g.groups:[{start:0,count:n,materialIndex:0}];
       const lx=new Float32Array(pa.count*3);for(let i=0;i<pa.count;i++){p.fromBufferAttribute(pa,i).applyMatrix4(M);lx[i*3]=p.x;lx[i*3+1]=p.y;lx[i*3+2]=p.z}
       for(const gr of groups){const mat=Array.isArray(o.material)?o.material[gr.materialIndex]:o.material;const end=Math.min(n,gr.start+gr.count);
         for(let t=gr.start;t+2<end;t+=3){const a=ix?ix.getX(t):t;let b=ix?ix.getX(t+1):t+1,c=ix?ix.getX(t+2):t+2;if(flip){const q=b;b=c;c=q}

@@ -1,0 +1,1 @@
+import {summary} from './perf.js';const h=new Uint32Array(120);h[16]=950;h[40]=50;const s=summary(h,1000);if(s.p50!==16.5||s.p99!==40.5||s.p95!==16.5){console.log('FAIL',s);process.exit(1)}console.log('ok   frame summary');

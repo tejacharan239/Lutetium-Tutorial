@@ -13,10 +13,10 @@ void main(){vec2 u=v;if(uHas>.5){gl_FragColor=vec4(min(texture2D(tE,u).rgb,vec3(
 const VS='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
 
 export function createLighting(ctx){const{renderer,scene,camera,q}=ctx,U=ctx.uniforms,sunDir=U.uSunDir.value,V=THREE.Vector3,FIRE_N=[6,10,12,14][q.detail],fires=new Float32Array(FIRE_N*8);
-  patch(q,fires,FIRE_N);
+  patch({...q,detail:q.lit??q.detail},fires,FIRE_N);
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
   // radius, metres ahead of the camera, refresh every n frames, casters kept within K metres of a receiver (0: all)
-  const CFG=q.detail>0?[[95,62,1,320],[360,250,3,1100],[1500,1250,8,0]]:[[85,50,1,260],[900,640,5,0]],lights=[];
+  const CFG=q.detail>0?[[95,62,1,320],[360,250,3,1100],[1500,1250,8,0]]:[[85,50,1,260],[900,640,5,0]],lights=[];if(q.every)CFG.forEach((c,i)=>c[2]=q.every[i]);
   const X=new V(),Y=new V(),Z=new V(),fwd=new V(),c=new V(),want=new V();
   CFG.forEach(([r],i)=>{const l=new THREE.DirectionalLight(0xffffff,1),s=l.shadow,sz=i===2?Math.min(2048,q.shadow):q.shadow;l.castShadow=true;l.name='sun'+i;s.mapSize.setScalar(sz);s.autoUpdate=false;s.needsUpdate=true;
     s.camera.left=s.camera.bottom=-r;s.camera.right=s.camera.top=r;s.camera.near=1;s.normalBias=2*r/sz*2.2+.03;s.radius=1;l.userData={sz,x:1e9,y:0,z:0};scene.add(l,l.target);lights.push(l)});
@@ -33,7 +33,7 @@ export function createLighting(ctx){const{renderer,scene,camera,q}=ctx,U=ctx.uni
     cityTex.needsUpdate=true};
 
   // ---- environment: source -> fixed-size equirect -> filtered map; the visible map is a running blend between two of them
-  const pm=new THREE.PMREMGenerator(renderer),EW=q.detail>0?512:256,cam=new THREE.Camera(),tri=new THREE.Mesh(new THREE.PlaneGeometry(2,2));tri.frustumCulled=false;
+  const pm=new THREE.PMREMGenerator(renderer),EW=q.envW??(q.detail>0?512:256),cam=new THREE.Camera(),tri=new THREE.Mesh(new THREE.PlaneGeometry(2,2));tri.frustumCulled=false;
   const rt=(w,h)=>new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,depthBuffer:false,generateMipmaps:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
   const eq=rt(EW,EW/2);eq.texture.mapping=THREE.EquirectangularReflectionMapping;eq.texture.wrapS=THREE.RepeatWrapping;
   const mE=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,vertexShader:VS,fragmentShader:FALL,uniforms:{tE:{value:null},uHas:{value:0},S:U.uSunDir,C:U.uSunColor,W:{value:new THREE.Vector4()}}});
@@ -55,7 +55,7 @@ export function createLighting(ctx){const{renderer,scene,camera,q}=ctx,U=ctx.uni
     const ox=ctx.origin.x,oz=ctx.origin.z,reach=Math.min(5200,340/Z.y);
     for(let i=0;i<lights.length;i++){const l=lights[i],u=l.userData,[r,ahead,every,K]=CFG[i],s=l.shadow;
       want.copy(camera.position).addScaledVector(fwd,ahead);if(i)want.y=Math.min(want.y,140);
-      const drift=Math.hypot(want.x-u.x,want.y-u.y,want.z-u.z);if(!force&&(frame+i)%every&&drift<r*.25)continue;
+      const drift=Math.hypot(want.x-u.x,want.y-u.y,want.z-u.z);if(!force&&(frame+i)%(i&&ctx.auto?.level>0?every*2:every)&&drift<r*.25)continue;
       // snap to whole texels of an absolute grid
       const t=2*r/u.sz;c.copy(want);c.x+=ox;c.z+=oz;const x=c.dot(X),y=c.dot(Y);c.copy(want).addScaledVector(X,Math.round(x/t)*t-x).addScaledVector(Y,Math.round(y/t)*t-y);
       const D=(K||reach)+r*1.2;u.x=want.x;u.y=want.y;u.z=want.z;u.t=c.clone?u.t?.copy(c)??c.clone():c;u.D=D;u.dir=(u.dir||new V()).copy(Z);s.camera.far=D+r*(i?1.6:2.6);s.camera.updateProjectionMatrix();s.bias=-(.20+r*.0022)/s.camera.far;s.needsUpdate=true}
@@ -79,18 +79,19 @@ export function createLighting(ctx){const{renderer,scene,camera,q}=ctx,U=ctx.uni
   L.count=()=>src.length;
   L.tick=dt=>{for(let i=src.length-1;i>=0;i--){const o=src[i];if(o.life>0){o.t+=dt;if(o.t>=o.life)drop(i)}}};
   function gather(){bs.fill(0);best.fill(null);const cp=camera.position,t=ctx.time;camera.getWorldDirection(fwd);
-    for(let i=0;i<src.length;i++){const o=src[i];if(o.group){const g=o.group.position;o.wx=g.x+o.x;o.wy=g.y+o.y;o.wz=g.z+o.z}else{o.wx=o.pos.x;o.wy=o.pos.y;o.wz=o.pos.z}
-      const dx=o.wx-cp.x,dy=o.wy-cp.y,dz=o.wz-cp.z,d2=dx*dx+dy*dy+dz*dz;if(d2>4e6)continue;const ah=dx*fwd.x+dy*fwd.y+dz*fwd.z;if(ah<-o.radius)continue;
+    for(let i=0;i<src.length;i++){const o=src[i],g=o.group?o.group.position:o.pos,k0=o.group?1:0;
+      const dx=g.x+o.x*k0-cp.x,dy=g.y+o.y*k0-cp.y,dz=g.z+o.z*k0-cp.z,d2=dx*dx+dy*dy+dz*dz;if(d2>4e6)continue;const ah=dx*fwd.x+dy*fwd.y+dz*fwd.z;if(ah<-o.radius)continue;
       const s=o.I/(400+d2*(ah<0?6:1));if(s<=bs[FIRE_N])continue;let k=FIRE_N;while(k>0&&bs[k-1]<s){bs[k]=bs[k-1];best[k]=best[k-1];k--}bs[k]=s;best[k]=o}
     const cut=bs[FIRE_N];
     for(let i=0;i<FIRE_N;i++){const o=best[i],a=i*8;if(!o){fires.fill(0,a,a+8);continue}
-      p.set(o.wx,o.wy,o.wz).applyMatrix4(camera.matrixWorldInverse);let I=o.I*Math.min(1,Math.max(0,1-cut/bs[i])*2);
+      if(o.group)p.set(o.x,o.y,o.z).add(o.group.position);else p.copy(o.pos);p.applyMatrix4(camera.matrixWorldInverse);let I=o.I*Math.min(1,Math.max(0,1-cut/bs[i])*2);
       if(o.fire){const w=t+o.seed;I*=.78+.14*Math.sin(w*11.3+Math.sin(w*5.1)*2)+.1*Math.sin(w*23.7+o.seed)+.08*Math.sin(w*3.3)}else if(o.life>0){const k=1-o.t/o.life;I*=k*k}
       fires[a]=p.x;fires[a+1]=p.y;fires[a+2]=p.z;fires[a+3]=o.size;fires[a+4]=o.r*I;fires[a+5]=o.g*I;fires[a+6]=o.b*I;fires[a+7]=1/(o.radius*o.radius)}}
   let flashAz=0;ctx.events.on('lightning',s=>{flashAz=s.az});
+  const put=(i,a,b,c,d)=>{amb[i]=a;amb[i+1]=b;amb[i+2]=c;amb[i+3]=d};
   function weather(){const w=ctx.weather,n=L.night=Math.min(1,Math.max(0,1.25-w.ambient*1.35)),sc=U.uSunColor.value,b=w.sunI*L.sunIntensity*.125,s=ctx.atmos?.skyColors,h=Math.hypot(sunDir.x,sunDir.z)||1;
-    amb.set([.13*n+.010,.074*n+.007,.036*n+.004,.43]);amb.set([sc.r*b,sc.g*b*.92,sc.b*b*.8,w.sunI],4);amb.set([sunDir.x/h,sunDir.z/h,Math.max(0,sunDir.y),n],8);amb.set([ctx.origin.x,ctx.origin.z,w.wet,w.rain],12);
-    amb.set([Math.sin(flashAz)*.72,.62,-Math.cos(flashAz)*.72,w.flash],16);amb[24]=ctx.time%1000;if(s?.horizon)amb.set([s.horizon.r,s.horizon.g,s.horizon.b],28);else amb.set([.3*w.ambient+.3*w.sunI,.3*w.ambient+.18*w.sunI,.36*w.ambient+.1*w.sunI],28)}
+    put(0,.13*n+.010,.074*n+.007,.036*n+.004,.43);put(4,sc.r*b,sc.g*b*.92,sc.b*b*.8,w.sunI);put(8,sunDir.x/h,sunDir.z/h,Math.max(0,sunDir.y),n);put(12,ctx.origin.x,ctx.origin.z,w.wet,w.rain);
+    put(16,Math.sin(flashAz)*.72,.62,-Math.cos(flashAz)*.72,w.flash);amb[24]=ctx.time%1000;if(s?.horizon)s.horizon.toArray(amb,28);else put(28,.3*w.ambient+.3*w.sunI,.3*w.ambient+.18*w.sunI,.36*w.ambient+.1*w.sunI,0)}
   let envLast=0;
   L.beforeRender=()=>{weather();scene.environmentIntensity=L.envIntensity;placeSun();const t=ctx.time;environment(Math.max(0,Math.min(.1,t-envLast)),cutEnv);cutEnv=false;envLast=t;camera.matrixWorldInverse.copy(camera.matrixWorld).invert();gather()};
   return L}

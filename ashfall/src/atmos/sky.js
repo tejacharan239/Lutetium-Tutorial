@@ -119,7 +119,7 @@ export function createSky(ctx,noise,L){
   const fl=new V3();
   function bakeEnv(){envT=ctx.time;fl.copy(hz.uHzFl.value);hz.uHzFl.value.set(0,0,0);su.uMix.value.x=1;pE.render(r,env);hz.uHzFl.value.copy(fl);su.uMix.value.x=0;S.envVersion++}
   S.warm=rt=>pG.render(r,rt);
-  S.reset=()=>{full=true;px=NaN;vel.set(0,0)};S.afterDraw=()=>{drawn=true};
+  S.reset=()=>{full=true;px=NaN;vel.set(0,0)};S.afterDraw=()=>{drawn=!(ctx.auto?.level>0&&ctx.frame&1)};
   // The dome is drawn in the main scene at the far plane so geometry edges blend against real sky. Haze comes later, from depth.
   const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,depthWrite:false,side:THREE.BackSide,uniforms:su,
     vertexShader:'out vec3 d;void main(){d=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position*100.,1.);gl_Position=p.xyww;}',

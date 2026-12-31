@@ -70,13 +70,16 @@ ctx.advance=dt=>{ // one visual frame of simulation, no drawing
   camera.updateMatrixWorld();ctx.rules.update(dt);ctx.buildings.update(dt);ctx.atmos.update(dt);ctx.smoke.update(dt);ctx.ui.update(dt);ctx.audio.update(dt);
 };
 ctx.draw=()=>{renderer.info.reset();ctx.buildings.pipeline.render()};
-let scale=1;const auto=createAutoscale();
-function resize(){const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),d=devicePixelRatio||1,base=renderRatio(q,w,h,d),out=outputRatio(base,w,h,d),pr=base*scale;
-  auto.setMin(Math.min(1,Math.max(.6,(w<900?1:.6)/base))); // never coarser than one pixel per CSS pixel on a phone
-  camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setPixelRatio(out);renderer.setSize(w,h,false);
-  ctx.buildings.pipeline.setSize(Math.round(w*pr),Math.round(h*pr),Math.floor(w*out),Math.floor(h*out));ctx.ui.resize?.(w,h)}
-addEventListener("resize",()=>{resize();if(ctx.mode==="pause")ctx.draw()});ctx.resize=resize;ctx.auto=auto;
-ctx.setScale=s=>{scale=s;resize()};
+// Start at the size the last flight settled on, so that a phone that needs less does not stutter through its first seconds; never far down, it may have been hot then.
+const DEV=params.has('dev');let was=1;try{const o=JSON.parse(localStorage.ashScale||'0');if(!DEV&&o.q===q.name&&o.s<1)was=Math.max(.75,o.s)}catch{}
+const auto=createAutoscale({start:was});let scale=auto.scale,canvasKey='';
+const keepScale=()=>{if(!DEV)try{localStorage.ashScale=JSON.stringify({q:q.name,s:+auto.scale.toFixed(2)})}catch{}};addEventListener('pagehide',keepScale);ctx.events.on('mode',keepScale);
+function resize(onlyScale=false){const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),d=devicePixelRatio||1,base=renderRatio(q,w,h,d),out=outputRatio(base,w,h,d),pr=base*scale;
+  auto.setMin(Math.min(1,Math.max(.6,(Math.min(w,h)<600?1:.6)/base))); // never coarser than one pixel per CSS pixel on a phone
+  camera.aspect=w/h;camera.updateProjectionMatrix();const key=[w,h,out].join();if(key!==canvasKey){canvasKey=key;renderer.setPixelRatio(out);renderer.setSize(w,h,false)} // setting a canvas size clears it, even to the same size: not on a mere change of scale
+  ctx.buildings.pipeline.setSize(Math.round(w*pr),Math.round(h*pr),Math.floor(w*out),Math.floor(h*out));if(!onlyScale)ctx.ui.resize?.(w,h)}
+addEventListener("resize",()=>{resize();if(ctx.mode==="pause")ctx.draw()});ctx.resize=()=>resize();ctx.auto=auto;
+ctx.setScale=s=>{scale=s;resize(true)};
 ctx.reset(SPAWN);ctx.sync=createSync(ctx);
 resize();ctx.setMode('home');if(params.has('w'))ctx.weather.set(+params.get('w'));
 window.__game=ctx;
@@ -103,7 +106,7 @@ function run(){let last=performance.now();
   const loop=t=>{requestAnimationFrame(loop);const ms=t-last;last=t;if(ctx.mode==='pause'||document.hidden){auto.pause();return}
     const to=auto.frame(ms);if(to!==null)ctx.setScale(to);
     // still slow at the smallest resolution: start one tier lower next time and say so
-    if(auto.slow===4&&!localStorage.ashQuality){const o=['low','medium','high','ultra'],i=o.indexOf(q.name);if(i>0&&localStorage.ashAuto2!==o[i-1]){localStorage.ashAuto2=o[i-1];ctx.rules.addToast('RUNNING SLOW   LOWER GRAPHICS IN SETTINGS',0)}}
+    if(auto.slow===8&&!localStorage.ashQuality){const o=['low','medium','high','ultra'],i=o.indexOf(q.name);if(i>0&&localStorage.ashAuto3!==o[i-1]){localStorage.ashAuto3=o[i-1];ctx.rules.addToast('RUNNING SLOW   LOWER GRAPHICS IN SETTINGS',0)}}
     ctx.advance(Math.min(.05,ms/1000));ctx.draw()};
   requestAnimationFrame(loop);
 }

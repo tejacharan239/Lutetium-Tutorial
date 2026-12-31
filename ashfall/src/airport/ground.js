@@ -69,7 +69,7 @@ export function createGround(ctx,U,scorch){const{ground,lines}=buildMesh(ctx.q),
       radiance+=uSkyF;irradiance+=uSkyF*.6*gAO;
       #endif
       radiance*=mix(1.,gAO,.6);
-      if(uMirP.w>0.){ // mirror image of the airport, smeared along the view by the slope spread of the wet surface
+      if(uMirP.w>0.&&roughnessFactor<.75){ // mirror image of the airport, smeared along the view by the slope spread of the wet surface
        vec4 mp=uMirM*vec4(vWP.x,0.,vWP.z,1.);vec2 mu=mp.xy/mp.w;vec3 V=normalize(cameraPosition-vWP);vec2 f=normalize(-V.xz+1e-5),r=vec2(-f.y,f.x);float ey=max(V.y,.0);
        vec2 sl=vec2(dot(gN.xz,r)*(ey*2.+.03),dot(gN.xz,f)*2.);sl.y=clamp(sl.y,-.35,.35);mu+=sl*uMirP.xy*(1.-.5*ey);
        float al=roughnessFactor*roughnessFactor,sp=al*1.35*uMirP.y,jt=${low?'.5':'.25+.5*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))'};vec4 m=vec4(0.);float w=0.;
@@ -88,7 +88,7 @@ const FRAG=low=>/*glsl*/`
  vec4 a=texture2D(uD0,P/1.7),n1=texture2D(uD1,P/1.7);
  mat2 rt=mat2(.8,.6,-.6,.8);vec4 b=texture2D(uD0,rt*P/11.3);float lo=texture2D(uD0,P.yx/67.+.21).g;vec4 c=texture2D(uD0,rt*P/29.+.4);
  // seen from afar the tiling textures give way to noise that never repeats
- float fk=smoothstep(.12,.55,min(fx,fz)),N1=vN(P/97.+3.1),N2=vN(rt*P/41.+7.7);lo=mix(lo,N1*.8+.1,max(fk,.35));c.g=mix(c.g,N2*.55+vN(rt*P/13.)*.45,fk);b.g=mix(b.g,.5,fk*.75);b.b*=1.-fk;
+ float fk=smoothstep(.12,.55,min(fx,fz)),N1=vN(P/97.+3.1);lo=mix(lo,N1*.8+.1,max(fk,.35));if(fk>0.)c.g=mix(c.g,vN(rt*P/41.+7.7)*.55+vN(rt*P/13.)*.45,fk);b.g=mix(b.g,.5,fk*.75);b.b*=1.-fk;
  float big=lo*.5+c.g*.5;
  // ---- which surface
  float edge=(b.g-.5)*1.3+(a.g-.5)*.5;
@@ -122,7 +122,7 @@ const FRAG=low=>/*glsl*/`
   pw=max(pw,bx(abs(ax-14.)-5.,fx)*bx(abs(z-430.)-30.,fz));
   float tz=z<225.?3.:z<520.?2.:1.;float tc=abs(mod(z-150.,150.)-11.25)-11.25;if(z>140.&&z<920.&&(z<290.||z>375.))pw=max(pw,bx(tc,fz)*bx(abs(mod(ax-9.,3.3)-.9)-.9,fx)*step(9.,ax)*step(ax,9.+tz*3.3));
   if(z>46.&&z<59.){vec2 q=vec2(rz<e?rx:-rx,z-48.)/vec2(8.4,9.);if(abs(q.x)<.5&&q.y>0.&&q.y<1.)pw=max(pw,smoothstep(.35,.65,textureLod(uDig,vec2(q.x*.98+.5,(rz<e?.5:0.)+.03+q.y*.45),clamp(log2(max(fx/8.4,fz/18.)*128.),0.,4.)).r));}}
- float rub=0.,oil=0.;float tk=texture2D(uD0,vec2(rx*.17,rz*.0023)).g,tk2=texture2D(uD0,vec2(rx*.61+.3,rz*.0061)).g;if(inR>0.){float z=min(rz,${(R.Z0-R.Z1).toFixed(1)}-rz);float env=smoothstep(130.,330.,z)*(1.-.85*smoothstep(750.,1300.,z));
+ float rub=0.,oil=0.;if(inR>0.){float tk=texture2D(uD0,vec2(rx*.17,rz*.0023)).g,tk2=texture2D(uD0,vec2(rx*.61+.3,rz*.0061)).g;float z=min(rz,${(R.Z0-R.Z1).toFixed(1)}-rz);float env=smoothstep(130.,330.,z)*(1.-.85*smoothstep(750.,1300.,z));
   rub=clamp((exp(-pow((ax-4.6)/4.2,2.))*.95+.12)*env*1.5*smoothstep(.22,.78,tk*.65+tk2*.55)+exp(-pow((ax-4.4)/1.9,2.))*.22*tk,0.,1.);oil=exp(-ax*ax*.10)*.35*tk2;}
  float worn=smoothstep(.30,.62,b.g*.55+a.g*.25+a.a*.35-.05+rub*.25)*.72+cr*.5+jn*.8+ms;pw*=clamp(1.-worn,0.,1.)*(1.-pt);
  vec3 paint=vec3(.60,.585,.54)*(.75+.35*grain);
@@ -133,9 +133,9 @@ const FRAG=low=>/*glsl*/`
  float mudE=smoothstep(-3.6,.2,sd+(c.g-.5)*5.)*(1.-inR)*smoothstep(.3,.7,b.g+.25);
  vec3 mud=mix(vec3(.105,.082,.058),vec3(.060,.047,.034),b.g)*(.7+.5*a.g);
  // ---- grass
- vec4 n2=texture2D(uD1,rt*P/5.3+.17);n1.ba=mix(n1.ba,vec2(.45),fk);n2.ba=mix(n2.ba,vec2(.45),fk);float gh=n1.b*.55+n2.b*.45;
+ vec4 n2=n1;if(pav<1.)n2=texture2D(uD1,rt*P/5.3+.17);n1.ba=mix(n1.ba,vec2(.45),fk);n2.ba=mix(n2.ba,vec2(.45),fk);float gh=n1.b*.55+n2.b*.45;
  float bare=smoothstep(.52,.72,c.g*.62+lo*.38+(b.g-.5)*.3);vec3 gr=mix(vec3(.052,.060,.022),vec3(.135,.115,.055),smoothstep(.25,.8,n1.a*.45+c.g*.55));gr=mix(gr,vec3(.040,.052,.016),smoothstep(.6,.9,lo));gr*=.30+1.35*gh;
- float ruts=0.;{float q=texture2D(uD0,P/vec2(47.,190.)).g;float t=abs(fract(P.x/17.+q*2.2)-.5)*17.;ruts=(ln(abs(t-.9),.24,fm)+.0)*smoothstep(.5,.62,lo+.1*c.g)*.9;}
+ float ruts=0.;if(pav<1.){float q=texture2D(uD0,P/vec2(47.,190.)).g;float t=abs(fract(P.x/17.+q*2.2)-.5)*17.;ruts=(ln(abs(t-.9),.24,fm)+.0)*smoothstep(.5,.62,lo+.1*c.g)*.9;}
  vec3 soil=mix(gr,mud*1.1,max(bare*(.75+.25*smoothstep(.6,.2,gh)),ruts));
  col=mix(col,mud,mudE*.75);col=mix(col,gr*1.15,weed*.8);col=mix(soil,col,pav);
  float cd=vK.x;vec3 cdirt=mix(vec3(.085,.068,.050),vec3(.15,.135,.115),smoothstep(.35,.8,a.g*.6+a.r*.5))*(.55+.7*b.g);col=mix(col,cdirt,cd);
@@ -143,7 +143,7 @@ const FRAG=low=>/*glsl*/`
  float so=clamp(S.a*1.25*(.7+.5*b.g),0.,1.);col=mix(col,vec3(.018,.017,.016)*(.5+1.2*grain),so*.86);
  // ---- water: fills the low ground first and leaves it last
  // height of the slabs: long hollows down the lanes and along joints, broken only slightly by fine detail
- float hA=texture2D(uD0,P/vec2(26.,118.)+.13).g,hB=texture2D(uD0,P/vec2(61.,230.)+.57).g;hA=mix(hA,vN(P/vec2(17.,70.)+.4)*.8+.1,fk);hB=mix(hB,vN(P/vec2(43.,160.)+5.)*.8+.1,max(fk,.3));
+ float hA=texture2D(uD0,P/vec2(26.,118.)+.13).g,hB=texture2D(uD0,P/vec2(61.,230.)+.57).g;if(fk>0.)hA=mix(hA,vN(P/vec2(17.,70.)+.4)*.8+.1,fk);hB=mix(hB,vN(P/vec2(43.,160.)+5.)*.8+.1,max(fk,.3));
  float H=mix(lo*.62+c.g*.38,hA*.56+hB*.34+c.g*.10,pav)+(b.g-.5)*.07;H+=inR*(.05*smoothstep(26.,2.,ax)-.04*rub)+(st.x-.5)*.05*con-.045*jsoft-.05*cr-.12*mc-ruts*.16;
  float lv=.27+uWet*.185;float wetK=smoothstep(.02,.35,uWet);float pud=smoothstep(lv+.014,lv-.030,H)*wetK,mar=smoothstep(lv+.125,lv-.01,H)*wetK;
  float gk=smoothstep(.62,.25,gh)*mix(smoothstep(.40,.30,lo),1.,ruts)*.85;pud*=mix(gk,1.,pav);mar*=mix(gk,1.,pav);pud=max(pud*(1.-cd),vK.y);mar=max(mar*(1.-cd),pud);
@@ -156,8 +156,8 @@ const FRAG=low=>/*glsl*/`
  if(jd.x<.4)n.x+=sign(gf.x-.5)*jx*-.16*near;if(jd.y<.4)n.y+=sign(gf.y-.5)*jz*.16*near;
  float gv=1.-${low?'smoothstep(.003,.009,fz)':'smoothstep(.006,.018,fz)'};n.y+=inR*(1.-pt)*gv*.30*cos(rz*165.);
  n*=1.-pud*.985;
- vec2 rp=uRain>.02?rip(P,uTime)*uRain*exp(-dist*.030)*(pud*.42+gFilm*.10*(1.-pud)):vec2(0.);
- float wv=uWind.x*.0016;vec2 w1=texture2D(uD0,P/3.1+uTime*.05*uWind.xz*.2).ga-texture2D(uD0,P/2.3-uTime*.03*uWind.zx*.2+.3).ga;n+=rp+w1*wv*pud;
+ vec2 rp=uRain>.02&&dist<150.&&pud+gFilm>.01?rip(P,uTime)*uRain*exp(-dist*.030)*(pud*.42+gFilm*.10*(1.-pud)):vec2(0.);
+ float wv=uWind.x*.0016;vec2 w1=vec2(0.);if(pud>0.)w1=texture2D(uD0,P/3.1+uTime*.05*uWind.xz*.2).ga-texture2D(uD0,P/2.3-uTime*.03*uWind.zx*.2+.3).ga;n+=rp+w1*wv*pud;
  gN=normalize(vWN+vec3(n.x,0.,n.y));gPud=pud;gAO=LM.a*(1.-.5*max(jn,cr*.7))*mix(.55+.45*smoothstep(.0,.6,gh),1.,pav);
  gLit=uLC[0]*LM.r+uLC[1]*LM.g+uLC[2]*LM.b;
  diffuseColor.rgb=max(col,vec3(0.));}`;

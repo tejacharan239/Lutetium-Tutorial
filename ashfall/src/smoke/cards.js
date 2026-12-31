@@ -28,8 +28,10 @@ export function createCards(ctx,cu,sheets,MAX){
      float al=1.-pow(1.-min(a.w*1.05,1.)*.997,max(vR.w,0.));al*=vE.y*clamp((sz-z)/(vZ.x*vE.z+.3)+.0,0.,1.)*near;al=min(al*1.01,1.);if(!(al>=.004))discard;
      float af=min(vE.y*near,1.);a.xyz=mix(vec3(.16),a.xyz,af);c.xyz=mix(vec3(.16),c.xyz,af);vec3 C=sixway(a.xyz,c.xyz,normalize(vS),vMu,vR.rgb,vE.w);if(vE.x>0.)C+=bb(c.w*vE.x);
      o=vec4((C*hzT+hzA)*al,al);}`});
-  const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.renderOrder=2;let n=0,cx=0,cy=0,cz=0,fx=0,fy=0,fz=0;const by=(a,b)=>key[b]-key[a];
+  const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;mesh.renderOrder=2;let n=0,cx=0,cy=0,cz=0,fx=0,fy=0,fz=0;const V=new Float64Array(F);const by=(a,b)=>key[b]-key[a];
   return{mesh,MAX,begin(c,f){n=0;cx=c.x;cy=c.y;cz=c.z;fx=f.x;fy=f.y;fz=f.z},get count(){return n},
     /** size = half height in metres, aspect = height/width factor (negative mirrors) */
     add(x,y,z,size,rot,frame,kind,aspect,r,gg,b,k,heat,alpha,soft=.3,glow=0){if(n>=MAX||alpha<=.004)return;const d=(x-cx)*fx+(y-cy)*fy+(z-cz)*fz;if(d<(kind===PUFF?size*.22:-size))return;const o=n*F;key[n]=d-(kind===FLAME?size*.2:0);raw[o]=x;raw[o+1]=y;raw[o+2]=z;raw[o+3]=size;raw[o+4]=rot;raw[o+5]=frame;raw[o+6]=kind;raw[o+7]=aspect;raw[o+8]=r;raw[o+9]=gg;raw[o+10]=b;raw[o+11]=k;raw[o+12]=heat;raw[o+13]=alpha;raw[o+14]=soft;raw[o+15]=glow;n++},
+    /** the same from V[0..15], in the order of add's arguments: many calls per frame, no number objects. All must be filled in. */
+    V,addV(){const alpha=V[13],size=V[3];if(n>=MAX||alpha<=.004)return;const d=(V[0]-cx)*fx+(V[1]-cy)*fy+(V[2]-cz)*fz,kind=V[6];if(d<(kind===PUFF?size*.22:-size))return;const o=n*F;key[n]=d-(kind===FLAME?size*.2:0);for(let j=0;j<F;j++)raw[o+j]=V[j];n++},
     end(){ord.length=n;for(let i=0;i<n;i++)ord[i]=i;ord.sort(by);for(let i=0;i<n;i++){const s=ord[i]*F,o=i*F;for(let j=0;j<F;j++)out[o+j]=raw[s+j]}g.instanceCount=n;mesh.visible=n>0;if(n){ib.clearUpdateRanges();ib.addUpdateRange(0,n*F);ib.needsUpdate=true}}}}

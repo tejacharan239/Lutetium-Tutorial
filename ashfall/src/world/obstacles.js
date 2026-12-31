@@ -1,5 +1,6 @@
 // Obstacle catalogue (pure, no three.js). plan() decides size, hint and the promised gap; build() emits members + colliders through a Rig.
 // Local frame: x right of the course, y up, z backwards. FLOOR = lowest gap edge: everything on the street is below it.
+import {hyp} from './poly.js';
 import {lerp} from '../core/rng.js';
 import {CONC,STEEL,RUST,GLOW,GLASS,DARK,BLINK,BLACK} from './rig.js';
 export const FLOOR=12.5;
@@ -148,7 +149,7 @@ export const KINDS={
   build(g,o,r,e){const E=e.hw+216,{y,D,k}=o,q=[[-E,-E/2],[-E/2,-24.5],[24.5,E/2],[E/2,E]];for(const[a,b]of q)deck(g,a,b,y,D,{road:true});
     // centre span: broken in the middle, one half drooping to the street
     const m=k*4;deck(g,k>0?-24.5:m,k>0?m:24.5,y,D,{road:true});
-    const x0=k*24.5,x1=m+k*3,ang=Math.atan2(y-3,Math.abs(x0-x1)-2);const cx=(x0+x1)/2,l=Math.hypot(y-1,x0-x1)-1;
+    const x0=k*24.5,x1=m+k*3,ang=Math.atan2(y-3,Math.abs(x0-x1)-2);const cx=(x0+x1)/2,l=hyp(y-1,x0-x1)-1;
     g.box(cx,(y+3)/2+.6,0,l,.6,D*.92,CONC,cConc,true,0,0,k*ang);g.box(cx,(y+3)/2+1,0,l,.08,D*.84,DARK,[.035,.035,.037],false,0,0,k*ang);for(const b of[-1,1])g.box(cx,(y+3)/2+1.2,b*D*.45,l,.9,.3,CONC,cConc,false,0,0,k*ang);
     for(let i=0;i<14;i++){const z=r.range(-D/2,D/2);g.beam(m,y+1.3,z,m+k*r.range(1,3.5),y+r.range(-.8,1.6),z+r.range(-.6,.6),.06,.06,RUST,[.12,.06,.03])}
     g.put('rubbleA',x1,0,0,1,11,8,11);g.solid(x1,1.6,0,12,3.2,12);
@@ -162,7 +163,7 @@ export const KINDS={
     const P=(i,j)=>{const a=-1+2*i/N,rr=Math.max(.4,rad(a)),th=j/S*6.2832,x=a*H;return[x,y+Math.sin(th)*rr*sq(a)+x*t-3*(1-a*a),Math.cos(th)*rr]};
     for(let i=0;i<=N;i++)for(let j=0;j<S;j++){const a=P(i,j),b=P(i,j+1);if(r.chance(.93))g.beam(...a,...b,.3,.3,RUST,col);if(i<N&&r.chance(.95)){const c=P(i+1,j);g.beam(...a,...c,j%2?.22:.36,j%2?.22:.36,RUST,col)}
         if(i<N){const n=Math.sin(i*1.7+j*.9+o.R)*.5+Math.sin(j*.63-i*.6)*.6;if(n+r.range(-.12,.12)>.34){const c=P(i+1,j),d=P(i+1,j+1),mx=(a[0]+b[0]+c[0]+d[0])/4,my=(a[1]+b[1]+c[1]+d[1])/4,mz=(a[2]+b[2]+c[2]+d[2])/4,A=Math.atan2(b[1]-a[1],b[2]-a[2]);
-          g.box(mx,my,mz,Math.abs(c[0]-a[0])+.2,.08,Math.hypot(b[1]-a[1],b[2]-a[2]),DARK,[.2,.19,.175].map(v=>v*(1-.55*Math.abs(Math.sin(i*.31)))*r.range(.9,1.1)),false,r.range(-.05,.05),-A+r.range(-.12,.12),0)}}}
+          g.box(mx,my,mz,Math.abs(c[0]-a[0])+.2,.08,hyp(b[1]-a[1],b[2]-a[2]),DARK,[.2,.19,.175].map(v=>v*(1-.55*Math.abs(Math.sin(i*.31)))*r.range(.9,1.1)),false,r.range(-.05,.05),-A+r.range(-.12,.12),0)}}}
     for(let i=0;i<8;i++){const a=-1+2*(i+.5)/8,rr=rad(a);g.solid(a*H,y+a*H*t-3*(1-a*a),0,H/4+.5,rr*1.72,rr*1.72,0,0,Math.atan(t));}
     g.box(4,y-R-3.6,0,14,2.6,3,DARK,[.12,.12,.12],true);
     for(const k of[-1,1])for(const b of[-1,1])g.cable(k*H*.6,y-R*.6,b*4,k*(e.hw-2),2,b*20,-1,.05,8);

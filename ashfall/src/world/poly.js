@@ -1,4 +1,7 @@
 // Simple polygons (may be concave): vertices [x,z,wx,wz] (plan position, world position once known), edge i -> i+1 carries the road beside it.
+// Math.hypot for two numbers, digit for digit what V8 computes (scaled, compensated sum), several times faster and without garbage. The map depends on
+// the last digits: never replace it by a plain square root. (Checked against Math.hypot in selftest.mjs.)
+export const hyp=(x,y)=>{x=Math.abs(x);y=Math.abs(y);const m=x>y?x:y;if(m===0)return 0;const a=x/m,b=y/m,s=a*a;return Math.sqrt(s+(b*b-(s-0-s)))*m};
 export function area(p){let a=0;for(let i=0,n=p.length;i<n;i++){const q=p[(i+1)%n];a+=p[i][0]*q[1]-q[0]*p[i][1]}return a/2}
 export function centroid(p){let x=0,z=0,A=0;const o=p[0];for(let i=0,n=p.length;i<n;i++){const a=p[i],b=p[(i+1)%n],ax=a[0]-o[0],az=a[1]-o[1],bx=b[0]-o[0],bz=b[1]-o[1],k=ax*bz-bx*az;A+=k;x+=(ax+bx)*k;z+=(az+bz)*k}if(Math.abs(A)<1e-6)return[o[0],o[1]];return[x/(3*A)+o[0],z/(3*A)+o[1]]}
 export function inside(p,x,z){let c=false;for(let i=0,n=p.length,j=n-1;i<n;j=i++){const a=p[i],b=p[j];if(a[1]>z!==b[1]>z&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c}return c}

@@ -2,11 +2,13 @@
 // plus water on the lens (a small offset map the composite looks through).
 import * as THREE from 'three';
 import {rng} from '../core/rng.js';import {fsPass} from './util.js';
+// uSm: the smoke layer on phones (smoke/index.js). It is laid down before the rain there, so the rain has to hide behind it by itself.
+export const NOSMOKE=new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);NOSMOKE.needsUpdate=true;
 export function createRain(ctx,L){
   const q=ctx.q,N=Math.round([4200,6000,9000,12000][q.detail]),r=rng(5),a=new Float32Array(N*4),g=new THREE.InstancedBufferGeometry(),v=x=>({value:x}),V3=THREE.Vector3;
   for(let i=0;i<N;i++){const k=i%20;a[i*4]=r();a[i*4+1]=r();a[i*4+2]=r();a[i*4+3]=(k<3?0:k<9?1:2)+r()*.999}
   g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,0,0,1,0,0,-1,1,0,1,1,0]),3));g.setIndex([0,1,2,2,1,3]);g.setAttribute('aP',new THREE.InstancedBufferAttribute(a,4));
-  const off=[0,1,2].map(()=>new V3()),box=[new V3(9,7,9),new V3(34,24,34),new V3(110,70,110)],u={uOff:v(off),uBox:v(box),uVel:v(new V3()),uCP:v(new V3()),uRes:v(new THREE.Vector2()),uCol:v(new V3()),uAmt:v(0),uD:v(null),uNF:v(new THREE.Vector2()),uFwd:v(new V3()),uShut:v(1/110),uC:v(null)};
+  const off=[0,1,2].map(()=>new V3()),box=[new V3(9,7,9),new V3(34,24,34),new V3(110,70,110)],u={uOff:v(off),uBox:v(box),uVel:v(new V3()),uCP:v(new V3()),uRes:v(new THREE.Vector2()),uCol:v(new V3()),uAmt:v(0),uD:v(null),uNF:v(new THREE.Vector2()),uFwd:v(new V3()),uShut:v(1/110),uC:v(null),uSm:v(NOSMOKE)};
   const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,uniforms:u,transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
     vertexShader:/*glsl*/`in vec4 aP;uniform vec3 uOff[3],uBox[3],uVel,uCP,uFwd;uniform vec2 uRes;uniform float uAmt,uShut;uniform sampler2D uC;uniform vec3 uCol;out vec3 c;out vec3 lc;out float vz;
     void main(){int k=int(aP.w);vec3 B=k==0?uBox[0]:k==1?uBox[1]:uBox[2],O=k==0?uOff[0]:k==1?uOff[1]:uOff[2];float h=fract(aP.w);
@@ -20,8 +22,8 @@ export function createRain(ctx,L){
      gl_Position=P;gl_Position.xy+=(vec2(-d.y,d.x)*position.x*w+d*(position.y-.5)*w)/uRes*P.w;c=vec3(position.x,position.y,al);vz=P.w;
      // a drop is a lens: it shows the light behind and around it, so it only stands out against fires, lamps and lightning
      vec2 m=(a+e)*.25/uRes+.5;vec3 b=vec3(0);for(int i=0;i<4;i++){vec2 k=vec2(i<2?-1.:1.,(i&1)==0?-1.:1.)*vec2(.022,.04)*(1.+h);b+=min(textureLod(uC,clamp(m+k,.01,.99),0.).rgb,vec3(5.));}lc=b*.32+uCol;}`,
-    fragmentShader:/*glsl*/`in vec3 c,lc;in float vz;uniform sampler2D uD;uniform vec2 uNF,uRes;out vec4 o;
-    void main(){float z=texture(uD,gl_FragCoord.xy/(uRes*2.)).r,d=uNF.x*uNF.y/(uNF.y-z*(uNF.y-uNF.x));if(d<vz)discard;float a=c.z*(1.-c.x*c.x)*smoothstep(0.,.25,c.y)*smoothstep(1.,.6,c.y);a*=.58;o=vec4(lc*a,a*.8);}`});
+    fragmentShader:/*glsl*/`in vec3 c,lc;in float vz;uniform sampler2D uD,uSm;uniform vec2 uNF,uRes;out vec4 o;
+    void main(){float z=texture(uD,gl_FragCoord.xy/(uRes*2.)).r,d=uNF.x*uNF.y/(uNF.y-z*(uNF.y-uNF.x));if(d<vz)discard;float a=c.z*(1.-c.x*c.x)*smoothstep(0.,.25,c.y)*smoothstep(1.,.6,c.y);a*=.58*(1.-min(textureLod(uSm,gl_FragCoord.xy/(uRes*2.),0.).a,1.));o=vec4(lc*a,a*.8);}`});
   const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;const sc=new THREE.Scene();sc.matrixWorldAutoUpdate=false;sc.add(mesh);
   // ---- lens
   const ND=q.detail>0?34:22,da=new Float32Array(ND*4),lg=new THREE.InstancedBufferGeometry(),lb=new THREE.InstancedBufferAttribute(da,4);lb.setUsage(THREE.DynamicDrawUsage);lg.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,-1,1,0,1,1,0]),3));lg.setIndex([0,1,2,2,1,3]);lg.setAttribute('aD',lb);
@@ -44,7 +46,7 @@ export function createRain(ctx,L){
       lb.needsUpdate=lt.needsUpdate=true;S.live=live},
     drawLens(){if(S.lensOn<.02||!S.live)return;const r=ctx.renderer,al=r.getClearAlpha();r.getClearColor(cc);r.setClearColor(0,0);lm.uniforms.uA.value=ctx.camera.aspect;r.setRenderTarget(lens);r.clear();r.render(ls,cam2);r.setClearColor(cc,al)},
     draw(src,cam,nf){if(ctx.weather.rain<.02)return;const h=L.colors,w=ctx.weather;u.uCP.value.copy(cam.position);cam.getWorldDirection(u.uFwd.value);u.uRes.value.set(src.width/2,src.height/2);u.uD.value=src.depthTexture;u.uNF.value.copy(nf);
-      u.uC.value=src.texture;const k=.42;u.uCol.value.set((h.zenith.r+h.horizon.r)*k+w.flash*.8+w.sunI*.22,(h.zenith.g+h.horizon.g)*k+w.flash*.9+w.sunI*.16,(h.zenith.b+h.horizon.b)*k+w.flash*1.2+w.sunI*.10);
+      u.uC.value=src.texture;u.uSm.value=src.smoke?.texture||NOSMOKE;const k=.42;u.uCol.value.set((h.zenith.r+h.horizon.r)*k+w.flash*.8+w.sunI*.22,(h.zenith.g+h.horizon.g)*k+w.flash*.9+w.sunI*.16,(h.zenith.b+h.horizon.b)*k+w.flash*1.2+w.sunI*.10);
       ctx.renderer.render(sc,cam)},
     reset(){last=null}};
   const fall=new V3();return S}

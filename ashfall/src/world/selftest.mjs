@@ -3,8 +3,10 @@
 import {city} from './city.js';
 import {land,beach,height,onRoad,headAt,roadCoord,typeAt,DIST,TOWNS,fillNow} from './plan.js';
 import {colliders} from './massing.js';import {dressTile,tileFires} from './dress.js';import {overlap,axes} from './rig.js';import {inside,area} from './poly.js';
-import {inAirport,TILE,HALF} from '../core/map.js';
+import {inAirport,TILE,HALF} from '../core/map.js';import {rng} from '../core/rng.js';
+import {hyp} from './poly.js';
 let fails=0;const errs={},bad=(k,m)=>{fails++;(errs[k]??=[]).push(m)},f0=v=>v.toFixed(0),cell=(x,z)=>Math.floor(x/64)*4096+Math.floor(z/64);
+{const r=rng(5);let n=0;for(let i=0;i<4e5;i++){const e=10**r.range(-3,5),x=r.range(-e,e),y=r.range(-1,1)*(i&1?e:1);if(hyp(x,y)!==Math.hypot(x,y))n++}if(n)bad('hyp is not Math.hypot',n)}
 let t=performance.now();const C=city(),tPlan=performance.now()-t;t=performance.now();for(const f of C.faces)C.drive(C.build(f));const tAll=performance.now()-t;
 const all=[...C.S.forced];for(const f of C.faces)for(const l of f.city.values())all.push(...l);
 const foot=b=>{if(Math.abs(b.lean||0)>.2)return[];const c=Math.cos(b.yaw),s=Math.sin(b.yaw),o=[];for(const t of b.tiers)if(t.y0<2)for(const p of[-1,1])for(const q of[-1,1]){const x=t.ox+p*t.w/2,z=t.oz+q*t.d/2;o.push([b.x+x*c+z*s,b.z-x*s+z*c])}return o};

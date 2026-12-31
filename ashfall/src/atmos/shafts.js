@@ -37,7 +37,7 @@ void main(){float z=textureLod(uD,v,0.).r,d=uNF.x*uNF.y/(uNF.y-z*(uNF.y-uNF.x));
 const BLUR=/*glsl*/`uniform sampler2D uA;in vec2 v;out vec4 o;void main(){ivec2 p=ivec2(gl_FragCoord.xy),m=textureSize(uA,0)-1;vec2 c=texelFetch(uA,p,0).rg;float s=0.,w=0.;
  for(int y=-1;y<3;y++)for(int x=-1;x<3;x++){vec2 t=texelFetch(uA,clamp(p+ivec2(x,y)*ST,ivec2(0),m),0).rg;float k=max(1e-3,1.-abs(t.g-c.g)/(.12*c.g+4.));s+=t.r*k;w+=k;}o=vec4(s/w,c.g,0.,1.);}`;
 export function createShafts(ctx,L,sky){
-  const q=ctx.q,r=ctx.renderer,DIV=q.detail>=2?2:q.detail>0?3:4,NS=q.detail>=2?20:q.detail>0?14:9,O={type:THREE.HalfFloatType,format:THREE.RGFormat,depthBuffer:false};
+  const q=ctx.q,r=ctx.renderer,[DIV,NS]=q.shaft??(q.detail>=2?[2,20]:q.detail>0?[3,14]:[4,9]),O={type:THREE.HalfFloatType,format:THREE.RGFormat,depthBuffer:false};
   const rt=[0,1].map(()=>new THREE.WebGLRenderTarget(4,4,{...O,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter})),out=[0,1].map(()=>new THREE.WebGLRenderTarget(4,4,O));
   const v=x=>({value:x}),nf=new THREE.Vector2(),tan=new THREE.Vector2(),sunUV=new THREE.Vector2(),V=new THREE.Vector3(),casc=q.detail>0,dummy=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);dummy.needsUpdate=true;
   const sw={uD:v(null),uSunUV:v(sunUV),uNF:v(nf),uStep:v(1),uFirst:v(1),uSkip:v(30)},mu={...L.hz,uD:v(null),uZC:v(null),uNF:v(nf),uTan:v(tan),uCam:v(new THREE.Matrix3()),uCP:v(new THREE.Vector3()),...sky.beam,uSP:v(new THREE.Vector4()),uFan:v(0),uCen:v(new THREE.Vector2()),

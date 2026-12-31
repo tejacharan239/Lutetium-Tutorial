@@ -1,7 +1,7 @@
 // The fixed city, generated face by face on demand: structures first, then streets and buildings around them, sorted into 400 m tiles. Pure maths.
 import {HALF,TILE,inAirport} from '../core/map.js';
 import {net,facesNear,facesIn,faceAt,fillFace,fillNow,ground,land,height,onRoad,roadCoord,typeAt,DIST,FRAME} from './plan.js';
-import {inside,edgeDist} from './poly.js';
+import {hyp,inside,edgeDist} from './poly.js';
 import {blockBuildings,colliders} from './massing.js';
 import {buildStructures,tileKey} from './structures.js';
 import {overlap,axes} from './rig.js';
@@ -13,7 +13,7 @@ export function city(){if(CITY)return CITY;const M=arterials(),S=buildStructures
   const G=64,H=new Map(),keep=(q)=>{const a=axes(q),e=[0,2].map(i=>q.hx*Math.abs(a[0][i])+q.hy*Math.abs(a[1][i])+q.hz*Math.abs(a[2][i])),R={q,s:0};for(let i=Math.floor((q.x-e[0])/G);i<=Math.floor((q.x+e[0])/G);i++)for(let j=Math.floor((q.z-e[1])/G);j<=Math.floor((q.z+e[1])/G);j++){const k=i*4096+j;let l=H.get(k);if(!l)H.set(k,l=[]);l.push(R)}};
   for(const t of S.tiles.values()){for(const c of t.colliders)if(c.kind==='obstacle')keep(c);for(const b of t.buildings)if(b.obstacle)for(const c of colliders(b))keep(c)}
   for(const g of S.gates)keep({x:g.X,y:g.y,z:g.Z,hx:g.w/2+1,hy:g.h/2,hz:255,yaw:g.heading});
-  let stamp=0;const hit=b=>{let cs=null;stamp++;const r=b.r+1;for(let i=Math.floor((b.x-r)/G);i<=Math.floor((b.x+r)/G);i++)for(let j=Math.floor((b.z-r)/G);j<=Math.floor((b.z+r)/G);j++){const l=H.get(i*4096+j);if(l)for(const R of l){if(R.s===stamp)continue;R.s=stamp;const q=R.q;if(q.y-q.hy-Math.hypot(q.hx,q.hz)*(q.pitch||q.roll?1:0)>b.top+1)continue;cs||=colliders(b);for(const c of cs)if(overlap(c,q,-.6))return true}}return false};
+  let stamp=0;const hit=b=>{let cs=null;stamp++;const r=b.r+1;for(let i=Math.floor((b.x-r)/G);i<=Math.floor((b.x+r)/G);i++)for(let j=Math.floor((b.z-r)/G);j<=Math.floor((b.z+r)/G);j++){const l=H.get(i*4096+j);if(l)for(const R of l){if(R.s===stamp)continue;R.s=stamp;const q=R.q;if(q.y-q.hy-hyp(q.hx,q.hz)*(q.pitch||q.roll?1:0)>b.top+1)continue;cs||=colliders(b);for(const c of cs)if(overlap(c,q,-.6))return true}}return false};
   const forced=new Map();for(const b of S.forced)for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const k=(Math.floor(b.x/260)+i)*4096+Math.floor(b.z/260)+j;(forced.get(k)||forced.set(k,[]).get(k)).push(b)}
   // streets, blocks and buildings of one face, bucketed by tile. Generator.
   function* build(f){if(f.city)return f.city;const D=f.data||(yield* fillFace(f)),T=new Map();let n=0,k=0;for(const b of D.blocks){if(++n%4===0)yield;for(const e of blockBuildings(b,forced.get(Math.floor(b.c[0]/260)*4096+Math.floor(b.c[1]/260)))){if(++k%25===0)yield;if(hit(e)||DIST[b.t].rural&&Math.abs(height(e.x,e.z))>1.2||Math.abs(e.x)>HALF||Math.abs(e.z)>HALF)continue;const q=tileKey(e.x,e.z);let l=T.get(q);if(!l)T.set(q,l=[]);l.push(e)}}
@@ -27,7 +27,7 @@ export function city(){if(CITY)return CITY;const M=arterials(),S=buildStructures
     for(const f of F){t.buildings.push(...(f.city.get(key)||[]));for(const s of f.data.strips){const b=s.bb;if(b[1]>x0&&b[0]<x1&&b[3]>z0&&b[2]<z1)t.strips.push(s)}for(const b of f.data.blocks){const q=b.bb||=(()=>{let a=1e9,c=-1e9,d=1e9,e=-1e9;for(const p of b.p){a=Math.min(a,p[0]);c=Math.max(c,p[0]);d=Math.min(d,p[1]);e=Math.max(e,p[1])}return[a,c,d,e]})();if(q[1]>x0&&q[0]<x1&&q[3]>z0&&q[2]<z1)t.blocks.push(b)}}
     if(st)t.buildings.push(...st.buildings);tiles.set(key,t);return t}
   // forget faces and tiles far from a point (they regenerate identically)
-  function prune(X,Z,R){for(const k of tiles.keys()){const[i,j]=k.split(',').map(Number);if(Math.hypot((i+.5)*TILE-X,(j+.5)*TILE-Z)>R)tiles.delete(k)}for(const f of M.faces)if(f.city||f.data){const b=f.bb;if(Math.hypot(Math.max(0,b[0]-X,X-b[1]),Math.max(0,b[2]-Z,Z-b[3]))>R+400){f.city=null;f.data=null}}}
+  function prune(X,Z,R){for(const k of tiles.keys()){const[i,j]=k.split(',').map(Number);if(hyp((i+.5)*TILE-X,(j+.5)*TILE-Z)>R)tiles.delete(k)}for(const f of M.faces)if(f.city||f.data){const b=f.bb;if(hyp(Math.max(0,b[0]-X,X-b[1]),Math.max(0,b[2]-Z,Z-b[3]))>R+400){f.city=null;f.data=null}}}
   // {y, kind: road plaza park grass field forest sand hill building water runway}: what a vehicle at this point stands on
   let last=null;const surface=(X,Z,o={})=>{ground(X,Z,o);if(o.kind!=='road')return o;const f=last&&X>=last.bb[0]&&X<=last.bb[1]&&Z>=last.bb[2]&&Z<=last.bb[3]&&inside(last.p,X,Z)?last:facesNear(X,Z).find(f=>X>=f.bb[0]&&X<=f.bb[1]&&Z>=f.bb[2]&&Z<=f.bb[3]&&inside(f.p,X,Z));if(!f)return o;last=f;if(!f.city){const m=C.map;const k=m?m.kindAt(X,Z):null;if(k){o.kind=k;return o}drive(build(f))}
     const key=tileKey(X,Z);for(const b of f.data.blocks){const q=b.bb||=null;if(q&&(X<q[0]||X>q[1]||Z<q[2]||Z>q[3])||!inside(b.p,X,Z))continue;const i=Math.floor(X/TILE),j=Math.floor(Z/TILE),lx=X-i*TILE,lz=Z-j*TILE;

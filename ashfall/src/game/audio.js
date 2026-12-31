@@ -39,6 +39,7 @@ export function createAudio(ctx){let ac,out,noise,eng,A={muted:localStorage.ashM
   function passing(dt){const j=S();for(const b of ctx.rules.bandits?.pool||[]){if(!b.alive){b.passT=0;continue}if((b.passT=(b.passT||0)-dt)>0)continue;const dx=b.position.x-j.position.x,dy=b.position.y-j.position.y,dz=b.position.z-j.position.z,vx=b.velocity.x-j.velocity.x,vy=b.velocity.y-j.velocity.y,vz=b.velocity.z-j.velocity.z,v2=vx*vx+vy*vy+vz*vz;if(v2<14000)continue;const t=-(dx*vx+dy*vy+dz*vz)/v2;if(t<0||t>.35)continue;const d=Math.hypot(dx+vx*t,dy+vy*t,dz+vz*t);if(d>260)continue;b.passT=4;const v=1.1/(1+d/90),pan=clamp((dx+vx*t)/60,-.8,.8);
       burst({f0:2600,f1:260,t:.9,v:v*.8,type:'bandpass',q:.8,pan,delay:Math.max(0,t-.08)});burst({f0:700,f1:45,t:2.2,v,pan,delay:t})}} // the pitch falls as it goes by
   let gunT=0,warnT=0;
+  A.tap=()=>beep(1500,.04,.045,850);
   A.unlock=()=>{init();ac?.resume()};
   A.toggle=()=>{A.muted=!A.muted;localStorage.ashMute=A.muted?'1':'0';if(ac)set(out.gain,A.muted?0:.8,.03)};
   A.update=dt=>{if(!ac)return;const s=S(),on=ctx.mode==='fly'&&s.alive,home=ctx.mode==='home',v=clamp(s.speed/300),k=on?1:home?.3:0,low=clamp(1-s.position.y/90);
