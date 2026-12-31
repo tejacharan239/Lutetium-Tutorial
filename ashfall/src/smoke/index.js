@@ -22,7 +22,7 @@ export function createSmoke(ctx){
   const S=q.smoke&&q.smoke<1?q.smoke:0,layer=S?new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:false}):null,soft=new THREE.Scene(),clr=new THREE.Color();soft.matrixWorldAutoUpdate=false;if(S)soft.add(plumes.mesh,cards.mesh);
   let warm=false,warmL=false;
   // ----- things that burn or smoke -----
-  const fires=[],booms=[],puffs=[];const MB=low?8:12,MP=low?48:90;
+  const fires=[],booms=[],puffs=[];const MB=low?12:22,MP=low?48:90;
   for(let i=0;i<MB;i++)booms.push({on:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,R:1,age:0,life:1,rot:0,mir:1,heat:1,delay:0,seed:0});
   for(let i=0;i<MP;i++)puffs.push({on:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,r0:1,r1:1,age:0,life:1,r:.3,g:.3,b:.3,k:1,rise:0,rot:0,dr:0,drag:2,f0:0});
   let fid=0;
@@ -40,9 +40,11 @@ export function createSmoke(ctx){
   const light=(p,color,intensity,radius,life)=>{try{ctx.buildings?.addLight?.({pos:tmp.copy(p).clone(),color,intensity,radius,life})}catch{}};
   const streaks=[];for(let i=0;i<10;i++)streaks.push({on:false,p:new THREE.Vector3(),v:new THREE.Vector3(),t:0,life:1,tr:null});
   function streak(p,sp,w,life,bv){const s=streaks.find(x=>!x.on);if(!s)return;s.on=true;s.t=0;s.life=life;s.p.copy(p);const a=Math.random()*6.283,u=.15+Math.random()*.85,r=Math.sqrt(1-u*u);s.v.set(Math.cos(a)*r*sp+(bv?.x||0)*.2,u*sp,Math.sin(a)*r*sp+(bv?.z||0)*.2);s.tr=ribbons.trail({color:0x857b72,width:w,life:2.6,expand:1})}
-  function fireball(p,R,v,k=1){const vx=(v?.x||0)*.10,vz=(v?.z||0)*.10,s=Math.sqrt(R/10);
-    boom({x:p.x,y:p.y,z:p.z,vx,vz,vy:2,R:R*1.35,life:3.9*s*k+.8});
-    if(R>6){boom({x:p.x+R*.7,y:p.y+R*.35,z:p.z-R*.3,vx:vx*1.3+3,vy:5,vz,R:R*.95,life:3.8*s*k+.6,delay:.05});if(!low||R>20)boom({x:p.x-R*.6,y:p.y-R*.1,z:p.z+R*.45,vx:vx*.8-3,vy:3,vz,R:R*.85,life:3.6*s*k+.6,delay:.11})}
+  // One hot core and smaller bursts thrown out of it, each a moment later: the outline is torn, not a ball. What is left is black smoke that hangs in the air.
+  function fireball(p,R,v,k=1){const vx=(v?.x||0)*.10,vz=(v?.z||0)*.10,s=Math.sqrt(R/10),N=R<6?1:low?3:R>16?6:4,a0=Math.random()*6.28;
+    boom({x:p.x,y:p.y,z:p.z,vx,vz,vy:2,R:R*1.2,life:3.3*s*k+.7});
+    for(let i=1;i<=N;i++){const a=a0+i*2.4,u=.15+.85*Math.random(),h=(Math.random()-.25)*.8,d=R*(.55+.5*u);boom({x:p.x+Math.cos(a)*d,y:p.y+h*d,z:p.z+Math.sin(a)*d,vx:vx*1.3+Math.cos(a)*R*.42,vy:3+h*R*.45,vz:vz*1.3+Math.sin(a)*R*.42,R:R*(.42+.42*(1-u)),life:(2.0+1.2*Math.random())*s*k+.5,delay:.02+.05*i,heat:.8+.3*Math.random()})}
+    if(R>=6&&p.y>R*1.8)for(let i=0;i<(low?2:4);i++){const a=a0+i*1.9;puff({x:p.x+Math.cos(a)*R*.4,y:p.y+(Math.random()-.3)*R*.5,z:p.z+Math.sin(a)*R*.4,vx:vx+Math.cos(a)*R*.5,vy:1,vz:vz+Math.sin(a)*R*.5,r0:R*.16,r1:R*(1.3+.5*Math.random()),life:6+3*Math.random(),r:.075,g:.068,b:.062,k:.75,rise:1.2,drag:1.4})}
     if(p.y<R*1.8)for(let i=0;i<(low?6:10);i++){const a=i/10*6.283*(low?1.66:1)+Math.random()*.4,sp=R*(1.9+Math.random());puff({x:p.x+Math.cos(a)*R*.4,y:Math.max(1.5,p.y*.15),z:p.z+Math.sin(a)*R*.4,vx:Math.cos(a)*sp,vz:Math.sin(a)*sp,r0:R*.3,r1:R*.85,life:3.2+Math.random(),r:.40,g:.37,b:.33,k:.6,rise:.6})}}
   events.on('explosion',e=>{const R=clamp(e.size||10,1,60),p=e.pos;if(R<3.2){puff({x:p.x,y:p.y,z:p.z,r0:R*.5,r1:R*1.9,life:1.5,r:.2,g:.19,b:.18,rise:2});sparks.burst(p,24,26,.7,.03);return}
     fireball(p,R,e.vel);sparks.burst(p,170,24+R*3.2,1.4+R*.03,.028+R*.0011,(e.vel?.x||0)*.3,(e.vel?.y||0)*.2,(e.vel?.z||0)*.3);const n=low?3:5;for(let i=0;i<n;i++)streak(p,22+R*1.6+Math.random()*16,.5+R*.045,1.1+Math.random()*.7,e.vel);
@@ -98,7 +100,7 @@ export function createSmoke(ctx){
     // fireballs: fast bloom, then the simulated frames play and slow down
     const F=sheets.meta.blast.frames;for(const b of booms){if(!b.on)continue;b.age+=dt;const t=b.age-b.delay;if(t<0)continue;if(t>b.life){b.on=false;continue}
       const k=t/b.life,s=Math.sqrt(b.R/15),g=.34+.66*ease(t*6/s);const R=b.R*g*(1+t*.07/s),mv=ease(t*1.4)/1.4;
-      cards.add(b.x+b.vx*mv+wind.x*t*.5,b.y+b.vy*mv+t*1.6*s,b.z+b.vz*mv+wind.z*t*.5,R,b.rot,Math.min(F-1.001,(F-1)*Math.pow(k,.72)),BLAST,b.mir,.075,.066,.058,1.7*(1-k*.6),1.22*b.heat*(1-.35*ss(0,.5,k))*(1-.55*ss(.4,.8,k))*(1+.7*Math.exp(-t*9)),ss(1,.62,k),.35)}
+      cards.add(b.x+b.vx*mv+wind.x*t*.5,b.y+b.vy*mv+t*1.6*s,b.z+b.vz*mv+wind.z*t*.5,R,b.rot,Math.min(F-1.001,(F-1)*Math.pow(k,.56)),BLAST,b.mir,.060,.053,.048,1.9*(1-k*.6),b.heat*(1.08-.42*ss(0,.55,t)-.30*ss(.5,1.5,t)-.22*ss(1.2,2.6,t))*(1+.9*Math.exp(-t*11)),ss(1,.62,k),.35)}
     for(const b of puffs){if(!b.on)continue;b.age+=dt;if(b.age>b.life){b.on=false;continue}const t=b.age,k=t/b.life,m=ease(t*b.drag)/b.drag,R=b.r0+(b.r1-b.r0)*ease(t*2.4)*(1+.25*k);
       cards.add(b.x+b.vx*m+wind.x*t*.45,b.y+b.vy*m+b.rise*t,b.z+b.vz*m+wind.z*t*.45,R,b.rot+b.dr*t,Math.min(14.99,b.f0+k*9.9),PUFF,1,b.r,b.g,b.b,b.k*(1-k*.7),0,ss(1,.35,k)*ss(0,.04,k+.02),.5)}
     for(let i=sel.length-1;i>=0;i--)chain(sel[i]);

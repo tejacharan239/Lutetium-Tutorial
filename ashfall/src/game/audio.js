@@ -1,12 +1,13 @@
 // All sound is synthesised with Web Audio: jet roar, wind, afterburner, gun, explosions, warnings.
 import {clamp} from '../core/rng.js';
-export function createAudio(ctx){let ac,out,noise,eng,A={muted:localStorage.ashMute==='1'};
+import {createMusic} from './music.js';
+export function createAudio(ctx){let ac,out,noise,eng,music=null,A={muted:localStorage.ashMute==='1'};
   const S=()=>ctx.jet.state;
   function init(){const C=window.AudioContext||window.webkitAudioContext;if(ac||!C)return;ac=new C();const comp=ac.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=5;out=ac.createGain();out.gain.value=A.muted?0:.8;out.connect(comp).connect(ac.destination);
     noise=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate);const d=noise.getChannelData(0);let b=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;b=(b+.04*w)/1.04;d[i]=w*.35+b*3}
     const loop=(type,f,q)=>{const s=ac.createBufferSource();s.buffer=noise;s.loop=true;const fl=ac.createBiquadFilter();fl.type=type;fl.frequency.value=f;fl.Q.value=q;const g=ac.createGain();g.gain.value=0;s.connect(fl).connect(g).connect(out);s.start(0,Math.random()*2);return{s,fl,g}};
     const tone=(f,t)=>{const o=ac.createOscillator();o.type=t;o.frequency.value=f;const g=ac.createGain();g.gain.value=0;o.connect(g).connect(out);o.start();return{o,g}};
-    eng={roar:loop('lowpass',420,.6),burn:loop('lowpass',130,1.4),wind:loop('bandpass',1500,.5),whine:tone(2100,'sine'),fire:loop('bandpass',300,.4),rain:loop('highpass',2600,.3),hiss:loop('bandpass',900,.4),rumble:loop('lowpass',70,1.2),warn:tone(1150,'square')}}
+    eng={roar:loop('lowpass',420,.6),burn:loop('lowpass',130,1.4),wind:loop('bandpass',1500,.5),whine:tone(2100,'sine'),fire:loop('bandpass',300,.4),rain:loop('highpass',2600,.3),hiss:loop('bandpass',900,.4),rumble:loop('lowpass',70,1.2),warn:tone(1150,'square')};music=createMusic(ctx,ac,out);music.on=localStorage.ashMusic!=='0'}
   const set=(p,v,t=.08)=>p.setTargetAtTime(v,ac.currentTime,t);
   function burst({f0=800,f1=60,t=1,v=.5,type='lowpass',q=.7,pan=0,delay=0}){if(!ac||A.muted)return;const n=ac.currentTime+delay,s=ac.createBufferSource(),fl=ac.createBiquadFilter(),g=ac.createGain(),p=ac.createStereoPanner?.();s.buffer=noise;fl.type=type;fl.Q.value=q;fl.frequency.setValueAtTime(f0,n);fl.frequency.exponentialRampToValueAtTime(f1,n+t);g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(v,n+.012);g.gain.exponentialRampToValueAtTime(.0001,n+t);s.connect(fl).connect(g);if(p){p.pan.value=clamp(pan,-1,1);g.connect(p).connect(out)}else g.connect(out);s.start(n,Math.random()*2,t+.05)}
   function beep(f,t,v,f1=f){if(!ac||A.muted)return;const n=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f1,n+t);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.0001,n+t);o.connect(g).connect(out);o.start();o.stop(n+t)}
@@ -40,9 +41,11 @@ export function createAudio(ctx){let ac,out,noise,eng,A={muted:localStorage.ashM
       burst({f0:2600,f1:260,t:.9,v:v*.8,type:'bandpass',q:.8,pan,delay:Math.max(0,t-.08)});burst({f0:700,f1:45,t:2.2,v,pan,delay:t})}} // the pitch falls as it goes by
   let gunT=0,warnT=0;
   A.tap=()=>beep(1500,.04,.045,850);
-  A.unlock=()=>{init();ac?.resume()};
+  A.unlock=()=>{init();ac?.resume();music?.arm()};A.music=v=>{localStorage.ashMusic=v?'1':'0';if(music)music.on=v};
+  // radio: a click and a breath of static when somebody starts to talk
+  E.on('radio',()=>{burst({f0:2600,f1:1900,t:.09,v:.16,type:'bandpass',q:3});beep(1650,.05,.03,1650);burst({f0:3200,f1:2400,t:.35,v:.035,type:'bandpass',q:1.5,delay:.08})});
   A.toggle=()=>{A.muted=!A.muted;localStorage.ashMute=A.muted?'1':'0';if(ac)set(out.gain,A.muted?0:.8,.03)};
-  A.update=dt=>{if(!ac)return;const s=S(),on=ctx.mode==='fly'&&s.alive,home=ctx.mode==='home',v=clamp(s.speed/300),k=on?1:home?.3:0,low=clamp(1-s.position.y/90);
+  A.update=dt=>{if(!ac)return;music?.update(dt);const s=S(),on=ctx.mode==='fly'&&s.alive,home=ctx.mode==='home',v=clamp(s.speed/300),k=on?1:home?.3:0,low=clamp(1-s.position.y/90);
     set(eng.roar.g.gain,k*(.22+.2*s.throttle+.12*s.boost));set(eng.roar.fl.frequency,260+420*s.throttle+500*s.boost);set(eng.burn.g.gain,k*(.12+.75*s.boost));set(eng.wind.g.gain,k*(.05+.16*v*v+.1*low+.02*Math.abs(s.g-1)));set(eng.wind.fl.frequency,700+1700*v);
     const g=s.onGround?1:0,wx=ctx.weather,air=clamp(s.speed/120);set(eng.whine.g.gain,k*(.012+.02*g*(1-air)));set(eng.rain.g.gain,ctx.mode==='pause'?0:wx.rain*(.05+.07*air));set(eng.hiss.g.gain,ctx.mode==='pause'?0:wx.rain*.05*(1-air)+.015*wx.wind/10);set(eng.rumble.g.gain,on&&g?clamp(s.speed/70)*.5:0);set(eng.whine.o.frequency,1700+900*s.throttle+300*s.boost);set(eng.fire.g.gain,ctx.mode==='pause'?0:.05);
     gunT-=dt;if(ctx.rules.firing&&on&&gunT<=0){gunT=.05;burst({f0:1500,f1:130,t:.075,v:.5})}

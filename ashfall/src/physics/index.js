@@ -75,7 +75,7 @@ export function createPhysics(ctx){
     if(struck)hurt(t,DMG.missile,{pos:p,kind:'missile',owner:m.owner});
     explode({pos:p,size:H?13:11,kind:'missile',owner:m.owner,hit:H,exclude:struck});
     if(atJet&&why==='target'&&P.lethalMiss>0&&j.alive&&p.distanceTo(j.position)<P.lethalMiss)crash({kind:'missile',point:p,collider:null})};
-  function addFlare({pos,vel}){const f=Fl.add(pos,vel||ZERO);f.trail=ctx.smoke?.trail?.({color:0xf2ece2,width:.8,life:3.5})||null;return f}
+  function addFlare({pos,vel}){const f=Fl.add(pos,vel||ZERO);f.trail=ctx.smoke?.trail?.({color:0xf2ece2,width:1.5,life:4})||null;return f}
   // Best target in a cone: smallest angle, then distance. For lock-on and the HUD.
   function acquire(origin,dir,cone=.35,range=2600){let b=null,s=1e9;const l=dir.length();for(const t of P.targets){if(t.alive===false)continue;v.copy(t.position).sub(origin);const d=v.length();if(d>range||d<30)continue;const a=Math.acos(Math.min(1,Math.max(-1,v.dot(dir)/(d*l))));if(a>cone)continue;const k=a/cone+d/range*.6;if(k>=s)continue;v.multiplyScalar(1/d);if(W.cast(hit,origin.x,origin.y,origin.z,v.x,v.y,v.z,d-(t.radius||2)-3,0))continue;s=k;b=t}return b}
   const threat={missile:null,dist:0,eta:0};
