@@ -16,9 +16,9 @@ vec4 ranges(vec3 rd,vec3 sky){float q=length(rd.xz),e=rd.y/q;vec2 d=rd.xz/q,sh=n
   float big=smoothstep(.22,.80,w),h=(150.+f*300.)+(1250.+f*800.)*big*(1.15-.75*sqrt(a*a+.03)-.32*sqrt(g*g+.02))+(520.*(k-.55)+210.*(k2-.5))*smoothstep(.15,.6,big);
   float s=smoothstep(-10.-D*.0005,10.+D*.0005,h-y);if(s<=0.)continue;
   // slopes: spurs and gullies running down from the crest; the side of each spur that faces the sun is lit
-  vec2 t=vec2(-d.y,d.x);float u=dot(p,t),v=y*.001,lo=clamp(log2(D*.00005),0.,3.);vec3 m=vec3(u*.21+v*.06,v*.15-u*.02,sd+.2),o=vec3(.016*sign(dot(t,sh)+1e-4),.006,0.);
+  vec2 t=vec2(-d.y,d.x);float u=dot(p,t),v=y*.001,lo=clamp(log2(D*.00005),0.,3.);vec3 m=vec3(u*.19+v*.09,v*.31-u*.05,sd+.2),o=vec3(.016*sign(dot(t,sh)+1e-4),.006,0.);
   float n0=textureLod(uNoise,m,lo).g,n1=textureLod(uNoise,m+o,lo).g,n2=textureLod(uNoise,m*3.3+.3,lo).g,n3=textureLod(uNoise,m*3.3+.3+o*1.4,lo).g;
-  float lit=clamp(.40+(n0-n1)*3.4+(n2-n3)*1.7,0.,1.4)*mix(1.,.38,smoothstep(-.2,.9,up)),wood=smoothstep(.75,.35,v/(h*.001)+(n2-.5)*.7);
+  float lit=clamp(.40+(n0-n1)*3.4+(n2-n3)*1.7,0.,1.4)*mix(1.,.38,smoothstep(-.2,.9,up)),wood=smoothstep(.85,.30,v/(h*.001)+(n0-.5)*.5+(n2-.5)*.25);
   vec3 al=mix(vec3(.150,.138,.140),mix(vec3(.150,.082,.028),vec3(.060,.060,.030),smoothstep(.40,.62,n2)),wood);
   vec3 c=al*(uSunK*lit*3.0+uHzAnti*vec3(.80,.82,1.35)*(.35+1.0*n0));
   float T=(i==0?.92:i==1?.74:.52)*smoothstep(20.,520.+f*160.,y)*uLand.x;s*=smoothstep(0.,160.,y);C+=(1.-A)*s*mix(hz,c,T);A+=(1.-A)*s;}

@@ -151,6 +151,8 @@ export function district(x,z){if(land(x,z)<0)return{type:'water',name:riverAt(x,
   const t=typeAt(x,z);let name=DIST[t].name;for(const[a,b,r,n]of TOWNS)if(Math.hypot(x-a,z-b)<r*1.1)return{type:t,name:n};if(t==='wood')name=x<-5000?'Western Woods':'Woodland';if(t==='hill')name=x<-6000?'Western Ridge':'Uplands';if(['res','row','det','mid'].includes(t)){let b=1e9;for(const[n,a,c]of NAMES){const d=Math.hypot(x-a,z-c);if(d<b){b=d;name=n}}}return{type:t,name}}
 export function power(x,z){const t=typeAt(x,z),v=vnoise(x/780+31,z/780+11);return t==='ruin'?0:DIST[t].rural?0:v>(t==='core'?.26:t==='west'||t==='port'?.34:.45)?1:0}
 
+// the uplands are wooded, with open moor in between, on the wind farm and around the reservoir
+const woody=(x,z)=>vnoise(x/1100+3,z/1100+8)>.40&&Math.hypot(x+10900,z+6500)>1700&&Math.hypot((x+8000)/1.25,z+2480)>1250;
 // ---------------------------------------------------------------- terrain. Flat (0) under towns and along roads, hills beyond.
 const amp=(x,z)=>330*smooth(-6700,-10200,x)*(.55+.45*smooth(-8500,-5000,z))*(1-.55*smooth(2500,6000,z))+70*smooth(8800,11500,z)*(1-smooth(2000,6000,x))+60*smooth(-4200,-7000,x)+190*Math.exp(-(((x+7600)/1500)**2)-(((z+2480)/1700)**2))+(x>6500?120*Math.max(0,1-Math.hypot((x-7600)/1500,(z+7300)/900)):0)+45*Math.max(0,1-Math.hypot((x-10300)/520,(z+700)/360));
 export const DAM={X:-6650,Z:-2480,h:58,half:190};
@@ -215,7 +217,7 @@ export function* fillFace(f){if(f.data)return f.data;const blocks=[],strips=[],D
   function special(P,t,r,A){if(sites.length&&A>3e4)return null;const w=centroid(P.p),q=W(w[0],w[1]);if(land(q[2],q[3])<60)return null;const pr={core:0,west:.02,mid:.045,old:.02,ruin:.04,port:0,ind:.08,row:.05,res:.075,det:.06,vil:.05}[t]||0;if(r()>pr*(A>8e4?1.6:1))return null;const l=SPECIAL.filter(s=>A>=s[1]&&A<=s[2]&&!(s[0]==='golf'&&t!=='det')&&!(s[0]==='retail'&&!['res','det','ind','mid'].includes(t))&&!(t==='ind'&&!['retail','constr','copse'].includes(s[0]))&&!(s[0]==='allot'&&t==='mid'));return l.length?r.pick(l)[0]:null}
   // countryside: fields between hedges, tracks, copses, farmsteads; big pieces on the hills
   function* rural(P,dep,r){const A=area(P.p),cc=centroid(P.p),w=W(cc[0],cc[1]),t=typeAt(w[2],w[3]);if(!DIST[t].rural&&A>1.4e4&&dep<14&&A<3e5){yield* tree(P,main,r,3);return}const lim=t==='hill'?6e5:t==='wood'?1.6e5:r.range(2.6e4,8e4);
-    if(A<lim||dep>13){addBlock(P,t==='hill'?'heath':t==='wood'?'wood':r.chance(.1)?'copse':r.chance(.045)&&A<5e4?'farmyard':r.chance(.3)?'pasture':'crop');return}
+    if(A<lim||dep>13){addBlock(P,t==='hill'?(woody(w[2],w[3])?'wood':'heath'):t==='wood'?'wood':r.chance(.1)?'copse':r.chance(.045)&&A<5e4?'farmyard':r.chance(.3)?'pasture':'crop');return}
     let ax=main,b=0;P.p.forEach((a,i)=>{const q=P.p[(i+1)%P.p.length],l=Math.hypot(q[0]-a[0],q[1]-a[1]);if(l>b){b=l;ax=[(q[0]-a[0])/l,(q[1]-a[1])/l]}});const u=ext(P,ax[0],ax[1]),v=ext(P,-ax[1],ax[0]),lng=u[1]-u[0]>=v[1]-v[0],n0=lng?ax:[-ax[1],ax[0]],an=r.range(-.16,.16),n=[n0[0]*Math.cos(an)-n0[1]*Math.sin(an),n0[0]*Math.sin(an)+n0[1]*Math.cos(an)],[lo,hi]=ext(P,n[0],n[1]),d=lerp(lo,hi,r.range(.38,.62));
     let a,c;if(A>1.5e5&&t!=='hill'&&dep<7)[a,c]=lay([P],'T',n[0],n[1],d,4);else[a,c]=cut(P,n[0],n[1],d,null,mk);if(!a.length||!c.length){addBlock(P,'pasture');return}yield;for(const Q of[...a,...c])yield* rural(Q,dep+1,r)}
 

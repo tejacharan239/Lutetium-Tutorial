@@ -30,7 +30,7 @@ export function lampPoints(ctx,mat){const CAP=ctx.q.detail===0?16000:34000,P=new
 // Whole-map rasters over 24576 m. tC 512^2: R roof or ground height / 2 m, G share of lit windows, B signed shore distance (127 = shore, 1 m steps).
 // tF: far albedo. kind: what lies there, for ground() where nothing is generated.
 const SIZE=24576,KINDS=['grass','road','plaza','park','grass','field','forest','sand','hill','building'];
-const BC={core:[96,94,90],west:[98,96,92],mid:[104,98,88],old:[108,90,78],ruin:[82,76,70],port:[112,108,100],ind:[104,100,94],row:[98,86,74],res:[92,96,80],det:[74,86,52],vil:[80,84,54],farm:[96,100,52],wood:[34,42,20],hill:[92,84,56]};
+const BC={core:[96,94,90],west:[98,96,92],mid:[104,98,88],old:[108,90,78],ruin:[82,76,70],port:[112,108,100],ind:[104,100,94],row:[98,86,74],res:[92,96,80],det:[74,86,52],vil:[80,84,54],farm:[96,100,52],wood:[112,80,34],hill:[106,84,44]};
 export function createMaps(ctx,C){const N=512,S=SIZE/N,d=new Uint8Array(N*N*4),FN=ctx.q.detail===0?1024:2048,FS=SIZE/FN,col=new Uint8Array(FN*FN*4),KN=1536,KS=SIZE/KN,kd=new Uint8Array(KN*KN);
   const srgb=[];for(let i=0;i<256;i++)srgb.push(i);
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=(i-N/2+.5)*S,z=(j-N/2+.5)*S,k=(j*N+i)*4,l=land(x,z);d[k]=0;d[k+2]=Math.max(0,Math.min(255,127+l));d[k+3]=255}
@@ -41,7 +41,7 @@ export function createMaps(ctx,C){const N=512,S=SIZE/N,d=new Uint8Array(N*N*4),F
   // scan-line fill of a polygon into both rasters
   const xs=[];const fill=(p,f,n,s,x0,z0,x1,z1)=>{const j0=Math.max(0,Math.ceil(z0/s+n/2-.5)),j1=Math.min(n-1,Math.floor(z1/s+n/2-.5));for(let j=j0;j<=j1;j++){const z=(j+.5-n/2)*s;xs.length=0;for(let i=0,m=p.length,q=m-1;i<m;q=i++){const a=p[i],b=p[q];if(a[1]>z!==b[1]>z)xs.push((b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])}xs.sort((a,b)=>a-b);for(let k=0;k+1<xs.length;k+=2){const a=Math.max(0,Math.ceil(xs[k]/s+n/2-.5)),b=Math.min(n-1,Math.floor(xs[k+1]/s+n/2-.5));for(let i=a;i<=b;i++)f(j*n+i)}}};
   const poly=(p,c,kind)=>{let a=1e9,b=-1e9,e=1e9,f=-1e9;for(const q of p){a=Math.min(a,q[0]);b=Math.max(b,q[0]);e=Math.min(e,q[1]);f=Math.max(f,q[1])}if(c)fill(p,k=>{k*=4;col[k]=c[0];col[k+1]=c[1];col[k+2]=c[2]},FN,FS,a,e,b,f);if(kind!==undefined)fill(p,k=>{kd[k]=kind},KN,KS,a,e,b,f)};
-  const ROAD=[84,82,80],KC={park:[66,84,42],green:[66,84,42],commons:[72,88,44],island:[70,84,44],copse:[36,46,22],wood:[34,44,21],heath:[96,88,58],golf:[72,100,48],sport:[70,100,48],cemetery:[72,88,52],allot:[88,84,50],pasture:[82,94,46],farmyard:[112,98,72],constr:[112,96,74],campus:[78,92,56],hospital:[92,96,74],retail:[98,96,92],square:[116,108,96],yard:[116,110,102],stadium:[104,102,98],station:[110,106,100],cathedral:[112,106,94],tanks:[108,104,96],meridian:[112,108,102],wheel:[112,108,102]};
+  const ROAD=[84,82,80],KC={park:[66,84,42],green:[66,84,42],commons:[72,88,44],island:[70,84,44],copse:[112,80,34],wood:[118,82,34],heath:[104,90,54],golf:[72,100,48],sport:[70,100,48],cemetery:[72,88,52],allot:[88,84,50],pasture:[82,94,46],farmyard:[112,98,72],constr:[112,96,74],campus:[78,92,56],hospital:[92,96,74],retail:[98,96,92],square:[116,108,96],yard:[116,110,102],stadium:[104,102,98],station:[110,106,100],cathedral:[112,106,94],tanks:[108,104,96],meridian:[112,108,102],wheel:[112,108,102]};
   const CROP=[[148,130,88],[70,92,44],[98,82,64],[146,136,60],[124,112,84],[60,80,42]];
   let changed=0;
   function* face(f){let n=0;for(const s of f.data.strips){if(++n%24===0)yield;poly(s.p,s.road.cls==='T'?[108,98,72]:ROAD,1)}
