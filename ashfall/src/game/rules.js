@@ -39,7 +39,7 @@ export function createRules(ctx){
   R.shift=(dx,dz)=>{R.drones.shift(dx,dz);R.bandits.shift(dx,dz);R.missions.shift(dx,dz)};
   R.update=dt=>{const f=fx(),j=jet();f.damage=Math.max(0,(f.damage||0)-dt*.8,R.hull<.35&&fly()?.22:0);f.boost=j.onGround?0:j.boost;f.flash=Math.max(0,(f.flash||0)-dt*3);
     if(ctx.mode==='dead'){deadT+=dt;if(deadT>1.2)ctx.timeScale=Math.min(1,ctx.timeScale+dt);R.drones.update(dt);R.bandits.calm(true);R.bandits.update(dt);return}
-    if(!fly()||ctx.director?.busy)return;R.time+=dt;R.distance+=j.speed*dt;if(R.combo&&R.time-(R.nearT||0)>7)R.combo=0;
+    if(!fly()||ctx.director?.busy||ctx.scramble?.on)return;R.time+=dt;R.distance+=j.speed*dt;if(R.combo&&R.time-(R.nearT||0)>7)R.combo=0;
     // Boost on the ground pushes the lever forward; once climbed out it eases back to cruise unless the pilot has moved it.
     {const I=ctx.input;if(I.boost&&j.onGround&&I.throttle<1){I.throttle=1;I.autoThrottle=true}if(I.autoThrottle&&!j.onGround&&j.phase==='fly'){I.throttle=.6;I.autoThrottle=false}}
     // take-off coaching

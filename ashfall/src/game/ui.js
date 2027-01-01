@@ -8,7 +8,7 @@ import {createHangar} from './hangar.js';
 import {createOps} from './missions/menu.js';
 import {createHelp} from './help.js';
 import {words} from './landing.js';
-import {drawObjective,drawRadio} from './missions/hud.js';
+import {drawObjective,drawRadio,drawStep} from './missions/hud.js';
 import {createDuelHud} from './missions/duelhud.js';
 const $=id=>document.getElementById(id);
 const COARSE=matchMedia('(pointer:coarse)').matches;
@@ -17,7 +17,8 @@ export function createUI(ctx){
   $('ui').innerHTML=`<header><div id="chip"></div><button id="bPause" class="ic" title="Pause" aria-label="Pause">${icon('pause')}</button><button id="bSet" class="ic" title="Settings" aria-label="Settings">${icon('set')}</button><button id="bSound" class="ic" title="Sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path id="wave"/></svg></button><button id="bFull" class="ic" title="Fullscreen" aria-label="Fullscreen">${icon('full')}</button></header>
   <main id="menu"><div id="tag"></div><h1 id="title"></h1><div id="brief"></div><div id="sum"></div><div id="rank"></div><div id="acts"><button id="go"></button>${tile('air','duel','')}${tile('bOps','missions','MISSIONS')}${tile('bHangar','hangar','HANGAR')}${tile('bPhoto','photo','PHOTO')}${tile('bHow','how','HOW TO FLY')}</div></main>
   <section id="ops" class="sheet" hidden></section><section id="how" class="sheet" hidden></section><section id="hangar" class="sheet" hidden></section>
-  <section id="settings" class="sheet" hidden>${page('sX','SETTINGS',row('Graphics','sQ',[['low','LOW'],['medium','MEDIUM'],['high','HIGH'],['ultra','ULTRA']],'Lower is smoother. A change restarts the game.')+row('Flight control','sA',[['1','ASSISTED'],['0','DIRECT']],'Assisted turns where you steer and holds your line when you let go. Direct gives you raw roll and pull.')+row('Pitch','sI',[['0','UP = CLIMB'],['1','UP = DIVE']])+row('Buttons','sH',[['left','LEFT HAND'],['right','RIGHT HAND']],'','touchOnly')+row('Music','sM',[['1','ON'],['0','OFF']])+row('Radio text','sR',[['1','ON'],['0','OFF']])+row('Show frame rate','sF',[['0','OFF'],['1','ON']],'A small number at the top while you fly. 60 is smooth.')+'<p id="sS"></p>')}</section>
+  <section id="settings" class="sheet" hidden>${page('sX','SETTINGS',row('Graphics','sQ',[['low','LOW'],['medium','MEDIUM'],['high','HIGH'],['ultra','ULTRA']],'Lower is smoother. A change restarts the game.')+row('Flight control','sA',[['1','ASSISTED'],['0','DIRECT']],'Assisted turns where you steer and holds your line when you let go. Direct gives you raw roll and pull.')+row('Pitch','sI',[['0','UP = CLIMB'],['1','UP = DIVE']])+row('Buttons','sH',[['left','LEFT HAND'],['right','RIGHT HAND']],'','touchOnly')+row('Music','sM',[['1','ON'],['0','OFF']])+row('Radio text','sR',[['1','ON'],['0','OFF']])+row('Before take-off','sW',[['1','WALK AND TAXI'],['0','ON THE RUNWAY']],'The first flight of each mission starts at the crew building. You can always skip it.')+row('Show frame rate','sF',[['0','OFF'],['1','ON']],'A small number at the top while you fly. 60 is smooth.')+'<p id="sS"></p>')}</section>
+  <button id="board" hidden>${icon('boost')}<span>${COARSE?'BOARD THE JET':'BOARD THE JET &nbsp; E'}</span></button><button id="skipW"><span>${COARSE?'SKIP TO RUNWAY':'SKIP TO RUNWAY &nbsp; K'}</span></button>
   <div id="cine"></div><div id="photo"><button id="phX" class="ic" aria-label="Close photo mode">${icon('back')}</button><p>Drag to look around, pinch to zoom</p></div>
   <footer><span><kbd>W A S D</kbd>FLY</span><span><kbd>Z X</kbd>THROTTLE</span><span><kbd>SHIFT</kbd>BOOST</span><span><kbd>V</kbd>FLIP</span><span><kbd>C</kbd>LOOK</span><span><kbd>Q E</kbd>ROLL</span><span><kbd>SPACE</kbd>GUN</span><span><kbd>F</kbd>MISSILE</span><span><kbd>R</kbd>FLARES</span></footer>
   <div id="pads"><div id="stick" hidden><i></i></div>${pad('tBoost','boost','BOOST')}${pad('tGun','gun','GUN')}${pad('tMsl','msl','MSL')}${pad('tFlr','flr','FLR')}${pad('tRoll','roll','ROLL')}${pad('tFlip','flip','FLIP')}<button id="tLook" hidden aria-label="Look at the enemy">${icon('look')}<span>LOOK</span></button><div id="thr" role="slider" aria-label="Throttle"><i></i><b></b><span>THROTTLE</span></div></div>`;segments($('settings'));
@@ -34,6 +35,7 @@ export function createUI(ctx){
   // touch buttons on one side, steering on the other
   const hand=v=>{document.body.dataset.hand=v;$('sH').value=v};hand(localStorage.ashHand==='right'?'right':'left');$('sH').onchange=e=>{localStorage.ashHand=e.target.value;hand(e.target.value)};
   $('sM').value=localStorage.ashMusic==='0'?'0':'1';$('sM').onchange=e=>A().music(e.target.value==='1');
+  $('sW').value=localStorage.ashWalk==='0'?'0':'1';$('sW').onchange=e=>{localStorage.ashWalk=e.target.value};
   let fps=localStorage.ashFps==='1';$('sF').value=fps?'1':'0';$('sF').onchange=e=>{fps=e.target.value==='1';localStorage.ashFps=fps?'1':'0'};
   const K=R.career;
   const rank=()=>{const d=K.data,i=K.rank,n=K.next,lo=RANKS[i][1],f=Math.round((n?(d.xp-lo)/(n[1]-lo):1)*100),left=n?`${(n[1]-d.xp).toLocaleString('en-US')} XP TO ${n[0]}`:'TOP RANK';$('chip').innerHTML=`${insignia(i)}<div><b>${RANKS[i][0]}</b><i title="${left}"><u style="width:${f}%"></u></i></div>`;
@@ -58,10 +60,11 @@ export function createUI(ctx){
 
   const SA={l:0,r:0,t:0,b:0},probe=document.createElement('div');probe.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';document.body.append(probe);
   let dead=0;const v=new THREE.Vector3(),v2=new THREE.Vector3(),e=new THREE.Euler(),e2=new THREE.Euler();
+  for(const[id,f]of[['board','board'],['skipW','skip']])$(id).onclick=e=>{e.stopPropagation();A().unlock();ctx.scramble?.[f]()};
   const U={resize(w,h){W=w;H=h;const c=getComputedStyle(probe);SA.l=parseFloat(c.paddingLeft)||0;SA.r=parseFloat(c.paddingRight)||0;SA.t=parseFloat(c.paddingTop)||0;SA.b=parseFloat(c.paddingBottom)||0;pr=Math.min(2,devicePixelRatio);cv.width=w*pr;cv.height=h*pr},
     setMode(m){ctx.director?.photo.stop();dead=0;K.bank();hangar.close();rank();document.body.toggleAttribute('data-card',!!MS.card);if(m!=='fly'){st=null;Object.assign(I.touch,{x:0,y:0,boost:false,gun:false,brake:false,look:false});for(const b of $('pads').querySelectorAll('.on'))b.classList.remove('on');$('stick').hidden=true;$('stick').firstChild.style.transform=''}const M=m==='fly'?null:MS.menu(m);ops.close();how.close();$('bHow').hidden=m==='dead';if(M){other=!!M.duel;$('tag').textContent=M.tag;$('title').textContent=M.title||'ASHFALL';$('title').className=/^(gold|silver|bronze)$/i.test(M.title||'')?M.title.toLowerCase():'';$('go').innerHTML=`<b>${M.go}</b>${icon('go')}`;$('air').hidden=!M.again;$('air').innerHTML=icon(M.duel?'duel':'again')+`<span>${M.again}</span>`;$('bHangar').hidden=m!=='home';$('bPhoto').hidden=m!=='pause';ops.brief($('brief'),M)}
       const db=m==='fly'?null:MS.debrief();$('sum').innerHTML=db?db.map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join(''):m==='dead'||MS.card?`<div><b>${R.score.toLocaleString('en-US')}</b>SCORE</div><div><b>${(R.distance/1000).toFixed(1)} KM</b>FLOWN</div><div><b>${R.kills}</b>SHOT DOWN</div><div><b>${R.best.toLocaleString('en-US')}</b>${R.newBest?'NEW BEST':'BEST'}</div>`:m==='home'&&R.best?`<div><b>${R.best.toLocaleString('en-US')}</b>BEST SCORE</div>`:'';if(m==='fly')$('settings').hidden=true;g.clearRect(0,0,cv.width,cv.height)},
-    update(dt){ctx.sync?.perf.frame();dead+=dt;hangar.update(dt);document.body.classList.toggle('late',dead>.9);if(ctx.mode!=='fly'){if(ctx.mode!=='pause')g.clearRect(0,0,cv.width,cv.height);return}if(ctx.director?.live){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);return}hud()}};
+    update(dt){ctx.sync?.perf.frame();dead+=dt;hangar.update(dt);document.body.classList.toggle('late',dead>.9);if(ctx.mode!=='fly'){if(ctx.mode!=='pause')g.clearRect(0,0,cv.width,cv.height);return}if(ctx.director?.live){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);return}const B=$('board');if(ctx.scramble?.on){const s=ctx.scramble;B.hidden=!(s.step==='walk'&&s.near);onFoot();return}if(!B.hidden)B.hidden=true;hud()}};
   const C='#fff3dc',OR='#ff7a35',WARN='#ff4a2e',GOOD='#a6f0da';
   function txt(s,x,y,size,align='left',col=C,font='Ash'){g.font=font==='Ash'?`${size}px Ash,sans-serif`:`700 ${Math.max(11.5,size*1.14).toFixed(1)}px Barlow,system-ui,sans-serif`;g.textAlign=align;g.fillStyle=col;g.fillText(s,x,y);if(size<20)g.fillText(s,x,y)}
   const DH=createDuelHud(ctx,g,txt);
@@ -84,8 +87,8 @@ export function createUI(ctx){
     for(const f of e.frames){if(L.al<f.al+20)continue;const Z=e.to-e.f*f.al,w=f.w/2,h=f.h/2;g.globalAlpha=clamp(1.15-Math.abs(L.al-f.al)/3600,.3,.95);poly([pt(RUNWAY.X-w,f.y+h,Z),pt(RUNWAY.X+w,f.y+h,Z),pt(RUNWAY.X+w,f.y-h,Z),pt(RUNWAY.X-w,f.y-h,Z)])}
     g.globalAlpha=.8;const a=Math.max(-2200,Math.min(0,L.al-60)),Z0=e.to-e.f*a,Z1=e.f>0?RUNWAY.Z0:RUNWAY.Z1;poly([pt(RUNWAY.X-hw,.5,Z0),pt(RUNWAY.X+hw,.5,Z0),pt(RUNWAY.X+hw,.5,Z1),pt(RUNWAY.X-hw,.5,Z1)]);g.restore()}
   /** Somebody on the tail: an arrow at the bottom of the aiming area, pointing to the side it is on. */
-  function tailCue(cx,cy,u,t){const b=R.behind;if(!b||b.target===R.focus&&DH.shown()||ctx.jet.state.flip||R.guide)return;const y=cy+H*(H>W?.17:.25),x=cx+clamp(b.side,-1,1)*Math.min(W*.2,130*u),q=11*u,k=t*3%1<.5?1:.55,s='ENEMY BEHIND '+Math.round(b.d/50)*50+' M';g.fillStyle=WARN;g.globalAlpha=k;g.beginPath();g.moveTo(x,y+q);g.lineTo(x-q,y-q*.5);g.lineTo(x,y-q*.05);g.lineTo(x+q,y-q*.5);g.fill();g.globalAlpha=1;txt(s,cx,y+q+Math.max(13,14*u),Math.max(11,12*u),'center','#ffb3a4','m')}
-  let map=null;
+  function tailCue(cx,cy,u,t){const b=R.behind;if(!b||b.target===R.focus&&DH.shown()||ctx.jet.state.flip||R.guide)return;const y=cy+H*(H>W?.17:.25),x=cx+clamp(b.side,-1,1)*Math.min(W*.2,130*u),q=11*u,k=t*3%1<.5?1:.55,s=Math.round(b.d/50)*50+' M';g.fillStyle=WARN;g.globalAlpha=k;g.beginPath();g.moveTo(x,y+q);g.lineTo(x-q,y-q*.5);g.lineTo(x,y-q*.05);g.lineTo(x+q,y-q*.5);g.fill();g.globalAlpha=1;txt(s,cx,y+q+Math.max(13,14*u),Math.max(11,11*u),'center','#ffb3a4','m')}
+  let map=null,colY=0;
   /** Round, heading-up map: 3 km across, objectives on the rim when further away. */
   function minimap(u,mr,small,m){const j=ctx.jet.state;if(!map)try{map=ctx.world.mapCanvas()}catch{return}const r=(small?46:66)*Math.max(u,.8),x=!small&&COARSE&&document.body.dataset.hand==='right'?Math.max(m,SA.l+8)+r:W-mr-r,y=small?m+62+r:H-m-r,S=r/(R.focus?2400:1500),X=ctx.absX(j.position.x),Z=ctx.absZ(j.position.z),h=j.heading||0;mapAt.x=x;mapAt.y=y;mapAt.r=r;g.save();g.shadowBlur=0;g.beginPath();g.arc(x,y,r,0,7);g.fillStyle='#0a1218c8';g.fill();g.save();g.clip();g.translate(x,y);g.rotate(h);g.globalAlpha=.9;const k=S*2*HALF;g.drawImage(map,-(X+HALF)*S,-(Z+HALF)*S,k,k);
     g.globalAlpha=1;g.fillStyle='#a6f0da';g.fillRect((RUNWAY.X-26-X)*S,(RUNWAY.Z1-Z)*S,Math.max(2,52*S),(RUNWAY.Z0-RUNWAY.Z1)*S);
@@ -99,7 +102,7 @@ export function createUI(ctx){
   function hud(){if(tv!==I.throttle){tv=I.throttle;tf.style.height=tv*100+'%';tb.style.bottom=`calc(${tv} * (100% - 28px))`;tb.textContent=Math.round(tv*100)}
     const j=ctx.jet.state,u=clamp(Math.min(W/1280,H/720),.62,1.5),cx=W/2,cy=H*.46,m=Math.max(18,W*.04),small=W<760,t=R.time||0;g.setTransform(pr,0,0,pr,0,0);g.clearRect(0,0,W,H);g.shadowColor='#060a10f0';g.shadowBlur=5;g.lineWidth=1.5*u;g.strokeStyle=C;
     // score and hull
-    const mx=Math.max(m,SA.l+8),mr=Math.max(m,SA.r+8);txt(String(R.score).padStart(6,'0'),mx,m+24*u,36*u);txt((R.distance/1000).toFixed(2)+' KM'+(R.combo>1?'   ×'+R.combo:''),mx,m+46*u,12*u,'left',R.combo>1?OR:C,'m');
+    const mx=Math.max(m,SA.l+8),mr=Math.max(m,SA.r+8);txt(String(R.score).padStart(6,'0'),mx,m+24*u,36*u);{const q=R.toast,age=q?t-q.t:9,pts=q&&q.pts&&age<2.4;txt(pts?'+'+q.pts+'  '+q.text+(R.combo>1?'  ×'+R.combo:''):(R.distance/1000).toFixed(2)+' KM',mx,m+46*u,pts?Math.max(12,12*u):12*u,'left',pts?'#ffb27d':C,'m')}
     // speed / altitude either side of the aiming mark
     const dx=Math.min(W*.3,330*u),gx=(x,s,big,lab,al)=>{const d=al==='right'?-1:1;g.globalAlpha=DH.over(x+d*28*u,cy)?.16:1;g.beginPath();g.moveTo(x,cy-20*u);g.lineTo(x,cy+22*u);g.strokeStyle=OR;g.stroke();txt(big,x+d*9*u,cy+13*u,27*u,al);txt(lab,x+d*9*u,cy-10*u,10*u,al,'#fff3dcb0','m');g.globalAlpha=1};
     gx(cx-dx,1,String(Math.round(j.speed*3.6)),'KM/H','right');gx(cx+dx,1,String(Math.round(j.position.y)),'ALT M','left');
@@ -115,7 +118,7 @@ export function createUI(ctx){
     // hit and kill confirmation around the aiming mark
     {const h=t-(R.hitT??-9),k=t-(R.killT??-9);if(h<.16||k<.55){const K=k<.55,a=K?1-k/.55:1-h/.16,r0=(K?13:9)*u,r1=(K?26:17)*u,q=R.lock?.alive?proj(R.lock.position):null,x=K||!q?cx:q.x,y=K||!q?cy:q.y;g.globalAlpha=a;g.strokeStyle=K?OR:'#fff';g.lineWidth=(K?3.4:2.2)*u;g.beginPath();for(const s of[-1,1])for(const w of[-1,1]){g.moveTo(x+s*r0,y+w*r0);g.lineTo(x+s*r1,y+w*r1)}g.stroke();g.globalAlpha=1;g.lineWidth=1.5*u}}
     // message line: missile warning beats obstacle hint beats score toast
-    const my=Math.max(m+30*u,H*.15);let msg='',col=C,bg='#0a1016a0';const ta=R.toast?t-R.toast.t:9,M=R.missions.cur;
+    const my=Math.max(m+(small?10:14)*u,SA.t+(H>W?16:14));let msg='',col=C,bg='#0a1016a0';const ta=R.toast?t-R.toast.t:9,M=R.missions.cur;
     
     if(R.warn>0&&(t*6%1<.65)){msg='MISSILE   FLARES '+(COARSE?'FLR':'[R]');col='#fff';bg='#c22412d0'}
     else if(t-R.brk.t<1.7){msg=R.brk.side>0?'BREAK RIGHT  »':'«  BREAK LEFT';col='#fff';bg='#c22412d0'}
@@ -124,12 +127,12 @@ export function createUI(ctx){
     else if(R.guide&&(j.onGround||R.landing.step)&&!(ta<2.6&&R.toast?.big)&&words(R.landing.step)){msg=words(R.landing.step,COARSE);col=GOOD}
     else if(R.edge){msg='EDGE OF THE SECTOR   TURN BACK';col='#ffc58a'}
     else if(R.radar>.12&&!R.under){msg=R.radar>=1?'RADAR LOCK   GET BELOW 100 M':'RADAR SEES YOU   GET LOW';col=R.radar>=1?'#fff':'#ffc58a';if(R.radar>=1)bg='#c22412d0'}
-    else if(ta<(R.toast?.big?2.6:1.1)&&(R.toast.pts||R.toast.big)){msg=R.toast.text+(R.toast.pts?'   +'+R.toast.pts:'');col='#16181b';bg='#ff7a35e8'}
-    else if(ta<1.4&&R.toast)msg=R.toast.text;
-    if(msg){g.font=`${20*u}px Ash,sans-serif`;let fs=20*u,w=g.measureText(msg).width/2+22*u;if(small){const k=Math.min(1,(W/2-mr-92*Math.max(u,.8)-6)/w);fs*=k;w*=k} // clear of the map
-      g.shadowBlur=0;g.fillStyle=bg;g.beginPath();g.moveTo(cx-w,my-17*u);g.lineTo(cx+w-8*u,my-17*u);g.lineTo(cx+w,my+15*u);g.lineTo(cx-w+8*u,my+15*u);g.fill();txt(msg,cx,my+7*u,fs,'center',col)}
-    {g.shadowBlur=5;const tall=H>W,y0=tall?m+62+2*46*Math.max(u,.8)+20:my+(msg?36*u:24*u);let y=M?drawObjective(g,M,cx,y0,Math.min(W-28,460),t):y0; // upright phones: under the map, full width
-      if(R.air&&R.low&&!j.onGround&&!R.guide&&!/home|land|fight/.test(M?.def.stages[M.stage].do||'')){txt(R.hull<.45?'LOW PASS OVER THE RUNWAY TO REPAIR':'LOW PASS OVER THE RUNWAY TO REARM',cx,y+10,11,'center',GOOD,'m');y+=18}if(MS.radio&&MS.data.radio)drawRadio(g,MS.radio,cx,y+4,Math.min(W-28,small?460:560))}
+    else if(ta<2.2&&R.toast?.big&&!R.toast.pts){msg=R.toast.text;col='#16181b';bg='#ff7a35e8'}
+    else if(ta<1.2&&R.toast&&!R.toast.pts)msg=R.toast.text;
+    if(msg){const tall=H>W;let fs=Math.max(15*u,13);g.font=`${fs}px Ash,sans-serif`;let w=g.measureText(msg).width/2+14*u;const room=tall?W/2-14:W/2-Math.max(mx+150*u,mr+60),k=Math.min(1,room/w);fs*=k;w*=k;const Y=tall?Math.max(m+62+2*46*Math.max(u,.8)+26,colY+fs+8):my,h=fs*.86; // along the top edge; on an upright phone under the score and the map
+      g.shadowBlur=0;g.fillStyle=bg;g.beginPath();g.roundRect?.(cx-w,Y-h,w*2,h*2,3);g.fill();txt(msg,cx,Y+fs*.36,fs,'center',col)}
+    {g.shadowBlur=5;const tall=H>W,low_=!tall&&H<480,lx=low_?mx+Math.max(150*u,118):mx,y0=low_?m-6:small||COARSE?m+84*u+Math.max(24*u,20)+14:m+62*u,cw=tall?W-mx-mr-2*46*Math.max(u,.8)-8:low_?Math.min(W*.5-lx-8,250):Math.min(300,W*.24);let y=M?drawObjective(g,M,lx,y0,cw,t):y0; // a column down the left edge
+      if(R.air&&R.low&&!j.onGround&&!R.guide&&!/home|land|fight/.test(M?.def.stages[M.stage].do||'')){txt(R.hull<.45?'RUNWAY: REPAIR':'RUNWAY: REARM',lx,y+12,12,'left',GOOD,'m');y+=20}if(MS.radio&&MS.data.radio)y=drawRadio(g,MS.radio,lx,y+6,cw);colY=y}
     minimap(u,mr,small,m);
     // bottom row: hull, boost, stores
     const top=small||COARSE,by=top?m+84*u:H-m-6*u,bw=top?110*u:170*u,bar=(x,y,val,lab,c)=>{g.shadowBlur=4;txt(lab,x,y-7*u,10*u,'left',C,'m');g.fillStyle='#fff3dc38';g.fillRect(x,y,bw,4*u);g.fillStyle=c;g.fillRect(x,y,bw*clamp(val),4*u)};
@@ -137,5 +140,11 @@ export function createUI(ctx){
     if(!COARSE){const mq=small?0:158*u;const yy=small?Math.max(by+2*u,196):by+2*u,x1=W-mr-mq,wd=88*u;txt('FLARES '+R.flares,x1,yy,12*u,'right',R.flares?C:WARN,'m');txt('MISSILES '+R.missiles,x1-wd-14*u,yy,12*u,'right',R.missiles?C:WARN,'m');for(const[x,f,on]of[[x1,R.flrT,R.flares<R.maxFlares],[x1-wd-14*u,R.mslT,R.missiles<R.maxMissiles]])if(on){g.fillStyle='#fff3dc38';g.fillRect(x-wd,yy+5*u,wd,3*u);g.fillStyle=GOOD;g.fillRect(x-wd,yy+5*u,wd*f,3*u)}}
     else{store('tMsl','MSL',R.missiles,R.mslT,R.missiles<R.maxMissiles);store('tFlr','FLR',R.flares,R.flrT,R.flares<R.maxFlares);$('tMsl').classList.toggle('dim',!(R.lock&&R.lockT>=1));$('tFlip').classList.toggle('hot',!!R.behind&&!j.flip);$('tFlip').classList.toggle('dim',j.phase!=='fly');$('tLook').hidden=!DH.shown()}
     if(j.assist===false)txt('DIRECT CONTROL',cx,H-m,11*u,'center','#fff3dcb0','m');g.shadowBlur=0}
+  /** On foot and while taxiing: one short line at the top left, a marker on the ladder, chevrons along the taxi line. */
+  const sv=new THREE.Vector3();function onFoot(){const s=ctx.scramble,u=clamp(Math.min(W/1280,H/720),.8,1.4),m=Math.max(18,W*.04),mx=Math.max(m,SA.l+8);g.setTransform(pr,0,0,pr,0,0);g.clearRect(0,0,W,H);g.shadowColor='#060a10f0';g.shadowBlur=5;if(tv!==I.throttle){tv=I.throttle;tf.style.height=tv*100+'%';tb.style.bottom=`calc(${tv} * (100% - 28px))`;tb.textContent=Math.round(tv*100)}
+    if(s.step==='walk'||s.step==='taxi')drawStep(g,mx,Math.max(m,SA.t+6),Math.min(W*.62,340),s.text,s.step==='walk'?Math.max(0,Math.round(s.dist-2.5))+' M':Math.round(s.left)+' M TO GO',s.hint);
+    if(s.step==='walk'&&!s.near){const p=proj(s.marker);if(p){const y=p.y+Math.sin(ctx.time*4)*3-14*u,q=8*u;g.fillStyle=GOOD;g.beginPath();g.moveTo(p.x,y+q);g.lineTo(p.x-q,y-q*.6);g.lineTo(p.x,y-q*.1);g.lineTo(p.x+q,y-q*.6);g.fill()}}
+    if(s.step==='taxi'){g.strokeStyle=GOOD;g.lineJoin='round';const mv=ctx.time*6%7;for(let d=14-mv+7;d<95;d+=7){const a=s.along(s.at+d);if(s.left<d)break;const fx=-Math.sin(a[2]),fz=-Math.cos(a[2]),P=[[-1.1,-1.1],[0,.3],[1.1,-1.1]].map(([x,k])=>pt(a[0]+fx*k-fz*x,.05,a[1]+fz*k+fx*x));if(P.some(p=>!p))continue;g.globalAlpha=clamp(1.1-d/95,.1,.85);g.lineWidth=Math.max(1.4,46/d*u);g.beginPath();P.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}g.globalAlpha=1;
+      txt(String(Math.round(ctx.jet.state.speed*3.6))+' KM/H',W-Math.max(m,SA.r+8),H-Math.max(m,SA.b+8),15*u,'right',C,'m')}g.shadowBlur=0}
   U.refresh=()=>{if(ctx.mode==='home'&&!ops.open&&!how.open&&!hangar.open&&$('settings').hidden)U.setMode('home');else rank()};
   return U}

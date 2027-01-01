@@ -17,6 +17,8 @@ import {createAudio} from './game/audio.js';
 import {createRules} from './game/rules.js';
 import {createSync} from './game/sync.js';
 import {createDirector} from './game/director.js';
+import {createWash} from './game/wash.js';
+import {createScramble} from './game/scramble.js';
 
 const params=new URLSearchParams(location.search);
 const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('view'),antialias:false,powerPreference:'high-performance',stencil:false,depth:false});
@@ -52,7 +54,7 @@ const setOrigin=(X,Z)=>{ctx.origin.set(X,0,Z);ctx.uniforms.uOrigin.value.set(X,Z
 /** spawn {X,Z,y,heading,speed,ground}: absolute map position. Default: the start of the ruined runway. */
 ctx.reset=spawn=>{setOrigin(Math.round(spawn.X/TILE)*TILE,Math.round(spawn.Z/TILE)*TILE);for(const m of mods)m.reset?.(spawn);ctx.rules.reset(spawn)};
 ctx.start=(spawn=SPAWN)=>{if(ctx.loading)return;if(spawn.ground)ctx.weather.time=0; // the storm opening belongs to the runway; in the air the day goes on
-  ctx.reset(spawn);ctx.setMode('fly');ctx.events.emit('begin',spawn)};ctx.AIR_SPAWN=AIR_SPAWN;
+  spawn=ctx.scramble.spawn(spawn);ctx.reset(spawn);ctx.setMode('fly');ctx.events.emit('begin',spawn)};ctx.AIR_SPAWN=AIR_SPAWN;
 ctx.events.on('crash',()=>{if(ctx.mode==='fly')ctx.setMode('dead')});
 
 const H=1/120;let acc=0;
@@ -67,8 +69,8 @@ ctx.advance=dt=>{ // one visual frame of simulation, no drawing
   acc+=dt*(ctx.timeScale??1);while(acc>=H){fixed(H);acc-=H}
   const a=acc/H;
   ctx.jet.update(dt,a);ctx.world.update(dt);ctx.airport.update?.(dt);ctx.physics.update(dt);
-  if(!ctx.freeCam){ctx.jet.updateCamera(camera,dt);ctx.director?.frame(camera,dt)}
-  camera.updateMatrixWorld();ctx.rules.update(dt);ctx.buildings.update(dt);ctx.atmos.update(dt);ctx.smoke.update(dt*(ctx.director?.slow??1));ctx.ui.update(dt);ctx.audio.update(dt);
+  if(!ctx.freeCam){ctx.jet.updateCamera(camera,dt);ctx.scramble?.update(dt);ctx.scramble?.frame(camera,dt);ctx.director?.frame(camera,dt)}
+  camera.updateMatrixWorld();ctx.rules.update(dt);ctx.buildings.update(dt);ctx.atmos.update(dt);ctx.wash.update(dt);ctx.smoke.update(dt*(ctx.director?.slow??1));ctx.ui.update(dt);ctx.audio.update(dt);
 };
 ctx.draw=()=>{renderer.info.reset();ctx.buildings.pipeline.render()};
 // Start at the size the last flight settled on, so that a phone that needs less does not stutter through its first seconds; never far down, it may have been hot then.
@@ -81,7 +83,7 @@ function resize(onlyScale=false){const w=Math.max(1,innerWidth),h=Math.max(1,inn
   ctx.buildings.pipeline.setSize(Math.round(w*pr),Math.round(h*pr),Math.floor(w*out),Math.floor(h*out));if(!onlyScale)ctx.ui.resize?.(w,h)}
 addEventListener("resize",()=>{resize();if(ctx.mode==="pause")ctx.draw()});ctx.resize=()=>resize();ctx.auto=auto;
 ctx.setScale=s=>{scale=s;resize(true)};
-ctx.reset(SPAWN);ctx.sync=createSync(ctx);ctx.director=createDirector(ctx);
+ctx.reset(SPAWN);ctx.sync=createSync(ctx);ctx.scramble=createScramble(ctx);ctx.director=createDirector(ctx);ctx.wash=createWash(ctx);
 resize();ctx.setMode('home');if(params.has('w'))ctx.weather.set(+params.get('w'));
 window.__game=ctx;
 // iOS drops the graphics context of pages in the background now and then: keep the score, say so, start afresh.

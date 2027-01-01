@@ -50,3 +50,10 @@ Shared context as before: `ctx.THREE renderer scene camera q events mode time dt
 - Four cores, no GPU, seven agents: one run at a time, 640x360 or a phone frame `--size 393x740 --dpr 2 --q low`, few shots, long compute at `nice -n 15` with at most 2 threads. Output goes to your scratch directory, never the repo.
 - LOOK at the pictures and compare them with real photographs or film stills you know. Fix the biggest giveaway, repeat. Judge `low` as strictly as `high`, and check at least storm (w 20), clearing (w 100), sunrise (w 170) and morning (w 370).
 - Finish with: no console errors with `--real <yours>`, works after `reset`, across shifts in x and z, memory stable over a 10 km flight, and a report under 300 words: API beyond the contract, measured calls/tris/CPU, weaknesses, plainly.
+
+## Before take-off, water and people
+
+- `src/game/scramble.js` (`ctx.scramble`): walk, board, taxi before the first runway flight of a mission; `rules.update` stands still while `.on`. Places and the taxi route: `src/airport/layout.js` (`STAND`, `DOOR`, `TAXI`). It drives the jet through `state.taxi = {v, yaw}` (flight.js). Off under `?dev` unless `&walk=1`. Check: `node dev/scramble.mjs <out>`.
+- `src/game/figure.js`: the people. Data `people/pilot.bin`, made by `people/bake.py`, sources in `people/CREDITS.md`.
+- `src/game/wash.js` (`ctx.wash`): spray, mist and wake of a low jet; the wake is drawn by the water shader (`uWk` in `world/mats.js`).
+- HUD text lives in a column at the left edge (`missions/hud.js`). Nothing but sights, markers and distances belongs in the middle.

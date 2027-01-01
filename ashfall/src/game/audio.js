@@ -27,6 +27,7 @@ export function createAudio(ctx){let ac,out,noise,eng,music=null,A={muted:localS
   E.on('lightning',e=>{const d=e.dist||2000,dl=Math.min(6,d/343),v=clamp(1.5-d/3200,.15,1.1);burst({f0:d<1400?2600:500,f1:30,t:2.4,v:v*.8,delay:dl,pan:Math.sin(e.az||0)*.7});burst({f0:160,f1:24,t:5,v:v*.6,delay:dl+.35});burst({f0:220,f1:26,t:3,v:v*.35,delay:dl+1.5})});
   E.on('touchdown',()=>{for(const p of[-.5,.5])burst({f0:2400,f1:500,t:.4,v:.45,type:'bandpass',q:4,pan:p});burst({f0:200,f1:40,t:.5,v:.6})});
   E.on('gear',()=>{burst({f0:500,f1:300,t:1.6,v:.12,type:'bandpass',q:6});burst({f0:240,f1:60,t:.18,v:.4,delay:1.7})});
+  E.on('footstep',e=>burst({f0:700+Math.random()*300,f1:120,t:.07,v:.07+.03*e.v,type:'bandpass',q:1.2,pan:(Math.random()-.5)*.3}));E.on('canopy',()=>{burst({f0:420,f1:90,t:.25,v:.5});burst({f0:2600,f1:500,t:.5,v:.12,type:'bandpass',q:2,delay:.05})});
   E.on('hit',()=>beep(1900,.045,.05,1500));
   E.on('targetDestroyed',()=>beep(420,.2,.06,840));
   // ---- fighters: rounds that strike your own jet, their gun heard from a distance, the roar of one passing close by

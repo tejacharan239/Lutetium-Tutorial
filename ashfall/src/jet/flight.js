@@ -66,7 +66,7 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
       S.position.x=x;S.position.y=ground?y+2.15:y;S.position.z=z;setQ(0,sin(heading/2),0,cos(heading/2));
       S.velocity.x=-sin(heading)*speed;S.velocity.y=0;S.velocity.z=-cos(heading)*speed;S.omega.x=S.omega.y=S.omega.z=0;
       S.speed=speed;S.mach=speed/340;S.g=1;S.aoa=.02;S.beta=0;S.throttle=spool=ground?.12:.55;S.ab=abLag=0;S.boost=0;S.fuel=1;S.brake=0;S.barrel=0;S.buffet=0;boostLock=false;
-      S.onGround=ground;S.gear=ground?1:0;S.gearDown=ground;S.flaps=ground?1:0;S.phase=ground?'park':'fly';S.steer=S.wheelSpeed=S.rumble=S.sink=0;S.struts.fill(0);S.heading=S.track=heading;S.bank=S.pitchAngle=0;
+      S.onGround=ground;S.gear=ground?1:0;S.gearDown=ground;S.flaps=ground?1:0;S.phase=ground?'park':'fly';S.taxi=null;S.steer=S.wheelSpeed=S.rumble=S.sink=0;S.struts.fill(0);S.heading=S.track=heading;S.bank=S.pitchAngle=0;
       Object.assign(S.controls,{aileron:0,stab:0,rudder:0,lef:0,flap:0,airbrake:0});pIn=rIn=rollDir=rollT=rollA=wR=gT=tHold=airT=loadT=hist=0;gCmdF=1;t=0;holdC=holdH=undefined;augF=1;commit=false;plan=S.flip=null;aimT=rec=hardT=shy=pull=0;flEnd=-9;
       if(ground&&env){const e=F.event;F.event=null;for(let i=0;i<240;i++)step(1/120,{pitch:0,roll:0},env);F.event=e;S.position.x=x;S.position.z=z}},
     startBarrel(d){if(rollDir||plan||S.onGround||S.height<12&&S.phase!=='fly')return false;rollDir=d<0?-1:1;rollT=0;rollA=0;return true},
@@ -131,7 +131,8 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     pIn+=(clamp(cmd.pitch||0,-1,1)-pIn)*(1-exp(-dt*26));rIn+=(clamp(cmd.roll||0,-1,1)-rIn)*(1-exp(-dt*30));
     const ground=S.onGround,flySide=S.phase==='climb'||S.phase==='land';
     // On the ground the boost button (or a pull on the stick) commits to the take-off; the brake takes it back.
-    if(ground){const lv=lever??0,go=lever===undefined?(cmd.boost||(cmd.pitch||0)>.3)&&S.phase!=='rollout'||S.phase==='rollout'&&cmd.boost:cmd.boost||lv>.12&&(S.phase!=='rollout'||lv>.5);
+    if(ground&&S.taxi){S.phase=S.taxi.v>.2||gv>1.3?'taxi':'park';commit=false;hist=0} // src/game/scramble.js drives: {v m/s, yaw rad/s}
+    else if(ground){const lv=lever??0,go=lever===undefined?(cmd.boost||(cmd.pitch||0)>.3)&&S.phase!=='rollout'||S.phase==='rollout'&&cmd.boost:cmd.boost||lv>.12&&(S.phase!=='rollout'||lv>.5);
       const q=S.app;q.ahead=env.strip?abs(wrap(S.heading-env.strip.heading))<PI/2?AZ-env.strip.Z1:env.strip.Z0-AZ:1e9;
       if(go&&!cmd.brake&&S.phase!=='go'&&S.phase!=='turn'){if(env.strip&&q.ahead<LAND.roll&&gv<12&&abs(AX-env.strip.X)<60&&AZ<env.strip.Z0+60&&AZ>env.strip.Z1-60){S.phase='turn';turnTo=abs(wrap(S.heading-env.strip.heading))<PI/2?env.strip.heading+PI:env.strip.heading}else{S.phase='go';commit=true;hist=0}}
       if(S.phase==='turn'){if(!go||cmd.brake)S.phase='stop';else if(abs(wrap(S.heading-turnTo))<.035){S.phase='go';commit=true;hist=0}}
@@ -156,7 +157,7 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
     let want; // demanded thrust
     if(ground){ // heavy at first, then pulling hard; fades with speed like a real take-off roll
       const go=S.phase==='go',hold=go&&hist<.55;if(go)hist+=dt;
-      const creep=S.phase==='turn'?clamp((4.2-gv)*1.5,-1,2.2):S.phase==='park'&&abs(rIn)>.15?clamp((7-gv)*1.5,0,2.2):0; // steer while parked: taxi slowly round
+      const creep=S.taxi?clamp((S.taxi.v-gv)*1.6,-1,2.6)*(S.taxi.v>.2?1:0):S.phase==='turn'?clamp((4.2-gv)*1.5,-1,2.2):S.phase==='park'&&abs(rIn)>.15?clamp((7-gv)*1.5,0,2.2):0; // steer while parked: taxi slowly round
       const pw=lever===undefined||cmd.boost?1:sat((lever-.08)/.72);want=go?hold?abT*.9*pw:Df*(pw>.3?1:pw/.3)+(AC.m*max(5.6,13-.104*gv)+3e3)*pw:creep?AC.m*creep+3e3:milT*.12;
       U.airbrake+=(((S.phase==='rollout'||S.phase==='stop')&&gv>25?1:0)-U.airbrake)*(1-exp(-dt*3));
     }else if(S.assist||env.autoThrottle){
@@ -312,10 +313,10 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
 
     /** Forces of the wheels on the airframe: spring, damper, bump stop, rolling and braking friction, cornering. */
     function wheels(){const soft=gr.kind==='grass'||gr.kind==='dirt'||gr.kind==='park'||gr.kind==='rubble',wetK=1-.35*(env.wet||0);
-      const parked=(S.phase==='park'&&abs(rIn)<=.15)||S.phase==='go'&&hist<.55,auto=S.phase==='rollout'?.36:S.phase==='stop'?.5:0,bk=parked?.6:max(auto,cmd.brake?.42*wetK:0);
+      const parked=(S.phase==='park'&&(S.taxi||abs(rIn)<=.15))||S.phase==='go'&&hist<.55,auto=S.phase==='rollout'?.36:S.phase==='stop'?.5:0,bk=parked?.6:S.taxi?clamp((gv-S.taxi.v-.4)*.12,0,.3):max(auto,cmd.brake?.42*wetK:0);
       // nose wheel: what gives the wanted yaw rate, plus a gentle pull to the centreline and heading damping
       let yaw=-rIn*(gv<12?.42:.42*12/gv+.05);if(strip&&abs(rIn)<.05&&gv>8&&abs(line)<.5&&gr.kind==='runway'){const off=(AX-strip.X)*cos(axis)-(AZ-(strip.Z0+strip.Z1)/2)*sin(axis);yaw=clamp((clamp(off*.012,-.07,.07)-wrap(S.heading-axis))*2.2,-.3,.3)}
-      if(S.phase==='turn')yaw=clamp(wrap(turnTo-S.heading)*1.6,-.62,.62);
+      if(S.taxi)yaw=S.taxi.yaw;if(S.phase==='turn')yaw=clamp(wrap(turnTo-S.heading)*1.6,-.62,.62);
       const st=clamp(yaw*5.85/max(3,gv)+(yaw-O.y)*.05,-.9,.9);S.steer+=(st-S.steer)*(1-exp(-dt*18));
       const wX=O.x*rx+O.y*ux+O.z*bx,wY=O.x*ry+O.y*uy+O.z*by,wZ=O.x*rz+O.y*uz+O.z*bz;let mxW=0,myW=0,mzW=0;
       for(let i=0;i<3;i++){const g=GEAR[i],qx=rx*g.x+ux*g.y+bx*g.z,qy=ry*g.x+uy*g.y+by*g.z,qz=rz*g.x+uz*g.y+bz*g.z;
@@ -327,7 +328,7 @@ export function createFlight(vec=V3,quat=()=>({x:0,y:0,z:0,w:1})){
         const mu=(soft?.075:.018)+(i?bk:bk*.3),ff=-N*mu*clamp(vf/(parked?.3:.8),-1,1),muS=(soft?.6:1)*(1-.12*(env.wet||0)),fs=-N*muS*clamp(vs/((parked?.3:.35)+.05*abs(vf)),-1,1);
         const X=fx*ff-fz*fs,Z=fz*ff+fx*fs;gFx+=X;gFy+=N;gFz+=Z;mxW+=qy*Z-qz*N;myW+=qz*X-qx*Z;mzW+=qx*N-qy*X}
       gMx=mxW*rx+myW*ry+mzW*rz;gMy=mxW*ux+myW*uy+mzW*uz;gMz=mxW*bx+myW*by+mzW*bz;
-      if(parked&&S.phase==='park'&&gv<.6){const k=exp(-dt*40);W.x*=k;W.z*=k;O.y*=k} // chocks
+      if(parked&&S.phase==='park'&&gv<(S.taxi?1.4:.6)){const k=exp(-dt*40);W.x*=k;W.z*=k;O.y*=k} // chocks
       if(ground){gMy+=AC.Izz*(yaw-O.y)*7*sat(gv/6);S.wheelSpeed=gv}
       S.rumble+=(sat(gv/75)*(soft?1:.45)-S.rumble)*(1-exp(-dt*8))}
     /** Take-off, gear and landing sequence. */

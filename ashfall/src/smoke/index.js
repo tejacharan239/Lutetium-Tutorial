@@ -126,7 +126,7 @@ export function createSmoke(ctx){
     if(ins>.02){const D=p.r0*.9+4;cards.add(cx+fwd.x*D,cy+fwd.y*D,cz+fwd.z*D,D*1.9,now*.05,8+3*Math.sin(now*.4),PUFF,1,c[0]*q,c[1]*q,c[2]*q,1.6,0,Math.min(1,ins*1.1)*.96*f.w*f.fade,.6)}}
   return{sheets,cu,stats:()=>({fires:fires.length,plumes:plumes.mesh.geometry.instanceCount,cards:cards.count,ready:sheets.ready}),
     addFire({parent=null,x=0,y=0,z=0,size=6,smoke=false,kind}){const f=mkFire({x,y,z,size,smoke,kind});f.parent=parent;fires.push(f);return{remove(){f.dead=true}}},
-    trail:o=>ribbons.trail(o),
+    trail:o=>ribbons.trail(o),/** one loose billow: x y z, vx vy vz, r0 r1 (m), life, r g b, k density, rise, drag */puff,
     onTileAdd(t){snapBig(t);for(const o of t.fires||[]){const f=mkFire({x:o.x,y:o.y,z:o.z,size:o.size||6,smoke:o.smoke!==false,kind:o.kind});f.tile=t;fires.push(f);
         // rain on hot rubble: a wisp of steam beside some fires
         if(!low&&f.seed>.5&&f.seed<.72){const g=mkFire({x:o.x+(f.seed-.6)*60,y:o.y-1,z:o.z+(f.seed-.55)*50,size:Math.max(3,(o.size||6)*.5),smoke:true,kind:'steam'});g.tile=t;fires.push(g)}}},

@@ -28,6 +28,13 @@ function leafTex(){const S=256,c=document.createElement('canvas');c.width=c.heig
   // mip levels with the alpha coverage kept, so crowns do not thin out with distance
   const t=new THREE.CanvasTexture(c);x.putImageData(d,0,0);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t}
 
+// The mark a low jet leaves on the water (src/game/wash.js): points along its path, newest first. xy: slope, z: foam.
+const WAKE=/*glsl*/`
+vec3 wake(vec2 p,float n,float m){float best=1e9,S=0.,A=0.,R=0.;vec2 E=vec2(0.);for(int i=0;i<13;i++){vec4 a=uWk[i],b=uWk[i+1];if(b.z<=0.&&a.z<=0.)continue;vec2 d=b.xy-a.xy,q=p-a.xy;float L=dot(d,d);if(L<.01||L>9e3)continue;float t=clamp(dot(q,d)/L,0.,1.);vec2 e=q-d*t;float r=length(e);if(r<best){best=r;S=mix(a.z,b.z,t);A=mix(a.w,b.w,t);E=e;}}
+ if(best>60.||S<=.001)return vec3(0.);float w=3.+A*8.5,e0=(best-w*(.85+.5*(n-.5)))/(1.2+A*2.2),ed=exp(-e0*e0),in0=exp(-best*best/(w*w*.7)),brk=n*.6+m*.4;
+ float f=min(1.,S*1.5)*(ed*smoothstep(.34+.07*A,.56+.07*A,brk+.10*S)+.5*in0*smoothstep(.44+.06*A,.60+.06*A,brk+.08*S));
+ return vec3(E/(best+1.5)*S*(.38*sin(best*1.9-uTime*9.+n*5.)*in0+.3*ed),min(f,.9));}
+`;
 // Sky seen by a reflection inside a street canyon: rays that hit the facades return dim masonry and a few lit windows instead of bright sky.
 const CANYON=/*glsl*/`
 float canyonOcc(vec3 rw,vec2 N,float u,float hw,float H,float rough,vec2 P,out vec3 wall){float s=dot(rw.xz,N),d=(hw-sign(s)*u)/max(abs(s),1e-3),h=d*rw.y,a=dot(rw.xz,vec2(N.y,-N.x))*d+P.y;
@@ -43,7 +50,7 @@ export function buildMaterials(ctx){
   const R=ctx.renderer,an=ctx.q.touch?4:8,size=ctx.q.detail>0?1024:512;
   const tN=bake(R,size,'float f=F(v,6.);gl_FragColor=vec4(f,mix(V(v,256.),V(v+.3,128.),.45),1.-smoothstep(.0,.09,C(v,9.))*(.45+.55*smoothstep(.35,.55,F(v+.2,5.))),smoothstep(.22,.78,F(v+.61,4.)));',an);
   const tW=bake(R,512,'float e=1./512.;float a=F(v,14.),b=F(v+vec2(e,0),14.),c=F(v+vec2(0,e),14.);gl_FragColor=vec4(clamp((a-b)*9.+.5,0.,1.),clamp((a-c)*9.+.5,0.,1.),a,1.);',an);
-  const CU=ctx.uniforms,U={tN:{value:tN},tW:{value:tW},tC:{value:null},uTime:CU.uTime,uWet:CU.uWet,uRain:CU.uRain,uWind:CU.uWind,uOrigin:CU.uOrigin,uNight:{value:0},tF:{value:null},uShell:{value:new THREE.Vector2(400,560)},uFar:{value:new THREE.Vector2(3000,3600)}};const std=o=>new THREE.MeshStandardMaterial(o),bind=s=>{Object.assign(s.uniforms,U)};
+  const CU=ctx.uniforms,U={tN:{value:tN},tW:{value:tW},tC:{value:null},uTime:CU.uTime,uWet:CU.uWet,uRain:CU.uRain,uWind:CU.uWind,uOrigin:CU.uOrigin,uWk:{value:Array.from({length:14},()=>new THREE.Vector4())},uWkB:{value:new THREE.Vector4()},uNight:{value:0},tF:{value:null},uShell:{value:new THREE.Vector2(400,560)},uFar:{value:new THREE.Vector2(3000,3600)}};const std=o=>new THREE.MeshStandardMaterial(o),bind=s=>{Object.assign(s.uniforms,U)};
   const BUMP=`vec3 bumpN(vec3 n,vec3 p,float h){vec3 dx=dFdx(p),dy=dFdy(p);vec3 a=cross(dy,n),b=cross(n,dx);float d=dot(dx,a);vec3 g=sign(d)*(dFdx(h)*a+dFdy(h)*b);return normalize(abs(d)*n-g);}\n`;
 
   // ---------------------------------------------------------------- structural members (instanced unit boxes / cylinders)
@@ -175,16 +182,16 @@ vec3 turf(vec2 P,vec4 na,vec4 nb,vec4 nc){float g=tG(P*.55,1.82),t=smoothstep(.3
   ground.userData.ownWet=true;
 
   // ---------------------------------------------------------------- water: river, bay and reservoir share one material; tC = coarse height map of the city (R height, G lit, B shore distance)
-  const water=patch(std({color:0x0a0f0d,roughness:.07}),'water',s=>{bind(s);s.uniforms.tC=U.tC;
+  const water=patch(std({color:0x0a0f0d,roughness:.07}),'water',s=>{bind(s);s.uniforms.tC=U.tC;s.uniforms.uWk=U.uWk;s.uniforms.uWkB=U.uWkB;
     rep(s,'vertexShader','#include <common>','#include <common>\nvarying vec3 vWp;');rep(s,'vertexShader','#include <project_vertex>','#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;');
-    rep(s,'fragmentShader','#include <common>','#include <common>\nuniform sampler2D tN,tW,tC;uniform float uTime,uRain,uNight;uniform vec2 uOrigin;uniform vec3 uWind;varying vec3 vWp;float gSea;'+RIP);
+    rep(s,'fragmentShader','#include <common>','#include <common>\nuniform sampler2D tN,tW,tC;uniform float uTime,uRain,uNight;uniform vec2 uOrigin;uniform vec3 uWind;varying vec3 vWp;float gSea;uniform vec4 uWk[14];uniform vec4 uWkB;vec3 gWk=vec3(0.);\n'+WAKE+RIP);
     rep(s,'fragmentShader','#include <color_fragment>',`vec2 P=vWp.xz+uOrigin;float dW=length(vViewPosition);vec4 cm=texture2D(tC,P/24576.+.5);gSea=smoothstep(.5,.1,cm.b);vec4 sc=texture2D(tN,P/61.+uTime*vec2(.0009,.0021)),sd=texture2D(tN,P/7.3+uTime*vec2(.004,.009)),bg=texture2D(tN,P/640.);
-      float wind=clamp(length(uWind.xz)/12.,.25,1.),cap=smoothstep(.70,.86,sc.r*.55+sd.r*.45+.1*wind)*gSea*wind*(1.-smoothstep(900.,2400.,dW)),sh=smoothstep(.36,.49,cm.b)*step(cm.b,.62),foam=sh*smoothstep(.45,.75,sd.r*.6+sc.a*.45+.12*sin(uTime*.7+P.x*.05));
-      vec3 wc=mix(vec3(.013,.018,.014),vec3(.008,.019,.024),gSea)*(.75+.5*bg.a);wc=mix(wc,vec3(.05,.06,.05),smoothstep(.4,.5,cm.b)*.4);diffuseColor.rgb=mix(wc,vec3(.42,.43,.42),max(cap*.55,foam*.3));`);
-    rep(s,'fragmentShader','#include <roughnessmap_fragment>','float roughnessFactor=.06+.13*smoothstep(80.,900.,dW)+.13*smoothstep(900.,6000.,dW)+.08*uRain+cap*.5+.05*smoothstep(.3,.7,bg.r)*wind;');
+      if(uWkB.z>0.&&distance(vWp.xz,uWkB.xy)<uWkB.z)gWk=wake(vWp.xz,sd.r,sc.a);float wind=clamp(length(uWind.xz)/12.,.25,1.),cap=smoothstep(.70,.86,sc.r*.55+sd.r*.45+.1*wind)*gSea*wind*(1.-smoothstep(900.,2400.,dW)),sh=smoothstep(.36,.49,cm.b)*step(cm.b,.62),foam=sh*smoothstep(.45,.75,sd.r*.6+sc.a*.45+.12*sin(uTime*.7+P.x*.05));
+      vec3 wc=mix(vec3(.013,.018,.014),vec3(.008,.019,.024),gSea)*(.75+.5*bg.a);wc=mix(wc,vec3(.05,.06,.05),smoothstep(.4,.5,cm.b)*.4);diffuseColor.rgb=mix(wc,vec3(.42,.43,.42),max(max(cap*.55,foam*.3),gWk.z));`);
+    rep(s,'fragmentShader','#include <roughnessmap_fragment>','float roughnessFactor=.06+.13*smoothstep(80.,900.,dW)+.13*smoothstep(900.,6000.,dW)+.08*uRain+cap*.5+.05*smoothstep(.3,.7,bg.r)*wind+gWk.z*.5;');
     rep(s,'fragmentShader','#include <normal_fragment_maps>',`vec2 D=normalize(uWind.xz+1e-3);float am=mix(.55,1.,gSea)*mix(.55,1.25,wind)*mix(.7,1.25,bg.r);
  vec2 w0=texture2D(tW,P/137.+D*uTime*.011).rg-.5,w1=texture2D(tW,P/41.-D.yx*uTime*.017).rg-.5,w2=texture2D(tW,P.yx/12.+D*uTime*.034).rg-.5,w3=texture2D(tW,P/3.3+D*uTime*.09).rg-.5;
- vec2 ww=(w0*.30*gSea+w1*.32+w2*.30*(1.-smoothstep(300.,1500.,dW))+w3*.22*(1.-smoothstep(50.,260.,dW)))*am*(1.-.4*smoothstep(400.,4000.,dW));if(uRain>.02&&dW<130.)ww+=ripple(P*1.1,uTime)*.34*uRain*(1.-smoothstep(60.,130.,dW));normal=normalize((viewMatrix*vec4(ww.x,1.,ww.y,0.)).xyz);`);
+ vec2 ww=(w0*.30*gSea+w1*.32+w2*.30*(1.-smoothstep(300.,1500.,dW))+w3*.22*(1.-smoothstep(50.,260.,dW)))*am*(1.-.4*smoothstep(400.,4000.,dW));if(uRain>.02&&dW<130.)ww+=ripple(P*1.1,uTime)*.34*uRain*(1.-smoothstep(60.,130.,dW));ww+=gWk.xy;normal=normalize((viewMatrix*vec4(ww.x,1.,ww.y,0.)).xyz);`);
     rep(s,'fragmentShader','#include <aomap_fragment>',`{vec3 V=normalize(vViewPosition),rw=inverseTransformDirection(reflect(-V,normal),viewMatrix);rw.y=max(abs(rw.y),.012);vec2 rd=normalize(rw.xz);float sl=rw.y/max(length(rw.xz),1e-3),oc=0.,lt=0.,hh=0.,dd=45.;
  for(int i=0;i<${ctx.q.detail>0?7:5};i++){vec4 m=texture2D(tC,(P+rd*dd)/24576.+.5);float h=m.r*255.*2.-2.,k=smoothstep(-9.,4.,h-dd*sl);if(k>oc){oc=k;lt=m.g;hh=dd;}dd*=${ctx.q.detail>0?'1.62':'1.95'};}
  float F=(.02+.98*pow(1.-clamp(dot(normal,V),0.,1.),5.))*(1.-roughnessFactor);vec2 cc=vec2(atan(rd.y,rd.x)*hh/7.,sl*hh/4.);float wn=step(.84,fract(sin(dot(floor(cc),vec2(12.9898,78.233)))*43758.5453));

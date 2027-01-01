@@ -31,7 +31,7 @@ export const NOZ={x:.92,y:-.08,z:8.42};
 
 /** K scales the tessellation: 1 desktop, ~.55 phones. */
 export function buildGeometry(K=1){
-  const paint=new Builder('uv',K),det=new Builder('detail',K),glass=new Builder('detail',K),G={},R=(x,m=2)=>Math.max(m,Math.round(x*K)),cnt=R;
+  const paint=new Builder('uv',K),det=new Builder('detail',K),glass=new Builder('detail',K),hood=new Builder('detail',K),G={},R=(x,m=2)=>Math.max(m,Math.round(x*K)),cnt=R;
   const bones=[{name:'body',parent:-1,at:[0,0,0]}],bone=(name,at,parent=0,axis=null)=>bones.push({name,at,parent,axis})-1;
   const both=f=>{f(false);f(true)};
   // ---------------- blended body
@@ -102,11 +102,12 @@ export function buildGeometry(K=1){
   // ---------------- cockpit
   const crown=curve([[-6.95,.30],[-6.7,.46],[-6.2,.72],[-5.6,.965],[-4.9,1.15],[-4.2,1.215],[-3.5,1.165],[-2.9,1.06],[-2,.95],[-1,.88],[.2,.80]]),cw=curve([[-6.95,.02],[-6.7,.20],[-6.2,.38],[-5.5,.50],[-4.5,.545],[-3.5,.53],[-2.6,.46],[-1.4,.36],[.2,.24]]);
   const cb=z=>bodyTop(cw(z),z)-.03,can=(z,a,off=0)=>[sin(a)*(cw(z)+off),cb(z)+Math.pow(Math.max(0,cos(a)),.86)*Math.max(.01,crown(z)+off-cb(z)),z];
-  const z0=-6.95,z1=-2.95;const c1=R(44),c2=R(26),c3=R(30);glass.grid(c1,c2,(i,j)=>can(lerp(z0,z1,i/c1),(j/c2-.5)*PI),{out:i=>[0,cb(lerp(z0,z1,i/c1)),lerp(z0,z1,i/c1)],mat:{c:[1,1,1],r:.05,m:0}});
+  const z0=-6.95,zb=-5.55,z1=-2.95;const c1=R(44),c2=R(26),c3=R(30);G.hinge=[0,cb(z1),z1];const shell=(B,a,b,n)=>B.grid(n,c2,(i,j)=>can(lerp(a,b,i/n),(j/c2-.5)*PI),{out:i=>[0,cb(lerp(a,b,i/n)),lerp(a,b,i/n)],mat:{c:[1,1,1],r:.05,m:0}});shell(glass,z0,zb,Math.round(c1*.35));shell(hood,zb,z1,Math.round(c1*.65)); // the windscreen stays, the canopy opens on its rear hinge
+  const cano=bone('canopy',G.hinge,0,new THREE.Vector3(1,0,0));
   // frame: sill rail, windscreen bow, rear arch, aft fairing
   const FR={c:[.105,.115,.122],r:.45,m:.3};
-  for(const s of[-1,1])det.tube(Array.from({length:c3},(_,i)=>{const z=lerp(z0+.04,z1,i/(c3-1)),p=can(z,s*PI/2,.004);return[p[0],p[1]+.022,z]}),.030,8,{mat:FR});
-  for(const[z,w]of[[-5.58,.085],[-2.95,.15]])for(const o of[1,0])det.grid(2,c2,(i,j)=>{const zz=z+(i/2-.5)*w,a=(j/c2-.5)*PI;return can(zz,a,(o?.014:-.02))},{out:[0,o?0:9,z],mat:FR});
+  for(const[za,ze,bn]of[[z0+.04,zb,0],[zb+.01,z1,cano]])for(const s of[-1,1]){det.bone=bn;det.tube(Array.from({length:c3},(_,i)=>{const z=lerp(za,ze,i/(c3-1)),p=can(z,s*PI/2,.004);return[p[0],p[1]+.022,z]}),.030,8,{mat:FR})}
+  for(const[z,w,bn]of[[-5.58,.085,0],[-5.50,.05,cano],[-2.95,.15,0]])for(const o of[1,0]){det.bone=bn;det.grid(2,c2,(i,j)=>{const zz=z+(i/2-.5)*w,a=(j/c2-.5)*PI;return can(zz,a,(o?.014:-.02))},{out:[0,o?0:9,z],mat:FR});det.bone=0}
   // fairing that blends the canopy into the spine
   const f1=R(20),f2=R(24);paint.grid(f1,f2,(i,j)=>{const z=lerp(-2.95,.2,i/f1),a=(j/f2-.5)*PI,p=can(z,a,.004);return[p[0],lerp(p[1],bodyTop(Math.abs(p[0]),z)-.03,smooth(.6,1,i/f1)),z]},{out:i=>[0,.2,lerp(-2.95,.2,i/f1)],uv:uvTop});
   det.grid(1,24,(i,j)=>{const p=can(-2.93,(j/24-.5)*PI,-.01);return[p[0],i?p[1]:cb(-2.93)-.1,-2.93]},{out:[0,.8,-1],mat:{c:[.03,.031,.03],r:.8,m:0}});
@@ -120,10 +121,10 @@ export function buildGeometry(K=1){
   const y0=fl(-4.4)-.23,ST={c:[.03,.032,.03],r:.75,m:.1},SU={c:[.085,.095,.06],r:.9,m:0};
   det.box([0,y0+.22,-3.98],[.235,.34,.07],{shape:q=>{q[2]+=(q[1]-y0)*.28},mat:ST});det.box([0,y0+.60,-3.83],[.15,.13,.085],{mat:{c:[.045,.043,.038],r:.8,m:0}});for(const s of[-1,1])det.box([s*.2,y0+.36,-3.86],[.022,.42,.05],{mat:{c:[.2,.2,.19],r:.4,m:.6}});
   det.tube([[-.08,y0+.72,-3.86],[-.06,y0+.77,-3.9],[.06,y0+.77,-3.9],[.08,y0+.72,-3.86]],.012,6,{mat:{c:[.75,.45,.02],r:.6,m:0}});
-  det.ellipsoid([0,y0+.17,-4.22],[.225,.27,.15],10,14,{mat:SU});for(const s of[-1,1]){det.ellipsoid([s*.21,y0+.26,-4.2],[.085,.11,.10],8,10,{mat:SU});det.tube([[s*.24,y0+.24,-4.22],[s*.29,y0+.08,-4.42],[s*.24,y0+.02,-4.78]],i=>[.07,.058,.042][i],8,{mat:SU});det.box([s*.07,y0+.2,-4.355],[.028,.17,.012],{mat:{c:[.03,.03,.028],r:.8,m:0}})}
+  det.bone=bone('pilot',[0,y0,-4.3]);det.ellipsoid([0,y0+.17,-4.22],[.225,.27,.15],10,14,{mat:SU});for(const s of[-1,1]){det.ellipsoid([s*.21,y0+.26,-4.2],[.085,.11,.10],8,10,{mat:SU});det.tube([[s*.24,y0+.24,-4.22],[s*.29,y0+.08,-4.42],[s*.24,y0+.02,-4.78]],i=>[.07,.058,.042][i],8,{mat:SU});det.box([s*.07,y0+.2,-4.355],[.028,.17,.012],{mat:{c:[.03,.03,.028],r:.8,m:0}})}
   det.ellipsoid([0,y0+.54,-4.26],[.132,.150,.158],16,20,{mat:{c:[.30,.31,.30],r:.32,m:.05}});
   det.grid(8,12,(i,j)=>{const a=(j/12-.5)*2.5,b=lerp(-.42,.42,i/8);return[sin(a)*.139*cos(b),y0+.545+sin(b)*.152,-4.268-cos(a)*.166*cos(b)]},{out:[0,y0+.54,-4.25],mat:{c:[.02,.013,.008],r:.06,m:.6}}); // visor
-  det.ellipsoid([0,y0+.44,-4.405],[.055,.06,.055],8,10,{mat:{c:[.03,.035,.035],r:.6,m:0}});det.tube([[0,y0+.42,-4.43],[.06,y0+.3,-4.46],[.12,y0+.2,-4.36]],.018,6,{mat:{c:[.05,.05,.05],r:.7,m:0}});
+  det.ellipsoid([0,y0+.44,-4.405],[.055,.06,.055],8,10,{mat:{c:[.03,.035,.035],r:.6,m:0}});det.tube([[0,y0+.42,-4.43],[.06,y0+.3,-4.46],[.12,y0+.2,-4.36]],.018,6,{mat:{c:[.05,.05,.05],r:.7,m:0}});det.bone=0;G.seat=[0,y0,-4.3];
   // ---------------- probes, antennas, vents, gun
   const ME={c:[.30,.31,.32],r:.3,m:.8};
   det.lathe([[-9.95,0],[-9.94,.008],[-9.6,.011],[-9.55,.018],[-9.12,.03],[-9.0,.05]],10,{y:-.24,mat:i=>i<4?ME:{c:[.12,.13,.135],r:.45,m:.1}});
@@ -175,7 +176,7 @@ export function buildGeometry(K=1){
       L.grid(1,1,(i,j)=>{const x=5.95+.04*i;return[x,WING.y(x)+.052,3.0+j*.42]},{mirror,out:[6,-1,3],mat:{c:RG[4],r:0,m:0,h:4}})});
     G.lights=L.build()}
   G.gear=undercarriage(paint,det,bone,sec,K);
-  G.skin=paint.build(null,true);G.detail=det.build(null,true);G.glass=glass.build();G.bones=bones;
+  G.skin=paint.build(null,true);G.detail=det.build(null,true);G.glass=glass.build();G.hood=hood.build(G.hinge);G.bones=bones;
   return G;
 }
 
@@ -251,7 +252,7 @@ export function createModel(ctx){
     o.onBeforeShadow=(re,ob,ca,sc)=>{const k=cascadeOf(ctx,sc);if(k>0)g.setDrawRange(far[0],far[1]);else if(!down)g.setDrawRange(near[0],near[1])};o.onAfterShadow=main;o.customDepthMaterial=rigDepth;return n+l};
   // Own depth materials: with the common one, the renderer sets its program up again whenever a rigged, a morphed and an instanced mesh follow each other.
   const depth=()=>new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}),rigDepth=depth();
-  const full=rigged(geo.skin,skin)+rigged(geo.detail,detail);const gl=add(geo.glass,glass,false);gl.renderOrder=5;gl.receiveShadow=true;add(geo.lights,lights,false);
+  const full=rigged(geo.skin,skin)+rigged(geo.detail,detail);const gl=add(geo.glass,glass,false);gl.renderOrder=5;gl.receiveShadow=true;const hd=add(geo.hood,glass,false);hd.renderOrder=5;hd.receiveShadow=true;B.canopy.add(hd);add(geo.lights,lights,false);
   const noz=add(geo.nozzle,mkDetail()); // its own material: one shared by a rigged and a morphed mesh is set up from scratch at every change, twice a frame
   noz.morphTargetInfluences=[0];noz.customDepthMaterial=depth();
   {const g=geo.nozzle,I=Array.from(g.index.array),P=g.attributes.position.array,L=parts(g,I,cluster(P,I,.14),cluster(P,I,.45)),set=k=>g.setDrawRange(L[k][0],L[k][1]);set(0);noz.onBeforeShadow=(re,ob,ca,sc)=>set(cascadeOf(ctx,sc)>0?2:1);noz.onAfterShadow=()=>set(0)}
@@ -259,7 +260,8 @@ export function createModel(ctx){
   const set=(n,a)=>B[n].quaternion.setFromAxisAngle(B[n].userData.axis,a),zq=new THREE.Quaternion(),Z=new THREE.Vector3(0,0,1);
   let tris=0,calls=0;body.traverse(o=>{if(o.isMesh){calls++;if(!o.isSkinnedMesh)tris+=Math.min(o.geometry.drawRange.count,o.geometry.index.count)/3}});tris+=full/3;let spin=0;
   const range=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
-  return{root,body,uniforms:U,lights:lights.uniforms.uL.value,setStore,stats:{tris,calls},gun:geo.gun,pylons:geo.pylons,materials:[skin,detail,glass],bones:B,
+  return{root,body,uniforms:U,lights:lights.uniforms.uL.value,setStore,stats:{tris,calls},gun:geo.gun,pylons:geo.pylons,materials:[skin,detail,glass],bones:B,seat:geo.seat,
+    /** open 0..1; the man in the seat is there or not */canopy(k){set('canopy',k*.78)},pilot(on){B.pilot.scale.setScalar(on?1:1e-4)},
     /** Control positions from the flight model, -1..1 (lef, flap, airbrake, nozzle 0..1). Positive aileron = roll right, stab = nose up, rudder = yaw right. */
     pose(c,open){const f=c.flap*.55,a=c.aileron;set('ailR',-a*.42+f*.4);set('ailL',a*.42+f*.4);set('flapR',f-a*.18);set('flapL',f+a*.18);
       set('stabR',-c.stab*.30-a*.12);set('stabL',-c.stab*.30+a*.12);set('lefR',-c.lef*.45);set('lefL',-c.lef*.45);

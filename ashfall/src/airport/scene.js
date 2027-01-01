@@ -11,7 +11,7 @@ const WHITE=[1,.93,.80],RED=[1,.10,.04],GREEN=[.1,1,.45],WARM=[1,.72,.38],BLUE=[
 /** Boxes for whatever stands above 2.5 m and has none yet: 6 m columns between the lowest and highest geometry in them, merged along z. */
 function fitColliders(sectors,out){const S=6,NX=267,NZ=567,LO=new Float32Array(NX*NZ).fill(1e9),HI=new Float32Array(NX*NZ),own=out.map(c=>({x:c.x,z:c.z,hx:c.hx+1.2,hz:c.hz+1.2,k:Math.cos(c.yaw),s:Math.sin(c.yaw),t:c.y+c.hy+1.5,b:c.y-c.hy-1.5}));
   const add=(x,y,z)=>{const k=((x+1000)/S|0)*NZ+((z-3400)/S|0);if(y<LO[k])LO[k]=y;if(y>HI[k])HI[k]=y};
-  for(const s of sectors){if(!/^(threshold|mid|terminal|apron|hangars|fuel)$/.test(s.name))continue;const{P,I,i:n}=s.batch;for(let i=0;i<n;i+=3){const a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3;const y=(P[a+1]+P[b+1]+P[c+1])/3;if(y<2.5)continue;add((P[a]+P[b]+P[c])/3+PIV.X,y,(P[a+2]+P[b+2]+P[c+2])/3+PIV.Z);if(P[a+1]>2.5)add(P[a]+PIV.X,P[a+1],P[a+2]+PIV.Z)}}
+  for(const s of sectors){if(!/^(threshold|mid|terminal|apron|hangars|fuel|alert)$/.test(s.name))continue;const{P,I,i:n}=s.batch;for(let i=0;i<n;i+=3){const a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3;const y=(P[a+1]+P[b+1]+P[c+1])/3;if(y<2.5)continue;add((P[a]+P[b]+P[c])/3+PIV.X,y,(P[a+2]+P[b+2]+P[c+2])/3+PIV.Z);if(P[a+1]>2.5)add(P[a]+PIV.X,P[a+1],P[a+2]+PIV.Z)}}
   let run=null;const flush=()=>{if(!run)return;const{ix,z0,z1,lo,hi}=run;out.push({x:(ix+.5)*S-1000,y:(lo+hi)/2,z:(z0+z1+1)/2*S+3400,hx:S/2,hy:Math.max(.4,(hi-lo)/2),hz:(z1-z0+1)/2*S,yaw:0,kind:hi>12?'building':'obstacle',ref:null});run=null};
   for(let k=0;k<NX*NZ;k++){const hi=HI[k];if(!hi)continue;let lo=LO[k];const ix=k/NZ|0,iz=k%NZ,x=(ix+.5)*S-1000,z=(iz+.5)*S+3400;if(lo<4)lo=0;
     if(Math.abs(x)<S/2+13||own.some(c=>{const dx=x-c.x,dz=z-c.z;return Math.abs(dx*c.k-dz*c.s)<c.hx&&Math.abs(dx*c.s+dz*c.k)<c.hz&&hi<c.t&&lo>=c.b})){flush();continue}
@@ -119,6 +119,18 @@ export function buildScene(ctx){const det=ctx.q.detail>1?1:ctx.q.detail>0?.8:.4,
   // windsock mast
   metal(A,.4);A.beam([-46,0,6146],[-46,7,6146],.12,.12,{n:7});
   A.push().at(-46,6.8,6146,-1.18,Math.PI/2+.32);for(let i=0;i<5;i++){A.mat(L.CLOTH,.9).col(...(i%2?[.5,.5,.48]:[.50,.13,.03]));A.cyl(0,i*.62,0,.42-i*.05,.37-i*.05,.62,{n:10,cap:0});A.at(0,0,0,0,.05)}A.pop();
+  // ---------- the alert base: crew building, shelter with the second jet, the stand the player walks to
+  {const S=sec('alert'),n=low?10:18,X0=-214,X1=-189,zc=6281,rz=11.5,ry=8.4,arch=(k,x,t)=>{const a=t*Math.PI;return[x,Math.sin(a)*(ry+k),zc-Math.cos(a)*(rz+k)]};
+    S.mat(L.CLOTH,.92).col(.062,.066,.050);S.sheet(5,n,(i,j,u,v)=>[...arch(.7,X0+(X1-X0)*u,v),v*31,u*25,.6+.4*Math.sin(v*Math.PI),.9],null,false);S.sheet(5,n,(i,j,u,v)=>[...arch(0,X0+(X1-X0)*u,v),u*25,v*31,.45+.4*u,.6],null,true);conc(S,.9);S.sheet(1,n,(i,j,u,v)=>[...arch(i?.7:0,X1,v),i*.7,v*31,1,.9],null,false);S.sheet(3,n,(i,j,u,v)=>{const p=arch(0,X0+.2,v);return[p[0],p[1]*u,zc+(p[2]-zc)*u,p[1]*u,p[2]*u,.4,.5]},null,true);S.sheet(3,n,(i,j,u,v)=>{const p=arch(.7,X0,v);return[p[0],p[1]*u,zc+(p[2]-zc)*u,p[1]*u,p[2]*u,.8,.7]},null,false);
+    put(S,-201,0,zc,-Math.PI/2,0,0,b=>fighter(b,{}));box(-201.5,4.3,zc-11.2,12.5,4.3,1);box(-201.5,4.3,zc+11.2,12.5,4.3,1);box(X0,4,zc,.7,4,11);
+    // crew building: door towards the jets
+    const cx=-205,cz=6255.5;S.mat(L.CONC,.84).col(.34,.335,.31);S.box(cx,0,cz,18,4.1,9,{b:.05});S.mat(L.PANEL,.7,.1).col(.11,.12,.10);S.box(cx,4.1,cz,18.6,.28,9.6);S.box(cx,4.38,cz-1,5,.9,3);S.box(-200,2.75,6260.7,3.2,.14,1.7);metal(S,.3);S.beam([-201.4,0,6261.4],[-201.4,2.75,6261.4],.08);S.beam([-198.6,0,6261.4],[-198.6,2.75,6261.4],.08);
+    S.mat(L.CLOTH,.5,.1).col(.045,.065,.055);S.box(-200,0,6260.02,1.5,2.35,.1);S.mat(L.GLASS,.15,0,.022).col(1,.74,.42);S.box(-200,1.45,6260.08,.5,.6,.06);for(const x of[-211.5,-208.6,-205.7])S.box(x,1.5,6260.02,2.1,1.1,.08);S.mat(L.PANEL,.6).col(.55,.17,.03);S.box(-205,3.25,6260.03,8.2,.42,.06);S.mat(L.PANEL,.6).col(.6,.58,.5);for(let i=0;i<7;i++)S.box(-208.1+i*1.03,3.36,6260.07,.55,.2,.05);
+    box(cx,2.1,cz,9,2.1,4.5,0,'building');lamps.push({x:-200,y:2.66,z:6261,r:.09,c:WARM,I:40,halo:.18});lights.push({x:-200,y:2.5,z:6261.8,I:120,radius:22,kind:1,size:.6});
+    bagsRow(S,-218,6249,-218,6262,6,1);bagsRow(S,-196,6248.6,-188,6248.6,4,2);barrier(S,-183,6252,.05);barrier(S,-179.6,6252.2,-.04);barrier(S,-176.2,6252,.08);box(-179.6,.5,6252,5.2,.5,.5);
+    const R=rng(5);crate(S,-194,6257.5,R);crate(S,-192.8,6257.1,R);crate(S,-193.5,6258.6,R);for(const[x,z]of[[-188.5,6256],[-187.8,6256.6],[-188.7,6256.9]])barrel(S,x,z,R);put(S,-176,0,6297,1.75,0,0,b=>tug(b));put(S,-187,0,6299.5,1.62,0,0,b=>truck(b,{kind:'fuel',det,c:[.16,.18,.12],len:9.4}));box(-187,1.6,6299.5,4.7,1.7,1.35);
+    for(const[x,z]of[[-172,6274],[-172,6288],[-152,6273.6],[-152,6288.4]])cone(S,x,z,R,false);cable(S,[[-176,.5,6296],[-173,.03,6293],[-170,.03,6287],[-166,.03,6284]]);
+    flood(S,-178,6303,2.1+Math.PI,{h:11,I:1000});flood(S,-146,6256,.35+Math.PI,{h:11,I:900})}
   // ---------- fence and things along it
   const Fe=sec('fence',2500);sectors[sectors.length-1].cast=false;fence(Fe,[[-985,6786],[586,6786],[586,3414],[-985,3414],[-985,6786]],low?16:4.5,3,null);
   // people came this way: cars left on the forecourt behind the terminal
@@ -129,4 +141,4 @@ export function buildScene(ctx){const det=ctx.q.detail>1?1:ctx.q.detail>0?.8:.4,
   fitColliders(sectors,colliders);
   // title screen cameras: absolute position and target, vertical fov for landscape
   const views=[{name:'behind the left wing',X:-15,Z:6272,y:1.5,tx:4,tz:6215,ty:3.4,fov:50},{name:'nose, floodlit',X:13,Z:6231,y:1.2,tx:-3,tz:6262,ty:4,fov:50}];
-  return{sectors:sectors.filter(s=>s.batch.i),colliders,fires,lights,lamps,scorch,near:near.slice(0,4),gain:1,views}}
+  return{sectors:sectors.filter(s=>s.batch.i),colliders,fires,lights,lamps,scorch,near:[...near.slice(0,4),...near.slice(-2)],gain:1,views}}

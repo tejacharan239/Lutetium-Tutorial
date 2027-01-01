@@ -81,6 +81,7 @@ export function createMissions(ctx,R){
   M.play=(what,o={})=>{roam=what==='free';let m;if(what==='free'){m=null}else m=typeof what==='number'?make(CAMPAIGN[what],{n:what,...o}):make(what.def||what,o);
     pending=m||'free';check=null;after=null;M.card=null;const s=m?o.spawn||spawnOf(m):o.air?ctx.AIR_SPAWN:SPAWN;ctx.start(s);const w=o.wx??(m?m.def.wx:undefined);if(w!==undefined)ctx.weather.set(w);return m};
   /** From the start of the stage that went wrong, in the air near it, with full stores. */
+  M.planned=()=>pending;
   M.retry=()=>{if(isDuel(sheet)){const d=sheet.def.duel;return M.duel(d.opp,d.fight)}if(!check)return roam?M.play('free',{air:true}):M.again();const c=check;M.play(c.def?c:'free',{...c,tries:c.tries+1,t:c.t+15})};
   M.again=()=>{if(isDuel(sheet))return M.retry();if(sheet&&sheet.n>=0)M.play(sheet.n);else if(sheet)M.play({def:sheet.def},{seed:sheet.seed,air:true});else M.play(M.next)};
   // ---- dogfights: a sheet made on the spot, another place and another sky every time

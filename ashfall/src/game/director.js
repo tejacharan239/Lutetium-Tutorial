@@ -22,7 +22,7 @@ export function createDirector(ctx){const on=!ctx.params.has('dev')||ctx.params.
   D.skip=()=>{if(shots&&t+i*2>.35)end()};
   const clock=()=>{const m=310+(ctx.weather.time%540)/540*190;return`${String(Math.floor(m/60)).padStart(2,'0')}:${String(Math.floor(m%60)).padStart(2,'0')}`};
   let title=null,seen='';/* a restart does not show the opening again */function card(over,title,line){root.innerHTML=`<div class="t"><small>${over}</small><h1>${title}</h1><p>${line}</p></div>`}
-  ctx.events.on('begin',()=>{end();kill=null;const M=ctx.rules.missions,m=M.cur;if(!on||m&&(m.stage>0||m.tries>0||m.id===seen))return;seen=m?.id;const s=jet(),X=ctx.absX(s.position.x),Z=ctx.absZ(s.position.z),d=ctx.world.district?.(X,Z)?.name||'ASKE';
+  ctx.events.on('begin',()=>{end();kill=null;const M=ctx.rules.missions,m=M.cur;if(!on||ctx.scramble?.on||m&&(m.stage>0||m.tries>0||m.id===seen))return;seen=m?.id;const s=jet(),X=ctx.absX(s.position.x),Z=ctx.absZ(s.position.z),d=ctx.world.district?.(X,Z)?.name||'ASKE';
     title=()=>card(m?m.def.duel?'DOGFIGHT':m.n>=0?`MISSION ${m.n+1}`:'PATROL':'FREE PATROL',m?.title||'ASKE',`${d.toUpperCase()} &nbsp; ${clock()}`);
     begin(s.onGround?[WHEEL,TAIL]:[FLYBY,HERO,WING],{hold:true,name:'intro'})});
   // the kill that decides the mission
