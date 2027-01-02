@@ -2,7 +2,7 @@
 // {A} {B} are places found on the map at the start of the mission. Texts are what the player reads while flying: short.
 // say: [speaker, line]. T = Aske Tower. Parameters of the parts: parts.js. jet: enemy fighters (src/bandit); they get milder after every loss.
 const T='TOWER',R1='RELIEF ONE',ST='FIELD HOSPITAL',FE='FERRY',YOU='KESTREL';
-export const ACTS=['THE LAST JET','OPEN THE ROADS','FIRST LIGHT'];
+export const ACTS=['THE LAST JET','OPEN THE ROADS','FIRST LIGHT','SPECIAL FLIGHTS'];
 const noHits={text:'TAKE NO DAMAGE',ok:s=>!s.hits},HOME={do:'home',text:'FLY LOW OVER THE RUNWAY',why:'IT REARMS AND REPAIRS THE JET'};
 export const CAMPAIGN=[
 {id:'c1',act:0,title:'THE LAST JET',level:0,wx:0,start:'runway',par:[50,85],
@@ -104,12 +104,63 @@ export const CAMPAIGN=[
   {do:'guard',asset:'ferry',short:'FERRY',tag:'FERRY',text:'PROTECT THE FERRY TO THE OPEN SEA',why:'THIS IS EVERYTHING THEY HAVE LEFT',fail:'THE FERRY WAS SUNK',lowSay:'WE ARE HIT AND TAKING WATER. STAY WITH US!',say:[[FE,'LINES ARE OFF. WE ARE MOVING.']],
    waves:[{at:.02,air:2},{at:.27,air:2,side:-1,say:[[T,'TWO MORE, OTHER SIDE.']]},{at:.52,air:2,guard:1,say:[[FE,'LOOK OVER THE BAY. THE SUN IS COMING UP.'],[T,'THREE MORE. HOLD ON, KESTREL.']]},{at:.76,air:1,wing:1,jet:[{style:'veteran',skill:.35,missiles:1,flares:2,name:'FIGHTER'}],say:[[T,'LAST TWO. ONE IS A FIGHTER. THIS IS IT.'],['SPARROW','KESTREL, SPARROW. THEY FIXED THE SECOND JET. I AM RIGHT BESIDE YOU.']]}]},
   {do:'land',text:'COME HOME. LAND',why:'IT IS OVER',say:[[FE,'OPEN SEA. ALL SIX HUNDRED. THANK YOU, KESTREL.'],[T,'IT IS OVER. NOTHING ON THE RADAR. BRING HER HOME.']]}],
- end:[[T,'WELCOME HOME, KESTREL. LOOK AT THAT MORNING.']]}];
+ end:[[T,'WELCOME HOME, KESTREL. LOOK AT THAT MORNING.']]},
+// ---- special flights: nothing to shoot at. Open from the start (act 3); the menus offer one after every mission of the campaign.
+{id:'s1',act:3,title:'FIREBREAK',level:0,wx:330,start:'air',par:[120,175],places:{A:[['port','stadium','station','interchange','tanks'],{min:2200,max:6800,open:true}]},
+ brief:'Four fires are eating their way through the streets at {A}, and the fire brigade has no water. Skim the bay to fill the tank, then drop it on the flames.',
+ bonus:{text:'NOT A SCRATCH ON THE JET',ok:s=>!s.scrapes&&!s.hits},
+ stages:[{do:'douse',at:'A',n:4,time:230,text:'PUT OUT THE FIRES AT {A}',why:'ONE TANK IS ENOUGH FOR TWO FIRES',say:[[T,'KESTREL, WE PUT A WATER TANK UNDER THE JET. SKIM THE WATER, BELOW 20 METRES, AND IT FILLS ITSELF.'],[T,'THEN LOW OVER A FIRE, AND DROP WITH {FLR}. THE RING SHOWS WHERE IT LANDS.']],beats:[{got:2,say:[[T,'HALF OF THEM OUT. ANOTHER TANK AND WE SAVE THE STREET.']]}]},{...HOME,say:[[T,'THE FIRES ARE OUT. THEY ARE WAVING AT YOU DOWN THERE.']]}],
+ end:[[T,'THE WHOLE STREET STILL STANDS. GOOD FLYING.']]},
+
+{id:'s2',act:3,title:'THE HEART',level:0,wx:205,start:'runway',par:[90,118],places:{A:[['park','cathedral','station','stadium'],{min:4200,max:8500,open:true}]},assets:{hospital:'hospital'},
+ brief:'A girl at the field hospital has less than three minutes. The donor heart is on board. Fly fast, but turn gently: the heart cannot take hard turns.',
+ bonus:{text:'HEART ABOVE 90 %',ok:s=>s.hp>=.9},
+ stages:[{do:'takeoff',text:'TAKE OFF WITH THE HEART',why:'EVERY SECOND COUNTS',assets:['hospital'],say:[['DR. IDRIS','THE HEART IS IN THE BOX BEHIND YOUR SEAT. PLEASE, KESTREL, NO ACROBATICS.']]},
+  {do:'cargo',asset:'hospital',time:140,text:'BRING THE HEART TO THE HOSPITAL',why:'FAST, BUT WITHOUT HARD TURNS',say:[[T,'LAUNCHERS ON BOTH SIDES. STAY IN THE CORRIDOR WE MARKED FOR YOU.'],['DR. IDRIS','KEEP IT SMOOTH. THEN LOW AND SLOW OVER THE TENTS, AND DROP IT WITH {FLR}.']]}],
+ end:[['DR. IDRIS','WE HAVE IT. IT IS BEATING. THANK YOU, KESTREL.']]},
+
+{id:'s3',act:3,title:'FOLLOW ME',level:0,wx:120,start:'air',par:[170,215],assets:{relief:'transport'},
+ brief:'Relief Two lost its instruments, and burning oil has filled the sky with smoke. The pilot can only see you. Fly slowly in front and lead it to the runway.',
+ bonus:{text:'NO SMOKE IN ITS ENGINES',ok:s=>s.hp>=.99},
+ stages:[{do:'goto',asset:'relief',at:'relief',rad:1100,show:0,tag:'RELIEF TWO',text:'FIND RELIEF TWO OVER THE BAY',why:'IT IS CIRCLING BLIND',say:[['RELIEF TWO','KESTREL, WE HAVE NO COMPASS, NO HEIGHT, NOTHING. WE WILL DO WHATEVER YOU DO.']]},
+  {do:'lead',asset:'relief',columns:4,text:'LEAD RELIEF TWO ROUND THE SMOKE',why:'IT FOLLOWS YOU. STAY CLOSE IN FRONT',say:[['RELIEF TWO','WE SEE YOU! THROTTLE BACK, WE ARE SLOW. WE FOLLOW YOUR LIGHTS.'],[T,'KEEP IT AWAY FROM THE BLACK COLUMNS. SMOKE KILLS ITS ENGINES.']]},
+  {do:'home',text:'FLY LOW OVER THE RUNWAY',why:'SHOW IT THE WAY DOWN',say:[['RELIEF TWO','RUNWAY LIGHTS! I SEE THE RUNWAY!'],[T,'ONE LAST PASS ALONG THE RUNWAY, KESTREL. SHOW THEM WHERE IT IS.']]}],
+ end:[['RELIEF TWO','NINETY PEOPLE ON BOARD JUST STARTED TO CLAP.']]},
+
+{id:'s4',act:3,title:'THE COURIER',level:1,wx:62,start:'air',par:[120,165],places:{A:[['dam','lighthouse','power','wind','tanks','port'],{min:4200,max:9500}]},groups:{post:{ground:['radar','tank','convoy'],at:'A',rad:380,gap:26},chase:{air:2,ahead:2700,alt:260}},
+ brief:'A courier plane flies to their hidden base every evening. Nobody knows where that is. Follow it without being seen. Do not shoot it down.',
+ bonus:{text:'GET AWAY WITHOUT A SHOT',ok:s=>!s.shots},
+ stages:[{do:'shadow',at:'A',text:'FOLLOW THE COURIER UNSEEN',why:'BEHIND HIM, NOT TOO CLOSE, NOT TOO FAR',say:[[T,'THERE HE IS, RIGHT AHEAD. STAY BEHIND HIM WHERE HE CANNOT SEE YOU. WEAPONS COLD.']]},
+  {do:'goto',at:'post0',also:['post'],rad:420,alt:200,photo:true,show:12,tag:'PICTURE',low:'LOWER FOR THE PICTURE',text:'PHOTOGRAPH THE HIDDEN BASE',why:'ONE LOW PASS, BELOW 200 M',say:[[T,'NOW A PICTURE, QUICKLY, BEFORE THEY WONDER WHO YOU ARE.']]},
+  {do:'away',at:'post0',group:'chase',dist:4000,text:'GET OUT WITH THE PICTURE',why:'OUTRUN THEM. YOU DO NOT HAVE TO FIGHT',say:[[T,'THEY ARE AWAKE. FULL BOOST, OUT OF THERE!']]}],
+ end:[[T,'NOW WE KNOW WHERE THEY LIVE. THAT IS WORTH TEN JETS.']]},
+
+{id:'s5',act:3,title:'LOST AT SEA',level:0,wx:35,start:'air',par:[110,170],
+ brief:'A boat went down in the night. Four life rafts are drifting in the bay. They have a weak radio and a little orange smoke. Find them and mark them for the boats.',
+ bonus:{text:'ALL FOUR IN UNDER TWO MINUTES',ok:(s,m)=>m?m.t<120:false},
+ stages:[{do:'search',n:4,time:270,text:'FIND THE LIFE RAFTS',why:'THE SIGNAL GROWS WHEN YOU GET CLOSER',say:[[FE,'KESTREL, WE LOST SIGHT OF FOUR RAFTS. WE HEAR THEIR RADIO, BUT WE CANNOT SEE THEM.'],[T,'TURN UNTIL THE SIGNAL GROWS. OVER A RAFT, DROP A MARKER WITH {FLR}.']],beats:[{got:3,say:[[FE,'ONE LEFT. THERE ARE CHILDREN IN THAT ONE.']]}]}],
+ end:[[FE,'ALL FOUR. EVERYBODY IS ALIVE. YOU HAVE GOOD EYES, KESTREL.']]},
+
+{id:'s6',act:3,title:'RED LINE',level:0,wx:415,start:'air',par:[56,66],
+ brief:'The second jet is repaired, and Sparrow says it is faster than yours. Eleven rings across the city. Settle it.',
+ bonus:{text:'NOT A SCRATCH ON THE JET',ok:s=>!s.scrapes},
+ stages:[{do:'race',n:11,pace:229,text:'BEAT SPARROW THROUGH THE RINGS',why:'A MISSED RING COSTS YOU TIME',say:[['SPARROW','LOSER REFUELS BOTH JETS. READY? GO!'],['SPARROW','BOOST ON THE STRAIGHTS, OFF IN THE TURNS. I SHOULD NOT TELL YOU THAT.']],beats:[{got:6,say:[['SPARROW','HALF WAY. I CAN DO THIS ALL DAY.']]}]}],
+ end:[['SPARROW','FINE. FINE! I WILL GET THE FUEL HOSE.']]},
+
+{id:'s7',act:3,title:'THUNDERCLAP',level:0,wx:250,start:'air',par:[75,110],places:{A:[['stadium','park','interchange'],{min:3000,max:7000,open:true}],B:[['port','station','wheel','cathedral'],{min:2500,max:8000,open:true}],C:[['power','tanks','bridge','wind'],{min:2500,max:9000,open:true}]},
+ brief:'Swarms of tiny drones hang over the city, too many and too small for any missile. But they are light. Break the sound barrier right through them.',
+ bonus:{text:'ALL THREE IN UNDER 75 SECONDS',ok:(s,m)=>m?m.t<75:false},
+ stages:[{do:'boom',ats:['A','B','C'],time:190,text:'FLY THROUGH THE SWARMS FASTER THAN SOUND',why:'THE SHOCK WAVE KNOCKS THEM OUT OF THE SKY',say:[[T,'THREE SWARMS. MISSILES ARE USELESS. HIT THEM WITH YOUR SONIC BOOM.'],[T,'SAVE THE BOOST, THEN FULL POWER ON THE LAST THREE KILOMETRES, STRAIGHT THROUGH.']],beats:[{got:1,say:[[T,'HA! THEY ARE FALLING LIKE RAIN. NEXT ONE.']]}]}],
+ end:[[T,'EVERY WINDOW IN THE CITY RATTLED. NOBODY MINDS.']]}];
 
 // ---- free patrol: the same blocks, mixed. Each maker gets (r, level) and returns a mission sheet.
 const PLACE={open:true,min:1800,max:7500},GROUND=['tanks','port','stadium','interchange','park','power','wind','station'],AIR=['park','stadium','bridge','power','wheel','cathedral','station','interchange','port'];
 const mix=(r,a)=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 export const FREE={
+ fire:(r,l)=>({title:'FIREBREAK',par:[110,170],places:{A:[mix(r,['port','stadium','station','interchange','tanks']),{min:1800,max:6500,open:true}]},stages:[{do:'douse',at:'A',n:l>4?4:3,time:220,text:'PUT OUT THE FIRES AT {A}',why:'SKIM THE WATER TO FILL THE TANK',say:[[T,'NEW FIRES AT {A}. FILL THE TANK FROM THE BAY AND PUT THEM OUT.']]}]}),
+ rafts:(r,l)=>({title:'LOST AT SEA',par:[100,160],stages:[{do:'search',n:3,time:240,text:'FIND THE LIFE RAFTS',why:'THE SIGNAL GROWS WHEN YOU GET CLOSER',say:[[FE,'RAFTS IN THE WATER, KESTREL. WE HEAR THEM BUT WE CANNOT SEE THEM.']]}]}),
+ race:(r,l)=>({title:'RED LINE',par:[50,62],stages:[{do:'race',n:9,pace:222+Math.min(16,l*2),text:'BEAT SPARROW THROUGH THE RINGS',why:'A MISSED RING COSTS YOU TIME',say:[['SPARROW','REMATCH? NINE RINGS. GO!']]}]}),
+ swarm:(r,l)=>({title:'THUNDERCLAP',par:[65,100],places:{A:[mix(r,AIR),PLACE],B:[mix(r,GROUND),PLACE]},stages:[{do:'boom',ats:['A','B'],time:170,text:'FLY THROUGH THE SWARMS FASTER THAN SOUND',why:'THE SHOCK WAVE KNOCKS THEM DOWN',say:[[T,'TWO MORE SWARMS. SONIC BOOM, KESTREL.']]}]}),
  intercept:(r,l)=>({title:'INTERCEPT',par:[70,120],groups:{g:{jet:Array.from({length:l>4?2:1},(_,i)=>({style:l>5?'veteran':'rookie',skill:Math.min(.6,.04+l*.06-i*.1),missiles:l>3?1:0,flares:Math.min(3,2+(l>>2)),name:i?'FIGHTER 2':'FIGHTER'})),ahead:4600,alt:480}},stages:[{do:'kill',group:'g',text:l>4?'INTERCEPT TWO ENEMY FIGHTERS':'INTERCEPT THE ENEMY FIGHTER',why:'IT IS LOOKING FOR RELIEF FLIGHTS',say:[[T,'FAST CONTACT AHEAD, THAT IS A FIGHTER. TURN IN AND GET BEHIND IT.']]}]}),
  patrol:(r,l)=>({title:'AIR PATROL',par:[60,105],places:{A:[mix(r,AIR),{min:1500,max:6500,open:true}]},groups:{g:{air:Math.min(4,2+(l>>1)),at:'A',alt:290}},stages:[{do:'kill',group:'g',text:'SHOOT DOWN THE DRONES OVER {A}',why:'THEY ARE HUNTING RESCUE FLIGHTS',say:[[T,'DRONES OVER {A}. GO AND MEET THEM.']]}]}),
  strike:(r,l)=>({title:'LAUNCHER STRIKE',par:[65,115],places:{A:[mix(r,GROUND),PLACE]},groups:{g:{ground:l>4?['sam','sam','sam']:l>1?['sam','sam']:['sam'],at:'A',rad:500,gap:150},f:{ground:l>2?['aaa']:[],at:'A',rad:400}},stages:[{do:'kill',group:'g',also:['f'],text:l>1?'DESTROY THE LAUNCHERS AT {A}':'DESTROY THE LAUNCHER AT {A}',why:'STAY BELOW 100 M UNTIL YOU ARE CLOSE',say:[[T,'NEW LAUNCHER ACTIVITY AT {A}. GO IN LOW.']]}]}),

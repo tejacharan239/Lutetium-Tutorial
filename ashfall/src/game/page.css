@@ -76,3 +76,4 @@ footer{position:absolute;right:var(--sr);bottom:var(--sb);display:flex;flex-wrap
 /* ---- before take-off: on foot, boarding, taxi */
 #board,#skipW{display:none;position:absolute;z-index:3;text-shadow:none}[data-mode=fly][data-step] #skipW{display:grid;right:var(--sr);top:calc(var(--st) + 54px);height:44px;padding:0 14px;background:#0b1118b3;font-size:13px}[data-mode=fly][data-step=walk] #board:not([hidden]){display:flex;align-items:center;gap:10px;left:50%;bottom:max(13%,90px);transform:translateX(-50%);height:58px;padding:0 26px;border-radius:29px;background:var(--ember);color:#160b04;font-size:17px;white-space:nowrap;animation:hot .7s infinite alternate}#board:active{transform:translateX(-50%) scale(.97)}
 [data-step=walk] #pads>button,[data-step=walk] #thr,[data-step=board] #pads>*{display:none!important}[data-step=taxi] #pads>button:not(#tBoost){display:none!important}
+@media(max-height:480px){[data-card] #chip{display:none}}

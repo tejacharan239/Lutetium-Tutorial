@@ -11,6 +11,7 @@ export function drawObjective(g,m,x,y,w,t){const s=m.text+(m.total>1?`  ${m.got}
   if(full){y+=4;g.font=`700 14px ${FONT}`;g.fillStyle=fresh?'#ffb27d':cream;for(const l of O.L){y+=16;g.fillText(l,x+9,y-4)}g.font=`500 13px ${FONT}`;g.fillStyle='#f6efe2d0';for(const l of O.N){y+=15;g.fillText(l,x+9,y-4)}}
   else{y+=18;g.font=`700 13px ${FONT}`;g.fillStyle='#f6efe2c8';g.fillText(fit(g,s,w-12-(big?44:0)),x+9,y-5)}
   if(big){if(full){y+=19;g.font=`700 17px ${FONT}`;g.fillStyle=warn?'#ff7a5c':'#ffb27d';g.fillText(big,x+9,y-4)}else{g.textAlign='right';g.font=`700 15px ${FONT}`;g.fillStyle=warn?'#ff7a5c':'#ffb27d';g.fillText(big,x+w,y-5);g.textAlign='left'}}
+  if(m.meter){const e=m.meter,bw=Math.min(w-12,150);y+=15;g.shadowBlur=5;g.font=`700 12px ${FONT}`;g.fillStyle=e.bad?'#ff7a5c':'#a6f0da';g.fillText(e.label,x+9,y-3);y+=8;g.fillStyle='#f6efe238';g.fillRect(x+9,y-6,bw,5);g.fillStyle=e.bad?'#ff5a3c':'#8fe6cd';g.fillRect(x+9,y-6,bw*Math.max(0,Math.min(1,e.v)),5)}
   g.shadowBlur=0;g.fillStyle='#ff641c';g.fillRect(x,y0+3,2.5,y-y0-2);return y+2}
 /** Radio: the same column, the speaker in mint, without a box. */
 export function drawRadio(g,r,x,y,w){const lh=16;g.font=`700 13.5px ${FONT}`;const s=r.who+'  '+r.text;if(F.s!==s||F.w!==w){F.s=s;F.w=w;F.L=wrap(g,s,w-12)}

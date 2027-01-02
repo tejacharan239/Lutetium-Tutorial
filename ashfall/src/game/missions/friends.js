@@ -53,9 +53,14 @@ function campMesh(){const M=new Mesh3();M.box(0,.12,0,24,.16,24,WHITE);M.box(0,.
 function depotMesh(){const M=new Mesh3();for(const x of[-15,0,15]){const n=16,R=6,H=9;for(let k=0;k<n;k++){const a=k/n*6.2832,b=(k+1)/n*6.2832,A=[x+Math.cos(a)*R,0,Math.sin(a)*R],B=[x+Math.cos(b)*R,0,Math.sin(b)*R],na=[Math.cos(a),0,Math.sin(a)],nb=[Math.cos(b),0,Math.sin(b)],C=[B[0],H,B[2]],D=[A[0],H,A[2]];M.tri(A,C,B,WHITE,na,nb,nb);M.tri(A,D,C,WHITE,na,na,nb);M.tri(D,[x,H+1,0],C,PALE)}}
   for(const s of[-1,1]){M.box(0,.6,s*10,48,1.2,.5,GREY);M.box(s*24,.6,0,.5,1.2,20,GREY)}M.box(17,1.6,14,6,3.2,4,BUFF,GREY);return M.build()}
 
+// The courier: a small twin-engined plane, dark, nose -z
+function courierMesh(){const M=new Mesh3(),C=[.10,.11,.12],D=[.05,.055,.06];M.loft(0,[[-8.6,-.2,.15,.15],[-7.6,-.1,.75,.7],[-5,.1,1.15,1.2],[2.5,.1,1.15,1.15],[6,.5,.6,.6],[8.6,.9,.15,.2]],12,(u,i)=>i===1&&u>.12&&u<.38?DARK:C);
+  for(const s of[-1,1]){M.wing([s*.9,-.3,-2.6,3.2,.4],[s*9.6,.5,-1.2,1.3,.15],C);M.loft(s*3.4,[[-4.4,-.1,.3,.3],[-3.6,-.1,.62,.62],[.4,-.1,.5,.5],[1.6,0,.2,.2]],8,D);M.wing([0,1,6.2,2,.18],[s*3.3,1.2,7,1,.1],C)}M.wing([0,1,5.2,3.2,.25],[0,4,7.4,1.5,.14],C,true);M.box(0,2.1,6.9,.3,.5,1.5,RED);return M.build()}
+
 const KIND={ // hp is 0..1; `loss` = share a single missile takes
   transport:{mesh:transportMesh,r:9,loss:.13,boom:26,lift:4.6,lights:[[-24.5,2.3,2],[24.5,2.3,2],[0,12,24],[0,-3,0]]},
   ferry:{mesh:ferryMesh,r:12,loss:.085,boom:24,lift:0,lights:[[0,14.8,-8.4],[-6.6,4,24],[6.6,4,24]]},
+  courier:{mesh:courierMesh,r:5,loss:.3,boom:14,lift:1.5,lights:[[-9.6,.5,-.6],[9.6,.5,-.6],[0,3.9,8]]},
   hospital:{mesh:campMesh,r:15,loss:.1,boom:18,lift:0,lights:[]},
   depot:{mesh:depotMesh,r:15,loss:.1,boom:34,lift:0,lights:[]}};
 
@@ -67,7 +72,7 @@ export function createFriends(ctx){
     const A={kind,K,object,lamps,position:new THREE.Vector3(),velocity:new THREE.Vector3(),radius:K.r,alive:false,used:false,X:0,Z:0,y:0,h:0,bank:0,pit:0,speed:0,want:0,hp:1,loss:K.loss,hitT:-9,arrived:false,go:true,path:null,at:0,fires:[],trail:null,friendly:true,heat:.9,len:0,s:0,
       onHit(d=140,info){if(!A.alive)return;A.hp=Math.max(0,A.hp-A.loss*Math.min(1,d/140));A.hitT=ctx.rules?.time??0;ctx.events.emit('friendHit',{kind,hp:A.hp});
         if(A.fires.length<3&&d>60&&kind!=='transport'){const f=ctx.smoke.addFire?.({parent:object,x:(A.fires.length-1)*9,y:kind==='depot'?9:3,z:(A.fires.length-1)*-7,size:4,smoke:true});if(f)A.fires.push(f)}
-        if(A.hp<=.001){A.hp=0;A.alive=false;ctx.physics.explode?.({pos:A.position.clone(),size:K.boom,power:2,kind:'vehicle',owner:'hostile',vel:A.velocity.clone().multiplyScalar(.6)});if(kind==='transport'||kind==='ferry')object.visible=false}}};
+        if(A.hp<=.001){A.hp=0;A.alive=false;ctx.physics.explode?.({pos:A.position.clone(),size:K.boom,power:2,kind:'vehicle',owner:'hostile',vel:A.velocity.clone().multiplyScalar(.6)});if(kind==='transport'||kind==='ferry'||kind==='courier')object.visible=false}}};
     return pool[kind]=A}
   function place(A){A.position.set(ctx.sceneX(A.X),A.y+(A.kind==='hospital'||A.kind==='depot'?3:A.kind==='ferry'?5:0),ctx.sceneZ(A.Z));const o=A.object;o.position.set(A.position.x,A.y,A.position.z);o.rotation.set(A.pit,A.h,A.bank)}
   function hide(A){A.alive=A.used=false;A.object.visible=false;A.trail?.stop?.();A.trail=null;for(const f of A.fires)f.remove?.();A.fires.length=0}

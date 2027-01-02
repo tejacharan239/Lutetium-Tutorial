@@ -3,6 +3,7 @@ import {emitter} from './core/events.js';
 import {pickTier,renderRatio,outputRatio} from './core/quality.js';
 import {createAutoscale} from './core/autoscale.js';
 import {createTuner} from './core/tuner.js';
+import {createHeat} from './core/heat.js';
 import {createWeather} from './core/weather.js';
 import {SPAWN,AIR_SPAWN,TILE} from './core/map.js';
 import {createWorld} from '#world';
@@ -108,13 +109,13 @@ const warmB=()=>{const j=ctx.jet.state;ctx.events.emit('crash',{pos:new THREE.Ve
 const warmEnd=t=>{ctx.weather.time=t;ctx.timeScale=1;ctx.reset(SPAWN)};
 /** The same without waiting, for tests. */
 ctx.warm=()=>{const t=ctx.weather.time,x=warmA();ctx.draw();ctx.advance(1/30);ctx.draw();warmB();ctx.draw();ctx.advance(1/30);ctx.draw();x();warmEnd(t)};
-function run(){let last=performance.now(),sharp=!!ctx.cut.sharp,busy=false;
-  const loop=t=>{requestAnimationFrame(loop);const ms=t-last;if(ctx.cut.pace&&ms<25&&ctx.mode==='fly')return;last=t;if(ctx.mode==='pause'||document.hidden){auto.pause();return}
+function run(){let last=performance.now(),sharp=!!ctx.cut.sharp,busy=false,half=false;const heat=ctx.heat=createHeat();
+  const loop=t=>{requestAnimationFrame(loop);const ms=t-last;if((ctx.cut.pace||half)&&ms<25&&ctx.mode==='fly')return;last=t;if(ctx.mode==='pause'||document.hidden){auto.pause();return}
     const fit=ctx.mode==='fly'&&!ctx.director.live&&!ctx.scramble.on,was=busy;busy=tuner.frame(ms,q.touch&&auto.floor&&!auto.capped&&ms>18.5,fit);if(busy&&!was)ctx.rules.addToast('TUNING GRAPHICS',0);if(sharp!==!!ctx.cut.sharp){sharp=!!ctx.cut.sharp;resize()}
-    if(busy)auto.pause();else{const to=auto.frame(ms);if(to!==null)ctx.setScale(to)}
+    if(busy||half)auto.pause();else{const to=auto.frame(ms);if(to!==null)ctx.setScale(to)}
     // still slow at the smallest resolution: start one tier lower next time and say so
     if(auto.slow===8&&!localStorage.ashQuality){const o=['low','medium','high','ultra'],i=o.indexOf(q.name);if(i>0&&localStorage.ashAuto3!==o[i-1]){localStorage.ashAuto3=o[i-1];ctx.rules.addToast('RUNNING SLOW   LOWER GRAPHICS IN SETTINGS',0)}}
-    const t0=performance.now();ctx.advance(Math.min(.05,ms/1000));ctx.draw();ctx.sync.perf.cpu(performance.now()-t0)};
+    const t0=performance.now();ctx.advance(Math.min(.05,ms/1000));ctx.draw();const cpu=performance.now()-t0;ctx.sync.perf.cpu(cpu);if(q.touch&&fit&&!busy)half=heat.frame(ms,cpu)};
   requestAnimationFrame(loop);
 }
 async function begin(){const t=ctx.weather.time;ctx.loading=true;

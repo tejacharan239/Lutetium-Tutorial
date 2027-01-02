@@ -5,11 +5,13 @@ import {HALF,RUNWAY} from '../../core/map.js';
 import {clamp} from '../../core/rng.js';
 import {BASE} from './places.js';
 import {fight} from './fight.js';
+import {FLIGHTS} from './flights.js';
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),pct=(n,cache={})=>k=>cache[k]??=`${n} ${k} %`;
 const over=(S,y=120)=>{const j=S.jet;return Math.abs(S.X-RUNWAY.X)<220&&S.Z<RUNWAY.Z0&&S.Z>RUNWAY.Z1&&(j.onGround||j.position.y<y)};
 const COARSE=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
 
 export const PARTS={
+  ...FLIGHTS,
   /** Fighters against fighters: missions/fight.js. */
   fight,
 

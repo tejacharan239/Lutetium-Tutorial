@@ -69,7 +69,8 @@ export function createRules(ctx){
       while(gunAcc>=1&&n++<4){gunAcc--;P.fireGun((j.gunMuzzle?j.gunMuzzle.clone():new THREE.Vector3(0,.3,-7)).applyQuaternion(j.quaternion).add(j.position),dir,j.velocity)}R.firing=true;R.fireT=R.time}else{R.firing=false;gunAcc=0}
     if(R.hold);else if(I.missile&&R.missiles>0&&!(R.lock&&R.lockT>=1))R.addToast(R.lock?'LOCKING':'NO LOCK',0);
     else if(I.missile&&R.missiles>0){R.missiles--;const py=j.pylons?.[R.missiles%j.pylons.length],m=(py?py.clone():new THREE.Vector3(3,-.6,0)).applyQuaternion(j.quaternion).add(j.position);P.fireMissile({pos:m,vel:j.velocity.clone(),quat:j.quaternion.clone(),target:R.lockT>=1?R.lock:null,owner:'player'});ctx.events.emit('missileLaunch',{owner:'player',pos:m})}
-    if(I.flare&&R.flares>0){R.flares--;for(let i=0;i<5;i++)P.addFlare?.({pos:j.position.clone(),vel:j.velocity.clone().multiplyScalar(.75).add(new THREE.Vector3((i-2)*12,-10+Math.abs(i-2)*3,0))});ctx.events.emit('flare',{})}}
+    if(I.flare&&R.missions.act?.());
+    else if(I.flare&&R.flares>0){R.flares--;for(let i=0;i<5;i++)P.addFlare?.({pos:j.position.clone(),vel:j.velocity.clone().multiplyScalar(.75).add(new THREE.Vector3((i-2)*12,-10+Math.abs(i-2)*3,0))});ctx.events.emit('flare',{})}}
   // ---- the flip, and the enemy it is for
   const mine=t=>{for(const k of R.missions.markers)if(k.target===t)return true;return false};
   /** The enemy to come out facing: marked and near first, drones before ground targets. Those already ahead do not count. */

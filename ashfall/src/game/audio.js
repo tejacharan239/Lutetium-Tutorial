@@ -28,6 +28,7 @@ export function createAudio(ctx){let ac,out,noise,eng,music=null,A={muted:localS
   E.on('touchdown',()=>{for(const p of[-.5,.5])burst({f0:2400,f1:500,t:.4,v:.45,type:'bandpass',q:4,pan:p});burst({f0:200,f1:40,t:.5,v:.6})});
   E.on('gear',()=>{burst({f0:500,f1:300,t:1.6,v:.12,type:'bandpass',q:6});burst({f0:240,f1:60,t:.18,v:.4,delay:1.7})});
   E.on('footstep',e=>burst({f0:700+Math.random()*300,f1:120,t:.07,v:.07+.03*e.v,type:'bandpass',q:1.2,pan:(Math.random()-.5)*.3}));E.on('canopy',()=>{burst({f0:420,f1:90,t:.25,v:.5});burst({f0:2600,f1:500,t:.5,v:.12,type:'bandpass',q:2,delay:.05})});
+  E.on('ping',e=>beep(520+700*e.v,.07,.03+.03*e.v,520+700*e.v));
   E.on('hit',()=>beep(1900,.045,.05,1500));
   E.on('targetDestroyed',()=>beep(420,.2,.06,840));
   // ---- fighters: rounds that strike your own jet, their gun heard from a distance, the roar of one passing close by
