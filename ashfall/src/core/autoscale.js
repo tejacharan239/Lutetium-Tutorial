@@ -27,7 +27,7 @@ export function createAutoscale({min=.6,start=1,window=45,quick=15,probeWindow=2
       const to=Math.max(min,scale*Math.max(.65,Math.min(.93,Math.sqrt((cap||15.8)*.985/m))));probe={dir:-1,ms:m,from:scale};return set(to)}
     slow=0;if(scale<1&&++good>=raiseWait){good=0;probe={dir:1,ms:m,from:scale};return set(scale*1.08)}
     return null}
-  return{get scale(){return scale},get slow(){return slow},
+  return{get scale(){return scale},get floor(){return scale<=min+.001},get slow(){return slow},
     /** 0: all effects. 1: resolution is well down, redraw shadows and clouds less often. 2: at the bottom and still late, drop ambient occlusion too. */
     get level(){return level},get capped(){return cap>0},
     pause(){buf=[];skip=8},

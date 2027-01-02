@@ -123,8 +123,8 @@ function packedWorks(renderer){const gl=renderer.getContext();try{const a=new TH
   const ok=gl.getError()===0&&Math.abs(px[0]-143)<6&&Math.abs(px[1]-96)<6&&Math.abs(px[2]-48)<6;a.dispose();b.dispose();g.dispose();m.dispose();r.dispose();return ok}catch(e){console.warn('packed colour test',e);return false}}
 
 export function createPipeline(ctx,light){const{renderer,scene,camera,q}=ctx;
-  const ask=ctx.params?.get('msaa'),want=ask!==null&&ask!==undefined?+ask:q.msaa??(q.pixelRatio>1.5?2:4),drop=want>0&&msaaWorks(renderer,want,true),samples=want&&(drop||msaaWorks(renderer,want))?want:0,ssr=q.detail>0,tile=!!q.tile,packed=tile&&packedWorks(renderer);
-  const RT=(o={})=>new THREE.WebGLRenderTarget(4,4,{type:HF,depthBuffer:false,...o});
+  const ask=ctx.params?.get('msaa'),want=ask!==null&&ask!==undefined?+ask:q.msaa??(q.pixelRatio>1.5?2:4),drop=want>0&&msaaWorks(renderer,want,true),samples0=want&&(drop||msaaWorks(renderer,want))?want:0,ssr=q.detail>0,tile=!!q.tile,packed=tile&&packedWorks(renderer);
+  let samples=samples0;const RT=(o={})=>new THREE.WebGLRenderTarget(4,4,{type:HF,depthBuffer:false,...o});
   const rt=RT({depthBuffer:true,samples,depthTexture:new THREE.DepthTexture(4,4,THREE.UnsignedIntType)});rt.depthTexture.minFilter=rt.depthTexture.magFilter=THREE.NearestFilter;
   const post=packed?PACKED:{},two={format:THREE.RGFormat},rA=tile?null:RT(),rB=RT(post),ao1=q.ao?RT(two):null,ao2=q.ao?RT(two):null,ldr=RT({type:THREE.UnsignedByteType}),ldr2=RT({type:THREE.UnsignedByteType}),NB=6,dn=[],up=[];
   if(q.bloom)for(let i=0;i<NB;i++){dn.push(RT(post));if(i<NB-1)up.push(RT(post))}
@@ -149,14 +149,14 @@ export function createPipeline(ctx,light){const{renderer,scene,camera,q}=ctx;
     shift(dx,dz){// both remembered cameras move with the world
       const T=inv.makeTranslation(-dx,0,-dz);curVP.multiply(T);prevVP.multiply(T);curPos.x+=dx;curPos.z+=dz;prevPos.x+=dx;prevPos.z+=dz},
     cut(){prevPos.set(1e9,0,0);curPos.set(1e9,0,0);shutter=0;exCut=true},
-    render(){const fx=P.fx,W=ctx.weather;
+    render(){const fx=P.fx,W=ctx.weather,cut=ctx.cut;{const n=cut.msaa?0:samples0;if(n!==samples){samples=P.samples=n;rt.dispose();rt.samples=n}}
       const grade=()=>{// exposure and colour follow the weather: cold storm -> warm dawn -> neutral morning
         const g=mG.uniforms,w=W.sunI,storm=Math.min(1,Math.max(0,1-w*1.6-Math.max(0,W.ambient-.45)*1.4)),dawn=Math.min(1,w*1.3)*Math.min(1,Math.max(0,(13.5-W.sunElev)/6)),m=Math.max(0,1-storm-dawn),mix=(a,b,c)=>a*storm+b*dawn+c*m;
         g.uLo.value.set(mix(.90,.97,.97),mix(.99,.965,.975),mix(1.12,1.12,1.09));g.uHi.value.set(mix(1.0,1.025,1.012),1,mix(1.0,.965,.985));g.uSat.value=mix(1.04,1.24,1.24);g.uCon.value=mix(1.28,1.84,1.84);g.uWhite.value=mix(1.02,1.12,1.13);P.gradeExposure=mix(1.28,2.05,2.05);
         const t=ctx.time,dt=Math.max(0,Math.min(.25,t-exT));if(exCut||dt>0||exT<0){exT=t;mX.uniforms.tB.value=(dn[3]||rB).texture;mX.uniforms.tP.value=ex[exI].texture;mX.uniforms.uK.value=exCut?1:1-Math.exp(-dt*.7);mX.uniforms.uKey.value=mix(.135,.26,.28);exI^=1;pass(mX,ex[exI]);exCut=false}g.tE.value=ex[exI].texture};light.beforeRender();nf.set(camera.near,camera.far);tan.y=Math.tan(camera.fov*Math.PI/360)/camera.zoom;tan.x=tan.y*camera.aspect;
       renderer.setRenderTarget(rt);renderer.clear();renderer.render(scene,camera);if(drop&&samples)dropSamples(renderer,rt);
-      const ao=q.ao&&P.occlusion&&!(ctx.auto?.level>1);let s=rt;if(ao){pass(mAO,ao1);pass(mAB,ao2)}
-      const wet=ssr&&ctx.weather.wet>.02;if(ssr){const e=camera.matrixWorldInverse.elements;mSS.uniforms.uUp.value.set(e[4],e[5],e[6]);if(wet)pass(mSS,rs);else if(P._ssr){renderer.setRenderTarget(rs);renderer.clear()}P._ssr=wet}
+      const ao=q.ao&&!cut.ao&&P.occlusion&&!(ctx.auto?.level>1);let s=rt;if(ao){pass(mAO,ao1);pass(mAB,ao2)}
+      const wet=ssr&&!cut.refl&&ctx.weather.wet>.02;if(ssr){const e=camera.matrixWorldInverse.elements;mSS.uniforms.uUp.value.set(e[4],e[5],e[6]);if(wet)pass(mSS,rs);else if(P._ssr){renderer.setRenderTarget(rs);renderer.clear()}P._ssr=wet}
       mAM.uniforms.uOn.value.set(ao?1:0,wet?1:0);if(tile)s=src;else if(ao||wet){pass(mAM,rA);s=src}
       if(tile)src.smoke=ctx.smoke?.layer?.(D,res.x,res.y)||null; // drawn smaller and laid on by the atmosphere pass
       let out=ctx.atmos.composite(s,rB)||s;ctx.smoke?.draw(out,D);

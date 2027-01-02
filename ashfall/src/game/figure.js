@@ -43,6 +43,9 @@ export function createFigure(ctx,kind='pilot'){const{H,S}=load(),g=new THREE.Buf
       const f=Math.floor(ph*2+.08);if(f!==foot){foot=f;if(sp>.5)this.onStep?.(sp)}},
     /** On a ladder; u counts rungs. Opposite hand and foot move together. */
     climb(u){sample('idle',0,1,0,true);hh[1]=Math.sin(u*Math.PI)*.02;hh[0]-=.03;world();for(const[n,s,o]of[['Left',1,0],['Right',-1,1]]){const e=(u+o)%2,up=e<1?ss(0,1,e):1-ss(0,1,e-1),f=1-up;aim(n+'Arm',s*.20,-.25+.75*up,.92-.25*up);aim(n+'ForeArm',-s*.10,.55+.25*up,.75-.15*up);aim(n+'UpLeg',s*.14,-.95+.62*f,.28+.72*f);aim(n+'Leg',0,-1,.02-.62*f)}put();},
+    hip:hip.y-H.floor,
+    /** In the seat: right hand on the stick, left on the throttle. look: head turned, rad. */
+    sit(look=0,roll=0){sample('idle',0,1,0,true);hh[0]=hip.y;hh[1]=0;add('Hips',-.20,0,0);add('Head',.10,look,0);world();for(const[n,s]of[['Left',1],['Right',-1]]){aim(n+'UpLeg',s*.16,.16,.98);aim(n+'Leg',s*.04,-.55,.83);aim(n+'Arm',s*.26,-.90,.34);aim(n+'ForeArm',-s*(s>0?.02:.20)+roll*.1,-.02,.98)}put()},
     /** k 0..1: the hand comes up to the helmet. */
     salute(k,dt){this.gait(0,dt);if(k<=0)return;world();aim('RightArm',-.82,.12,.38,k);aim('RightForeArm',.50,.80,.10,k);put()}};
   fig.gait(0,0);return fig}

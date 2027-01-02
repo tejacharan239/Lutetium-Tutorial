@@ -57,3 +57,5 @@ Shared context as before: `ctx.THREE renderer scene camera q events mode time dt
 - `src/game/figure.js`: the people. Data `people/pilot.bin`, made by `people/bake.py`, sources in `people/CREDITS.md`.
 - `src/game/wash.js` (`ctx.wash`): spray, mist and wake of a low jet; the wake is drawn by the water shader (`uWk` in `world/mats.js`).
 - HUD text lives in a column at the left edge (`missions/hud.js`). Nothing but sights, markers and distances belongs in the middle.
+- `src/core/tuner.js` (`ctx.tuner`, `ctx.cut`): on a touch device that is still late at the smallest resolution, measures every effect in flight and leaves out the ones that cost most there. Renderers read the flags `ctx.cut.{sharp,smoke,refl,shadow,ao,rays,msaa,crowd,pace}`. Result: `localStorage.ashTune` (per build and tier) and the `perf` record. Checks: `node src/core/tuner.test.mjs`, `node dev/tune.mjs`.
+- `ctx.scramble.dress()` runs before every picture: the detailed pilot sits in the cockpit only when the camera is within 15 m.

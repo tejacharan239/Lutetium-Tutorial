@@ -137,7 +137,7 @@ export function createSmoke(ctx){
       for(const s of streaks){if(!s.on)continue;s.t+=dt;if(s.t>s.life||s.p.y<.5){s.on=false;s.tr.stop();continue}s.v.y-=9.8*dt;s.v.multiplyScalar(1-dt*.35);s.p.addScaledVector(s.v,dt);if(dt>0)s.tr.emit(s.p,s.v)}
       const c=camera.position,X=ctx.absX(c.x),Z=ctx.absZ(c.z);if(dt>0){if(last[0]===last[0]){vel.set(X-last[0],c.y-last[1],Z-last[2]).multiplyScalar(1/dt);if(vel.length()>700)vel.set(0,0,0)}last[0]=X;last[1]=c.y;last[2]=Z}
       const T=embers.uT.value;T.set(((X%110)+110)%110,((c.y%76)+76)%76,((Z%150)+150)%150);lighting();gather(dt);ribbons.update();sparks.update()},
-    layer(depth,w,h){if(!S||!sheets.ready&&warmL)return null;const all=!warmL,a=[plumes.mesh.visible,cards.mesh.visible];if(!all&&!a[0]&&!a[1])return null;const W=Math.max(8,Math.round(w*S)),H=Math.max(8,Math.round(h*S));if(layer.width!==W||layer.height!==H)layer.setSize(W,H);
+    layer(depth,w,h){if(!S||!sheets.ready&&warmL)return null;const all=!warmL,a=[plumes.mesh.visible,cards.mesh.visible];if(!all&&!a[0]&&!a[1])return null;const Z=ctx.cut.smoke?S*.62:S,W=Math.max(8,Math.round(w*Z)),H=Math.max(8,Math.round(h*Z));if(layer.width!==W||layer.height!==H)layer.setSize(W,H);
       cu.uDepth.value=depth;cu.uFull.value.set(W,H);cu.uNF.value.set(camera.near,camera.far);if(all){warmL=true;plumes.mesh.visible=cards.mesh.visible=true}
       const r=renderer,al=r.getClearAlpha();r.getClearColor(clr);r.setClearColor(0,0);r.setRenderTarget(layer);r.render(soft,camera);r.setClearColor(clr,al);plumes.mesh.visible=a[0];cards.mesh.visible=a[1];return layer},
     draw(rt,depth){const r=renderer,ac=r.autoClear;r.autoClear=false;cu.uDepth.value=depth;cu.uFull.value.set(rt.width,rt.height);cu.uNF.value.set(camera.near,camera.far);

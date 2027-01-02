@@ -46,7 +46,7 @@ export function createShafts(ctx,L,sky){
   for(const u of[sw.uD,mu.uD,mu.uZC,bu.uA])u.value=dummy;
   const S={warm(t){for(const p of[pS,pM,pB,pB2])p.render(r,t)},out:out[0],texture:out[0].texture,on:false,nf,tan,cam:mu.uCam,cp:mu.uCP,render(src){const c=ctx.camera,w=ctx.weather,W=Math.max(8,Math.ceil(src.width/DIV)),H=Math.max(8,Math.ceil(src.height/DIV));if(rt[0].width!==W||rt[0].height!==H)for(const t of[...rt,...out])t.setSize(W,H);
     nf.set(c.near,c.far);tan.y=Math.tan(c.fov*Math.PI/360)/c.zoom;tan.x=tan.y*c.aspect;mu.uCam.value.setFromMatrix4(c.matrixWorld);mu.uCP.value.setFromMatrixPosition(c.matrixWorld);
-    S.on=w.sunI>.01;if(!S.on)return;
+    S.on=w.sunI>.01&&!ctx.cut.rays;if(!S.on)return;
     V.copy(ctx.uniforms.uSunDir.value).transformDirection(c.matrixWorldInverse.copy(c.matrixWorld).invert());const front=Math.min(1,Math.max(0,(-V.z-.08)/.25));
     const j=ctx.jet?.state?.position;sw.uSkip.value=j&&ctx.jet.object?.visible!==false?Math.min(90,j.distanceTo(c.position)+14):3;
     if(front>0){sunUV.set(-V.x/V.z/tan.x*.5+.5,-V.y/V.z/tan.y*.5+.5);sw.uD.value=src.depthTexture;sw.uFirst.value=1;sw.uStep.value=1;pS.render(r,rt[0]);sw.uFirst.value=0;sw.uD.value=rt[0].texture;sw.uStep.value=6;pS.render(r,rt[1]);sw.uD.value=rt[1].texture;sw.uStep.value=36;pS.render(r,rt[0])}

@@ -192,10 +192,11 @@ vec3 turf(vec2 P,vec4 na,vec4 nb,vec4 nc){float g=tG(P*.55,1.82),t=smoothstep(.3
     rep(s,'fragmentShader','#include <normal_fragment_maps>',`vec2 D=normalize(uWind.xz+1e-3);float am=mix(.55,1.,gSea)*mix(.55,1.25,wind)*mix(.7,1.25,bg.r);
  vec2 w0=texture2D(tW,P/137.+D*uTime*.011).rg-.5,w1=texture2D(tW,P/41.-D.yx*uTime*.017).rg-.5,w2=texture2D(tW,P.yx/12.+D*uTime*.034).rg-.5,w3=texture2D(tW,P/3.3+D*uTime*.09).rg-.5;
  vec2 ww=(w0*.30*gSea+w1*.32+w2*.30*(1.-smoothstep(300.,1500.,dW))+w3*.22*(1.-smoothstep(50.,260.,dW)))*am*(1.-.4*smoothstep(400.,4000.,dW));if(uRain>.02&&dW<130.)ww+=ripple(P*1.1,uTime)*.34*uRain*(1.-smoothstep(60.,130.,dW));ww+=gWk.xy;normal=normalize((viewMatrix*vec4(ww.x,1.,ww.y,0.)).xyz);`);
-    rep(s,'fragmentShader','#include <aomap_fragment>',`{vec3 V=normalize(vViewPosition),rw=inverseTransformDirection(reflect(-V,normal),viewMatrix);rw.y=max(abs(rw.y),.012);vec2 rd=normalize(rw.xz);float sl=rw.y/max(length(rw.xz),1e-3),oc=0.,lt=0.,hh=0.,dd=45.;
+    rep(s,'fragmentShader','#include <aomap_fragment>',`{float ld=dot(reflectedLight.directDiffuse,vec3(.3,.59,.11));reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,vec3(1.12,.98,.80)*min(ld,.55),.85*min(1.,gWk.z*1.6));}{vec3 V=normalize(vViewPosition),rw=inverseTransformDirection(reflect(-V,normal),viewMatrix);rw.y=max(abs(rw.y),.012);vec2 rd=normalize(rw.xz);float sl=rw.y/max(length(rw.xz),1e-3),oc=0.,lt=0.,hh=0.,dd=45.;
  for(int i=0;i<${ctx.q.detail>0?7:5};i++){vec4 m=texture2D(tC,(P+rd*dd)/24576.+.5);float h=m.r*255.*2.-2.,k=smoothstep(-9.,4.,h-dd*sl);if(k>oc){oc=k;lt=m.g;hh=dd;}dd*=${ctx.q.detail>0?'1.62':'1.95'};}
  float F=(.02+.98*pow(1.-clamp(dot(normal,V),0.,1.),5.))*(1.-roughnessFactor);vec2 cc=vec2(atan(rd.y,rd.x)*hh/7.,sl*hh/4.);float wn=step(.84,fract(sin(dot(floor(cc),vec2(12.9898,78.233)))*43758.5453));
- vec3 wall=reflectedLight.indirectSpecular*.16+vec3(1.1,.62,.3)*lt*mix(.16,wn,.6)*(.25+.75*uNight)*F*1.6;reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,wall,oc);}`)});
+ vec3 wall=reflectedLight.indirectSpecular*.16+vec3(1.1,.62,.3)*lt*mix(.16,wn,.6)*(.25+.75*uNight)*F*1.6;reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,wall,oc);}`);
+    rep(s,'fragmentShader','#include <opaque_fragment>','outgoingLight*=min(1.,24./max(24.,max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b))));\n#include <opaque_fragment>')});
   water.userData.ownWet=true;
   const field=std({color:0x26331a,roughness:.95});
   // distant street lamps: one draw of points over the whole powered city

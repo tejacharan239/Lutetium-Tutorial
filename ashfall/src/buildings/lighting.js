@@ -55,7 +55,7 @@ export function createLighting(ctx){const{renderer,scene,camera,q}=ctx,U=ctx.uni
     const ox=ctx.origin.x,oz=ctx.origin.z,reach=Math.min(5200,340/Z.y);
     for(let i=0;i<lights.length;i++){const l=lights[i],u=l.userData,[r,ahead,every,K]=CFG[i],s=l.shadow;
       want.copy(camera.position).addScaledVector(fwd,ahead);if(i)want.y=Math.min(want.y,140);
-      const drift=Math.hypot(want.x-u.x,want.y-u.y,want.z-u.z);if(!force&&(frame+i)%(i&&ctx.auto?.level>0?every*2:every)&&drift<r*.25)continue;
+      const drift=Math.hypot(want.x-u.x,want.y-u.y,want.z-u.z);if(!force&&(frame+i)%(ctx.cut.shadow?every*4:i&&ctx.auto?.level>0?every*2:every)&&drift<r*.25)continue;
       // snap to whole texels of an absolute grid
       const t=2*r/u.sz;c.copy(want);c.x+=ox;c.z+=oz;const x=c.dot(X),y=c.dot(Y);c.copy(want).addScaledVector(X,Math.round(x/t)*t-x).addScaledVector(Y,Math.round(y/t)*t-y);
       const D=(K||reach)+r*1.2;u.x=want.x;u.y=want.y;u.z=want.z;u.t=c.clone?u.t?.copy(c)??c.clone():c;u.D=D;u.dir=(u.dir||new V()).copy(Z);s.camera.far=D+r*(i?1.6:2.6);s.camera.updateProjectionMatrix();s.bias=-(.20+r*.0022)/s.camera.far;s.needsUpdate=true}

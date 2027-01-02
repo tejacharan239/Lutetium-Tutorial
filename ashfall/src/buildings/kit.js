@@ -226,8 +226,8 @@ export function createKit(ctx,mats,lattice){
     update(cam){if(job){const e=performance.now()+1.2;let r;do{r=job.g.next();if(!r.done)job.slot=r.value}while(!r.done&&performance.now()<e);if(r.done){dropFar(job.t);job=null}}
       else for(let n=0;n<4&&queue.length;n++){// at most one full tile, or a few distant ones
         let i=n?queue.findIndex(t=>t.lod!==0):queue.findIndex(t=>t.lod===0);if(i<0){if(n)break;i=0}const t=queue.splice(i,1)[0];if(t.lod===0){if(!used.has(t))job={t,g:fill(t),slot:null};break}dropFar(t);addFar(t)}
-      for(const C of cells.values()){if(C.dirty||C.fresh.length)rebuild(C);const x=cam.x-C.X+ctx.origin.x,z=cam.z-C.Z+ctx.origin.z,B=C.box4,dx=Math.max(0,B[0]-x,x-B[1]),dz=Math.max(0,B[2]-z,z-B[3]);C.trim.mesh.visible=C.trim.n>0&&dx*dx+dz*dz+cam.y*cam.y<TRIM*TRIM}
-      for(const S of used.values()){const p=S.tile.group.position,dx=Math.max(0,Math.abs(cam.x-p.x)-200),dy=Math.max(0,cam.y-150),dz=Math.max(0,Math.abs(cam.z-p.z)-200),d=Math.sqrt(dx*dx+dy*dy+dz*dz);const B=S.box.mesh,Y=S.cyl.mesh;
-        B.count=d<nearR?S.box.n:d<midR?S.nBox:0;Y.count=d<midR?S.nCyl:0;S.close=d<130;B.visible=B.count>0;Y.visible=Y.count>0;B.castShadow=S.cb=d<castR;Y.castShadow=S.cy=q.detail>0&&S.cb}
+      for(const C of cells.values()){if(C.dirty||C.fresh.length)rebuild(C);const x=cam.x-C.X+ctx.origin.x,z=cam.z-C.Z+ctx.origin.z,B=C.box4,dx=Math.max(0,B[0]-x,x-B[1]),dz=Math.max(0,B[2]-z,z-B[3]);C.trim.mesh.visible=C.trim.n>0&&dx*dx+dz*dz+cam.y*cam.y<TRIM*TRIM*(ctx.cut.crowd?.3:1)}
+      const few=ctx.cut.crowd?.55:1;for(const S of used.values()){const p=S.tile.group.position,dx=Math.max(0,Math.abs(cam.x-p.x)-200),dy=Math.max(0,cam.y-150),dz=Math.max(0,Math.abs(cam.z-p.z)-200),d=Math.sqrt(dx*dx+dy*dy+dz*dz);const B=S.box.mesh,Y=S.cyl.mesh;
+        B.count=d<nearR*few?S.box.n:d<midR*few?S.nBox:0;Y.count=d<midR*few?S.nCyl:0;S.close=d<130;B.visible=B.count>0;Y.visible=Y.count>0;B.castShadow=S.cb=d<castR;Y.castShadow=S.cy=q.detail>0&&S.cb}
       if(scanT--<=0){scanT=30;limit(cam)}},
     stats(){let b=0,n=0,y=0,f=0,ff=0,fb=0;for(const S of used.values()){b+=S.box.n;n+=S.nBox;y+=S.cyl.n;f+=S.fac.n}for(const C of cells.values()){ff+=C.fac.n;fb+=C.box.n}return{near:used.size,pooled:free.length,far:far.size,cells:cells.size,cellPool:cellFree.length,tiers:f,boxes:b,essential:n,cylinders:y,farTiers:ff,farBoxes:fb}}}}

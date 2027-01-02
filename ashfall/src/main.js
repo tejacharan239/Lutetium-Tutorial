@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {emitter} from './core/events.js';
 import {pickTier,renderRatio,outputRatio} from './core/quality.js';
 import {createAutoscale} from './core/autoscale.js';
+import {createTuner} from './core/tuner.js';
 import {createWeather} from './core/weather.js';
 import {SPAWN,AIR_SPAWN,TILE} from './core/map.js';
 import {createWorld} from '#world';
@@ -26,7 +27,7 @@ renderer.info.autoReset=false;
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(60,1,.5,9000);
 scene.add(camera);
 const q=pickTier();
-export const ctx={THREE,renderer,scene,camera,q,params,events:emitter(),mode:'home',time:0,dt:0,frame:0,
+export const ctx={THREE,renderer,scene,camera,q,params,events:emitter(),cut:{}/* effects this device goes without: core/tuner.js */,mode:'home',time:0,dt:0,frame:0,
   // Shared by reference: put these objects straight into your materials' uniforms.
   uniforms:{uTime:{value:0},uSunDir:{value:new THREE.Vector3(.4,.05,-.9).normalize()},uSunColor:{value:new THREE.Color(1,.56,.28)},uWind:{value:new THREE.Vector3(5,.6,1.5)},
     uWet:{value:0},uRain:{value:0},uFlash:{value:0},uOrigin:{value:new THREE.Vector2()}},
@@ -72,18 +73,20 @@ ctx.advance=dt=>{ // one visual frame of simulation, no drawing
   if(!ctx.freeCam){ctx.jet.updateCamera(camera,dt);ctx.scramble?.update(dt);ctx.scramble?.frame(camera,dt);ctx.director?.frame(camera,dt)}
   camera.updateMatrixWorld();ctx.rules.update(dt);ctx.buildings.update(dt);ctx.atmos.update(dt);ctx.wash.update(dt);ctx.smoke.update(dt*(ctx.director?.slow??1));ctx.ui.update(dt);ctx.audio.update(dt);
 };
-ctx.draw=()=>{renderer.info.reset();ctx.buildings.pipeline.render()};
+ctx.draw=()=>{ctx.scramble?.dress();renderer.info.reset();ctx.buildings.pipeline.render()};
 // Start at the size the last flight settled on, so that a phone that needs less does not stutter through its first seconds; never far down, it may have been hot then.
 const DEV=params.has('dev');let was=1;try{const o=JSON.parse(localStorage.ashScale||'0');if(!DEV&&o.q===q.name&&o.s<1)was=Math.max(.75,o.s)}catch{}
 const auto=createAutoscale({start:was});let scale=auto.scale,canvasKey='';
 const keepScale=()=>{if(!DEV)try{localStorage.ashScale=JSON.stringify({q:q.name,s:+auto.scale.toFixed(2)})}catch{}};addEventListener('pagehide',keepScale);ctx.events.on('mode',keepScale);
-function resize(onlyScale=false){const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),d=devicePixelRatio||1,base=renderRatio(q,w,h,d),out=outputRatio(base,w,h,d),pr=base*scale;
+function resize(onlyScale=false){const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),d=devicePixelRatio||1,base=renderRatio(q,w,h,d),out=ctx.cut.sharp?Math.max(1,Math.min(1.5,outputRatio(base,w,h,d))):outputRatio(base,w,h,d),pr=Math.min(base*scale,out);
   auto.setMin(Math.min(1,Math.max(.6,(Math.min(w,h)<600?1:.6)/base))); // never coarser than one pixel per CSS pixel on a phone
   camera.aspect=w/h;camera.updateProjectionMatrix();const key=[w,h,out].join();if(key!==canvasKey){canvasKey=key;renderer.setPixelRatio(out);renderer.setSize(w,h,false)} // setting a canvas size clears it, even to the same size: not on a mere change of scale
   ctx.buildings.pipeline.setSize(Math.round(w*pr),Math.round(h*pr),Math.floor(w*out),Math.floor(h*out));if(!onlyScale)ctx.ui.resize?.(w,h)}
 addEventListener("resize",()=>{resize();if(ctx.mode==="pause")ctx.draw()});ctx.resize=()=>resize();ctx.auto=auto;
 ctx.setScale=s=>{scale=s;resize(true)};
 ctx.reset(SPAWN);ctx.sync=createSync(ctx);ctx.scramble=createScramble(ctx);ctx.director=createDirector(ctx);ctx.wash=createWash(ctx);
+const tuneKey=ctx.sync.build+'/'+q.name;let saved=null;try{const o=JSON.parse(localStorage.ashTune||'null');if(!DEV&&o?.key===tuneKey)saved=o}catch{}
+const tuner=ctx.tuner=createTuner(ctx.cut,{saved,done:r=>{r.key=tuneKey;try{localStorage.ashTune=JSON.stringify(r)}catch{}}});
 resize();ctx.setMode('home');if(params.has('w'))ctx.weather.set(+params.get('w'));
 window.__game=ctx;
 // iOS drops the graphics context of pages in the background now and then: keep the score, say so, start afresh.
@@ -105,12 +108,13 @@ const warmB=()=>{const j=ctx.jet.state;ctx.events.emit('crash',{pos:new THREE.Ve
 const warmEnd=t=>{ctx.weather.time=t;ctx.timeScale=1;ctx.reset(SPAWN)};
 /** The same without waiting, for tests. */
 ctx.warm=()=>{const t=ctx.weather.time,x=warmA();ctx.draw();ctx.advance(1/30);ctx.draw();warmB();ctx.draw();ctx.advance(1/30);ctx.draw();x();warmEnd(t)};
-function run(){let last=performance.now();
-  const loop=t=>{requestAnimationFrame(loop);const ms=t-last;last=t;if(ctx.mode==='pause'||document.hidden){auto.pause();return}
-    const to=auto.frame(ms);if(to!==null)ctx.setScale(to);
+function run(){let last=performance.now(),sharp=!!ctx.cut.sharp,busy=false;
+  const loop=t=>{requestAnimationFrame(loop);const ms=t-last;if(ctx.cut.pace&&ms<25&&ctx.mode==='fly')return;last=t;if(ctx.mode==='pause'||document.hidden){auto.pause();return}
+    const fit=ctx.mode==='fly'&&!ctx.director.live&&!ctx.scramble.on,was=busy;busy=tuner.frame(ms,q.touch&&auto.floor&&!auto.capped&&ms>18.5,fit);if(busy&&!was)ctx.rules.addToast('TUNING GRAPHICS',0);if(sharp!==!!ctx.cut.sharp){sharp=!!ctx.cut.sharp;resize()}
+    if(busy)auto.pause();else{const to=auto.frame(ms);if(to!==null)ctx.setScale(to)}
     // still slow at the smallest resolution: start one tier lower next time and say so
     if(auto.slow===8&&!localStorage.ashQuality){const o=['low','medium','high','ultra'],i=o.indexOf(q.name);if(i>0&&localStorage.ashAuto3!==o[i-1]){localStorage.ashAuto3=o[i-1];ctx.rules.addToast('RUNNING SLOW   LOWER GRAPHICS IN SETTINGS',0)}}
-    ctx.advance(Math.min(.05,ms/1000));ctx.draw()};
+    const t0=performance.now();ctx.advance(Math.min(.05,ms/1000));ctx.draw();ctx.sync.perf.cpu(performance.now()-t0)};
   requestAnimationFrame(loop);
 }
 async function begin(){const t=ctx.weather.time;ctx.loading=true;
